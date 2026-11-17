@@ -1,0 +1,264 @@
+class_name WorldGen
+extends RefCounted
+## Deterministic terrain generator for GoDot (task W1).
+##
+## ============================================================================
+## RegionData interface v1  (the contract for mesher / save / gameplay)
+## ============================================================================
+## A RegionData is a plain Dictionary — no scene or Node references, safe to
+## pass around, serialize (dict <-> var_to_bytes / region files) and free.
+##
+## Constants (all regions identical):
+##   size   = 256 columns per side (16x16 chunks of 16)
+##   height = 64 blocks
+##   sea    = 20
+##
+## Dictionary keys:
+##   "seed"      : int            world seed used
+##   "rx","rz"   : int            region coords; region covers world columns
+##                                x in [rx*256, rx*256+255], z likewise (may be negative)
+##   "size"      : int            256
+##   "height"    : int            64
+##   "sea"       : int            20
+##   "blocks"    : PackedByteArray, len 256*256*64 (4 MiB), values = Blocks.Id
+##                 FLAT COLUMN-MAJOR indexing (y is fastest):
+##                     idx = y + (x << 6) + (z << 14)
+##                 i.e. each (x,z) column is 64 contiguous bytes.
+##   "heightmap" : PackedByteArray, len 256*256, idx = x + z*256
+##                 value = y of topmost NON-AIR block in the column, water and
+##                 tree leaves included. Every column has a solid y=0 floor
+##                 (caves never carve it) so values are 0..63, never empty.
+##
+## Static helpers (no instance needed):
+##   WorldGen.generate_region(seed: int, rx: int, rz: int) -> Dictionary
+##   WorldGen.block_at(rd, x, y, z) -> int          (-1 if outside the region)
+##   WorldGen.set_block(rd, x, y, z, id: int)       (asserts in-bounds)
+##   WorldGen.top_solid(rd, x, z) -> int            (topmost non-air NON-water,
+##                                                   -1 if column has none; scans
+##                                                   down from heightmap, <=64 iters)
+##   WorldGen.column_height(rd, x, z) -> int        (-1 outside; heightmap read)
+##   WorldGen.chunk_bytes(rd, cx, cy, cz) -> PackedByteArray
+##         16x16x16 copy for the mesher, local idx = y + (lx << 4) + (lz << 8),
+##         cx/cy/cz are chunk coords (0..15 / 0..3 / 0..15).
+## Determinism: same (seed, rx, rz) => byte-identical RegionData, always.
+## All noise is sampled in GLOBAL world coords, so heightmaps are seamless
+## across region borders. Trees are planted only where their blob (r<=2) fits
+## inside the region (3-block border margin) => no duplicates/holes between
+## neighbouring regions, at the cost of a sparse treeline exactly on borders.
+## ============================================================================
+
+const REGION_SIZE := 256
+const REGION_HEIGHT := 64
+const SEA_LEVEL := 20
+const CHUNK := 16
+
+const _IDX_MASK := REGION_HEIGHT - 1  # y bits
+
+static func _idx(x: int, y: int, z: int) -> int:
+	return y + (x << 6) + (z << 14)
+
+
+# ---- static public API ------------------------------------------------------
+
+static func generate_region(seed: int, rx: int, rz: int) -> Dictionary:
+	var wg := WorldGen.new()
+	wg._setup(seed)
+	return wg._generate(rx, rz)
+
+
+static func block_at(rd: Dictionary, x: int, y: int, z: int) -> int:
+	if x < 0 or x >= REGION_SIZE or z < 0 or z >= REGION_SIZE or y < 0 or y >= REGION_HEIGHT:
+		return -1
+	var blocks: PackedByteArray = rd["blocks"]
+	return blocks[_idx(x, y, z)]
+
+
+static func set_block(rd: Dictionary, x: int, y: int, z: int, id: int) -> void:
+	assert(x >= 0 and x < REGION_SIZE and z >= 0 and z < REGION_SIZE and y >= 0 and y < REGION_HEIGHT)
+	var blocks: PackedByteArray = rd["blocks"]
+	blocks[_idx(x, y, z)] = id
+
+
+static func column_height(rd: Dictionary, x: int, z: int) -> int:
+	if x < 0 or x >= REGION_SIZE or z < 0 or z >= REGION_SIZE:
+		return -1
+	var hm: PackedByteArray = rd["heightmap"]
+	return hm[x + z * REGION_SIZE]
+
+
+static func top_solid(rd: Dictionary, x: int, z: int) -> int:
+	var y: int = column_height(rd, x, z)
+	while y >= 0 and not Blocks.is_solid(block_at(rd, x, y, z)):
+		y -= 1
+	return y
+
+
+static func chunk_bytes(rd: Dictionary, cx: int, cy: int, cz: int) -> PackedByteArray:
+	var out := PackedByteArray()
+	out.resize(CHUNK * CHUNK * CHUNK)  # all zero == Blocks.AIR
+	var blocks: PackedByteArray = rd["blocks"]
+	for lz in CHUNK:
+		for lx in CHUNK:
+			var src_col := ((cz * CHUNK + lz) << 14) + ((cx * CHUNK + lx) << 6)
+			var dst_col := (lz << 8) + (lx << 4)
+			for ly in CHUNK:
+				out[dst_col + ly] = blocks[src_col + cy * CHUNK + ly]
+	return out
+
+
+# ---- deterministic column hash (splitmix-flavored, int64 wrap is defined) ---
+
+static func _mix(n: int) -> int:
+	n = (n ^ (n >> 30)) * -4658895288449192103  # 0xBF58476D1CE4E5B9
+	n = (n ^ (n >> 27)) * -7723592293110705685  # 0x94D049BB133111EB
+	return n ^ (n >> 31)
+
+
+## Stable per-world-column hash. Negative coords mix fine (int64 wraps).
+static func _hash2(seed: int, gx: int, gz: int) -> int:
+	var n := gx * -7046029254386353131 + gz * -4658895288449192103 + seed * -7723592293110705685
+	n = _mix(n ^ (seed >> 7))
+	return n & 0x3FFFFFFFFFFFFFFF  # positive, top bit off
+
+
+# ---- internals ---------------------------------------------------------------
+
+var _seed := 0
+var _base: FastNoiseLite    # rolling continent/hills
+var _mount: FastNoiseLite   # ridged mountain mask
+var _detail: FastNoiseLite  # small bumps
+var _caves: FastNoiseLite   # 3D swiss-cheese
+
+
+func _setup(seed: int) -> void:
+	_seed = seed
+	_base = FastNoiseLite.new()
+	_base.seed = seed
+	_base.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_base.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_base.fractal_octaves = 4
+	_base.fractal_lacunarity = 2.0
+	_base.fractal_gain = 0.5
+	_base.frequency = 0.0035
+
+	_mount = FastNoiseLite.new()
+	_mount.seed = seed + 1
+	_mount.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_mount.frequency = 0.0045
+
+	_detail = FastNoiseLite.new()
+	_detail.seed = seed + 2
+	_detail.noise_type = FastNoiseLite.TYPE_PERLIN
+	_detail.frequency = 0.02
+
+	_caves = FastNoiseLite.new()
+	_caves.seed = seed + 3
+	_caves.noise_type = FastNoiseLite.TYPE_SIMPLEX
+	_caves.fractal_type = FastNoiseLite.FRACTAL_FBM
+	_caves.fractal_octaves = 2
+	_caves.frequency = 0.035
+
+
+## Terrain surface height (before water/trees) at global column (gx, gz).
+## Kept as an instance method so gameplay/dev tools can re-query it cheaply.
+func surface_height(gx: int, gz: int) -> int:
+	var b := _base.get_noise_2d(gx, gz)            # ~[-1,1] rolling terrain
+	var mv := _mount.get_noise_2d(gx, gz)
+	var ridge := 1.0 - absf(mv)                    # ridged peaks
+	var t := clampf((ridge - 0.55) / 0.45, 0.0, 1.0)
+	var d := _detail.get_noise_2d(gx, gz)
+	var hf := 20.0 + b * 40.0 + d * 3.0 + t * t * 30.0
+	return clampi(int(hf + 0.5), 1, REGION_HEIGHT - 4)  # 1..60
+
+
+func _generate(rx: int, rz: int) -> Dictionary:
+	var n := REGION_SIZE * REGION_SIZE * REGION_HEIGHT
+	var blocks := PackedByteArray()
+	blocks.resize(n)  # implicitly all AIR
+	var hm := PackedByteArray()
+	hm.resize(REGION_SIZE * REGION_SIZE)
+	var heights := PackedByteArray()
+	heights.resize(REGION_SIZE * REGION_SIZE)  # raw terrain h per column (pre-water)
+
+	# Pass 1: columns — stone/dirt, grass or sand cap, water fill, heightmap.
+	for z in REGION_SIZE:
+		var gz := rz * REGION_SIZE + z
+		for x in REGION_SIZE:
+			var gx := rx * REGION_SIZE + x
+			var h := surface_height(gx, gz)
+			var base := (x << 6) + (z << 14)
+			var beach := h < SEA_LEVEL + 2
+			var stone_top := maxi(h - 3, 0)  # y in [0, stone_top) is stone
+			for y in stone_top:
+				blocks[base + y] = Blocks.Id.STONE
+			for y in range(stone_top, h + 1):
+				blocks[base + y] = Blocks.Id.SAND if beach else (Blocks.Id.DIRT if y < h else Blocks.Id.GRASS)
+			for y in range(h + 1, SEA_LEVEL + 1):
+				blocks[base + y] = Blocks.Id.WATER
+			var i := x + z * REGION_SIZE
+			heights[i] = h
+			hm[i] = maxi(h, SEA_LEVEL)  # water surface is the topmost non-air block
+
+	# Pass 2: caves — 3D noise, carve only underground (keep y=0 bedrock and a
+	# 2-block crust under the surface so caves rarely break the grass/sea floor).
+	# Sampled every 2nd y (cave wavelength >> 2 blocks; halves noise cost).
+	for z in REGION_SIZE:
+		var gz := rz * REGION_SIZE + z
+		for x in REGION_SIZE:
+			var gx := rx * REGION_SIZE + x
+			var h := heights[x + z * REGION_SIZE]
+			if h < 4:
+				continue
+			var base := (x << 6) + (z << 14)
+			var y := 1
+			while y < h - 1:  # crust stays at h-1 and h
+				var c := _caves.get_noise_3d(gx, y, gz)
+				if absf(c) < 0.055:
+					for yy in range(y, mini(y + 2, h - 1)):
+						var id := blocks[base + yy]
+						if id == Blocks.Id.STONE or id == Blocks.Id.DIRT or id == Blocks.Id.SAND:
+							blocks[base + yy] = Blocks.Id.AIR
+				y += 2
+
+	# Pass 3: sparse trees on grass only, fully inside the region (3-block
+	# margin so the leaf blob never crosses a region border).
+	for z in range(3, REGION_SIZE - 3):
+		for x in range(3, REGION_SIZE - 3):
+			var h := heights[x + z * REGION_SIZE]
+			if h <= SEA_LEVEL + 1 or h > REGION_HEIGHT - 10:
+				continue
+			var base := (x << 6) + (z << 14)
+			if blocks[base + h] != Blocks.Id.GRASS:
+				continue
+			var hv := _hash2(_seed, rx * REGION_SIZE + x, rz * REGION_SIZE + z)
+			if hv % 100 >= 3:  # ~3% of eligible columns
+				continue
+			var trunk := 4 + int((hv >> 8) % 3)  # 4..6
+			var top := h + trunk
+			for y in range(h + 1, top + 1):
+				blocks[base + y] = Blocks.Id.LOG
+			for dy in range(-2, 2):
+				var ly := top + dy
+				for dz in range(-2, 3):
+					for dx in range(-2, 3):
+						if dy < 1:
+							if absi(dx) == 2 and absi(dz) == 2:
+								continue  # round the corners
+							if dx == 0 and dz == 0 and dy <= 0:
+								continue  # keep the trunk visible
+						elif absi(dx) + absi(dz) > 1:
+							continue  # cross on the very top
+						var px := x + dx
+						var pz := z + dz
+						var pidx := (px << 6) + (pz << 14) + ly
+						if blocks[pidx] == Blocks.Id.AIR:
+							blocks[pidx] = Blocks.Id.LEAF
+							var i2 := px + pz * REGION_SIZE
+							if ly > hm[i2]:
+								hm[i2] = ly
+
+	return {
+		"seed": _seed, "rx": rx, "rz": rz,
+		"size": REGION_SIZE, "height": REGION_HEIGHT, "sea": SEA_LEVEL,
+		"blocks": blocks, "heightmap": hm,
+	}

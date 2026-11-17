@@ -1,3 +1,10 @@
 .godot/
 .m0_capture.png.png
 *.tmp
+# headless test scratch (save_test writes .gdr region files here)
+cache/
+# verify-loop captures: ignore contents, keep the folder; commit single
+# artifacts explicitly with `git add -f artifacts/<file>.png` when required
+artifacts/*
+!artifacts/.gitkeep
+

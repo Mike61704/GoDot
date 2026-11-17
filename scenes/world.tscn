@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://b5m2worldscene"]
+
+[ext_resource type="Script" path="res://scripts/world_root.gd" id="1_m2wr"]
+
+[node name="World" type="Node3D"]
+script = ExtResource("1_m2wr")

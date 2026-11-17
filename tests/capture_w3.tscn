@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://ccap3w3view0"]
+
+[ext_resource type="Script" path="res://tests/capture_w3.gd" id="1_cap3"]
+
+[node name="CaptureW3" type="Node3D"]
+script = ExtResource("1_cap3")

@@ -62,9 +62,20 @@ Fix = the single column-level commit readback reproduces the exact bytes
 alters merge order, buckets, or readback count WILL move the persist/stream
 masters — plan re-pins deliberately.
 
-Also replicated verbatim: the legacy **bucket mis-sling** quirk (a
-water-only chunk's faces merge into the opaque arrays when surface 0 exists)
-— latent semantic bug, filed as a follow-up card; fixing it re-pins masters.
+The legacy **bucket mis-sling** quirk (a water-only chunk's faces merging
+into the opaque arrays) is REMOVED on this branch (follow-up card
+t_5325e276, `build_column_arrays`: `to_water_bucket = (sf == 1)` always).
+Surface 0 == opaque bucket is now an enforced invariant: water always sits
+on solid (surface_height >= 1), so chunk 0 carries lake-bed faces and every
+water column keeps an opaque surface — no column's water can ride the
+opaque slot, the hashed sidecar, or the collision trimesh again. The masters
+did NOT move: `tests/_bucket_probe.gd` replays the legacy side byte-exact
+(6936b538 + 6ca94490 + all 30 tracked window rows) and shows every row
+hashes identical under the clean rule — the mis-slung lakes (seed 1337
+region (0,0): 11 columns at chunk bbox (0..14, 8..15); seed 4242: 16 cols
+in region (0,0) + 18 in region (1,0)) sit outside both hash windows AND
+outside every pinned capture frustum. Run the probe BEFORE touching merge
+order, the bucket rule, or the readback shape: it predicts master moves.
 
 ## GATE RESULTS (final tree, verbatim)
 
@@ -145,6 +156,17 @@ movie_m4: MOVIE_M4_CHECK tick=360 settled=1 regions=9 cols=217; MOVIE_OK ticks=1
   `--force-serial` (M4 serial ordering). Forgetting the flag makes capture
   pixel audits flaky (threaded apply order isn't deterministic run-to-run;
   world GEOMETRY is, mesh-apply TIMING isn't).
+- hud_capture.png is a RUN-SOFT snapshot: the live F3 digits (fps,
+  worst_frame) move every run — four runs across two trees produced four
+  different hud shas, and the pixel diff is always confined to the debug
+  text bbox (t_5325e276 measured: all delta>32 px inside (100,18)-(152,159)
+  = fps line + worst-frame line). Cross-run assertions are the CAPTURE_HUD
+  structural fields (pose D_wide7, highlight cell/block, debug_chars=141,
+  crosshair luma, grain uniq/change PASS) plus the NOHUD world control
+  3710b8d7…a2ac, which reproduces BYTE-EXACT on warm runs (t_5325e276: the
+  FIRST run after --import drifted 5 px by ±1/255 = cold-rasterizer jitter;
+  base-tree AND fixed-tree warm reruns both hit 3710b8d7 exactly — rerun
+  warm before calling any hud/nohud drift a regression).
 - perf_test samples boot via hold flags; the first 3 walk frames
   (PERF_GRACE) are boot catch-up debt (already counted in
   boot_playable_ms) and are excluded from worst_walk_frame_ms — printed,
@@ -209,11 +231,66 @@ the numbers below are ITS OWN measurements, not inherited from the tables above:
   this branch == main except hud_capture.png (the sanctioned 49a60b7a re-pin)
   and the two tracked stream marker files.
 
+## BUCKET CLEANUP (t_5325e276, branch `water-buckets`) — FULL SWEEP RE-VERIFICATION (11-18 ~14:35)
+
+Base `main/m5a-perf @ 3a46eb0 + hygiene 6ac76b4`; the fix is one rule line
+(`to_water_bucket = (sf == 1)`) + comments; probe `tests/_bucket_probe.gd`.
+THE CARD ASKED FOR THREE DELIBERATE RE-PINS — ALL THREE TURNED OUT TO SURVIVE
+INTACT (structural diff proof, two independent ways each: probe pre-sweep
+prediction + live gate reproduction):
+
+- **PERSIST 6936b538 — UNMOVED.** Probe: 24/24 window rows old==new.
+  Live: `PERSIST_SAVE_OK cols=24 master=6936b538…e7d2` + 2nd proc
+  `PERSIST_OK … mismatches=0` same master.
+- **STREAM 6ca94490 — UNMOVED.** Probe: 6/6 rows (incl. in-world seam
+  equivalences) old==new and the legacy side reproduces the tracked
+  run1/run2 file rows + master EXACTLY. Live: run1 `STREAM_RUN1_OK
+  master=6ca94490…5043` gen=12 disk=0, run2 `STREAM_OK … mismatches=0`
+  same master, gen=11 disk=1; `STREAM_RELOAD_MATCH west3=5ef436b2…a14c`
+  in both procs; run2 marker file byte-identical to main's at HEAD
+  (run1 file: only the run_stats timing line moved, 361.6→301.0).
+- **terrain_capture 645ab564 — UNMOVED BYTE-EXACT** (`CAPTURE_OK` on the
+  fixed tree; attribution: probe full-region scans show the 11 mis-slung
+  columns of seed 1337 region (0,0) sit at chunk bbox (0..14, 8..15) =
+  world z>=128, entirely outside the STAND-frustum ground window).
+  stream_capture 3993b8f9 likewise BYTE-EXACT (region (1,0)'s lakes
+  empirically contribute zero pixels). hud 49a60b7a: see CAPTURE
+  DISCIPLINE — digits-only drift by design; NOHUD world control hit
+  3710b8d7 BYTE-EXACT twice on the fixed tree (warm), and a base-tree
+  control run in the same session also hit 3710b8d7 — the split moved
+  ZERO world pixels in every pinned frame.
+- Headless battery all byte-identical (SMOKE 4.7.2, WORLDGEN 20..61,
+  MESHER 78888/14.9x/water 5572, SAVE 8139541d/302212B, W4 fails=0,
+  WALK 358, WORLD/REACH/TEXTURE pins equal, det_cd=0.0000482525).
+- PLAY x2: cols=211 pos=(255.49, 32.43, 99.40) chars=141 + PLAY_RELOAD_OK.
+- WINDOWED perf x2 (threaded production): run1 `PERF_OK 307/14/115`
+  end=(102.42,61.85,64.50) cm-exact; run2 `PERF_OK 139/33/111` +
+  PERF_OK_DISK_PATH. Nuance this card adds to the M5a claim: the run2
+  walk-end agreed to the cm THERE but is SOFT (~40 cm drift measured here)
+  — threaded apply order, gen-path end remains the asserted one.
+  OVERLAY_OK mid+finish both runs; boot hold + drain verified (PERF_Z).
+- MOVIES (`--force-serial`): movie_walk `MOVIE_OK ticks=661
+  end_pos=(96.884, 61.851, 66.559)` (mm-exact legacy assert); movie_m4
+  `MOVIE_OK ticks=1800 end_pos=(77.553, 59.419, 64.447)` = M5a value.
+
+Semantic wins post-split (invariant, not just "usually"): lake surfaces get
+the water material + shimmer, are non-collidable, and never pollute the
+hashed opaque sidecar or the collision trimesh. Water columns always carry
+an opaque surface 0 (chunk 0 lake-bed faces), so the sidecar readback stays
+unambiguous. The keeper probe now runs first in the sweep matrix.
+
 ## FOLLOW-UPS (cards)
 
-- `m5a-legacy-bucket-missling` — legacy water-only-chunk faces merge into
-  the opaque bucket (semantic mis-sling, pre-M5a original; faithfully
-  replicated). Fixing = persist/stream master re-pin, do deliberately.
+- `m5a-legacy-bucket-missling` — LANDED (t_5325e276, this branch): clean
+  opaque/water bucket split; every pin survived, NO re-pin was required
+  (see BUCKET CLEANUP section below). Water-only chunks now render with the
+  water material + shimmer, are never collidable, and stay out of the
+  hashed opaque sidecar. The lakes sit outside all pinned frustums, so the
+  change is human-visible only in windowed play near a lake (seed 1337
+  region (0,0): 11 columns, world x <= 239, z >= 128; seed 4242: region
+  (0,0) x 160..255 / z 48..255, region (1,0) anywhere x 256..511 / z
+  0..255 — nearest affected columns: x 208..223 z 48..63 (west of the
+  4242 spawn) and x 480..511 z 0..31 (far east)).
 - M5b (CC0 textures) backlog unchanged, sits behind this milestone.
 
 ## HOW TO RUN EVERYTHING (exact)
@@ -225,6 +302,11 @@ $G --headless --path . --import                                  # IMPORT
 # the old "$t.gd" loop died 7x with "Can't load script: res://tests/worldgen.gd"):
 for t in smoke worldgen_test mesher_test save_test walk_test integration_test texture_test; do
   $G --headless --path . --script res://tests/$t.gd; done
+# Bucket-rule keeper (NOT a gate; informational): predicts whether a merge/
+# bucket/readback change will move the persist+stream masters BEFORE you
+# sweep. Expected on a clean tree: every window row SAME, both masters
+# printed old==new (6936b538..e7d2 / 6ca94490..5043). See DETERMINISM.
+$G --headless --path . --script res://tests/_bucket_probe.gd
 # 2-proc gates = run TWICE; wipe markers between PAIRS only (never between 1 and 2):
 $G --headless --path . --script res://tests/persist_test.gd   # x2; first rm -r artifacts/persist artifacts/persist_hashes_run{1,2}.txt
 $G --headless --path . --script res://tests/stream_test.gd    # x2; first rm artifacts/stream_hashes_run{1,2}.txt AND rm -r cache/seed_4242 (run1=gen path, run2=disk path)

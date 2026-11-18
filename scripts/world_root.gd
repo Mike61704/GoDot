@@ -106,6 +106,22 @@ var _worst_frame := 0.0                 # worst per-tick streamer work, ms
 var _worst_task := 0.0                  # worst single task (1 column mesh), ms
 var _worst_gen := 0.0                   # worst single region load/generate, ms
 var _work_us_total := 0                 # cumulative streamer work
+# M3a water shimmer state: FRAME-driven, not wall-clock — a capture/movie run
+# reaches a given frame index at a deterministic material phase, so the
+# tamed ±3.5% luma breathing never breaks bit-reproducible renders (M2 gate
+# discipline). Amplitude kept deliberately small per the polish-list note.
+# In streaming mode _has_water latches true once ANY mounted column carries
+# a water surface; the shimmer then breathes the shared water material.
+var _fx_ticks := 0
+var _has_water := false
+
+
+func _process(_dt: float) -> void:
+	if not _has_water or _wat == null:
+		return
+	_fx_ticks += 1
+	var s := 1.0 + 0.035 * sin(float(_fx_ticks) * 0.11)
+	_wat.albedo_color = Color(s, s, s, Blocks.PALETTE[Blocks.Id.WATER].a)
 
 
 func _ready() -> void:
@@ -170,10 +186,12 @@ static func build_column_geometry(rdata: Dictionary, cx: int, cz: int,
 	var ov := PackedVector3Array()
 	var on := PackedVector3Array()
 	var oc := PackedColorArray()
+	var ou := PackedVector2Array()
 	var oi := PackedInt32Array()
 	var wv := PackedVector3Array()
 	var wn := PackedVector3Array()
 	var wc := PackedColorArray()
+	var wu := PackedVector2Array()
 	var wi := PackedInt32Array()
 	for cy in CHUNKS_Y:
 		var m: ArrayMesh = Mesher.build_chunk_mesh(rdata, cx, cy, cz, nbrs)
@@ -183,6 +201,7 @@ static func build_column_geometry(rdata: Dictionary, cx: int, cz: int,
 			var v: PackedVector3Array = a[ArrayMesh.ARRAY_VERTEX]
 			var n: PackedVector3Array = a[ArrayMesh.ARRAY_NORMAL]
 			var c: PackedColorArray = a[ArrayMesh.ARRAY_COLOR]
+			var u: PackedVector2Array = a[ArrayMesh.ARRAY_TEX_UV]
 			var x: PackedInt32Array = a[ArrayMesh.ARRAY_INDEX]
 			var base: int
 			if s == 0:
@@ -191,6 +210,7 @@ static func build_column_geometry(rdata: Dictionary, cx: int, cz: int,
 					ov.append(v[i] + off)
 				on.append_array(n)
 				oc.append_array(c)
+				ou.append_array(u)
 				for i in x.size():
 					oi.append(x[i] + base)
 			else:  # surface 1 = water (mesher.gd header contract)
@@ -199,31 +219,38 @@ static func build_column_geometry(rdata: Dictionary, cx: int, cz: int,
 					wv.append(v[i] + off)
 				wn.append_array(n)
 				wc.append_array(c)
+				wu.append_array(u)
 				for i in x.size():
 					wi.append(x[i] + base)
 	var mesh := ArrayMesh.new()
 	if ov.size() > 0:
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays(ov, on, oc, oi))
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays(ov, on, oc, ou, oi))
 		mesh.surface_set_material(0, _mat_opaque())
 	if wv.size() > 0:
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays(wv, wn, wc, wi))
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays(wv, wn, wc, wu, wi))
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _mat_water())
 	return {
 		"mesh": mesh, "shape": _collide(ov, on, oi),
 		# Raw merged arrays: headless persist/stream tests hash these instead
 		# of ArrayMesh bytes (no serialize_binary in 4.7) — same inputs => same
-		# hash across processes (generator determinism already gated in M1).
+		# hash across processes (generator determinism already gated).
+		# M3a note: the four hashed keys keep byte-identical values (palette
+		# x tint still in COLOR); "uvs"/"has_water" are ADDITIVE extras the
+		# persist/stream gates deliberately ignore — texture coords are not
+		# gameplay state, so master hashes survive the texturing change.
 		"verts": ov, "normals": on, "colors": oc, "indices": oi,
+		"uvs": ou, "has_water": wv.size() > 0,
 	}
 
 
 static func _arrays(v: PackedVector3Array, n: PackedVector3Array,
-		c: PackedColorArray, i: PackedInt32Array) -> Array:
+		c: PackedColorArray, u: PackedVector2Array, i: PackedInt32Array) -> Array:
 	var a: Array = []
 	a.resize(ArrayMesh.ARRAY_MAX)
 	a[ArrayMesh.ARRAY_VERTEX] = v
 	a[ArrayMesh.ARRAY_NORMAL] = n
 	a[ArrayMesh.ARRAY_COLOR] = c
+	a[ArrayMesh.ARRAY_TEX_UV] = u
 	a[ArrayMesh.ARRAY_INDEX] = i
 	return a
 
@@ -249,8 +276,9 @@ static func _collide(v: PackedVector3Array, n: PackedVector3Array,
 	return cm.create_trimesh_shape()
 
 
-# Materials mirror mesher.gd's private statics (vertex-color albedo; water
-# unshaded + alpha). Kept local so the frozen W2 file stays untouched.
+# Materials mirror mesher.gd's private statics (vertex-color albedo modulating
+# the M3a TexturesAtlas texture, NEAREST filtering; water unshaded + alpha).
+# Kept local so the frozen W2 file stays untouched.
 static var _opa: StandardMaterial3D
 static var _wat: StandardMaterial3D
 
@@ -258,6 +286,8 @@ static func _mat_opaque() -> StandardMaterial3D:
 	if _opa == null:
 		_opa = StandardMaterial3D.new()
 		_opa.vertex_color_use_as_albedo = true
+		_opa.albedo_texture = TexturesAtlas.texture()
+		_opa.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	return _opa
 
 
@@ -268,6 +298,8 @@ static func _mat_water() -> StandardMaterial3D:
 		_wat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_wat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_wat.albedo_color = Color(1, 1, 1, Blocks.PALETTE[Blocks.Id.WATER].a)
+		_wat.albedo_texture = TexturesAtlas.texture()
+		_wat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	return _wat
 
 
@@ -703,6 +735,8 @@ func _build_or_rebuild(wk: Vector2i) -> void:
 func _mount_col(cell: Vector2i, cx: int, cz: int) -> void:
 	var wk := Vector2i(cell.x * CHUNKS_SIDE + cx, cell.y * CHUNKS_SIDE + cz)
 	var geom := build_column_geometry(regions[cell], cx, cz, _nbrs_for(cell))
+	if geom.get("has_water", false):
+		_has_water = true  # M3a: enable the tamed frame-driven water shimmer
 	var node := Node3D.new()
 	node.name = "col_%d_%d" % [cx, cz]
 	var entry := {"cell": cell}

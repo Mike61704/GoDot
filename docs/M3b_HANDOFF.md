@@ -3,6 +3,13 @@
 Branch `m3b-streaming`. Adds an infinite, player-centered streamed world with
 cross-process persistence, on top of the frozen M2 physics/persistence gates.
 
+**Base & texturing merge:** branched from `main@d2f2255` (M2), then merged
+`main@fcf90e3` (M3a procedural-texture atlas) into this branch. mesher.gd +
+world_root.gd conflicts resolved: the streaming build path now flows M3a's
+`TEX_UV`/atlas materials through unchanged, so every pinned hash below is from
+the merged tree (textured capture `adaee9c5…` = byte-identical to M3a on main).
+M4 builds on this merged branch, not on either side separately.
+
 ## What shipped
 
 1. **WorldConfig** (`scripts/world_config.gd`): single source for the default

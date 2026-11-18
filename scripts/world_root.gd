@@ -133,7 +133,13 @@ static func build_column_geometry(rdata: Dictionary, cx: int, cz: int) -> Dictio
 	if wv.size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays(wv, wn, wc, wi))
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _mat_water())
-	return {"mesh": mesh, "shape": _collide(ov, on, oi)}
+	return {
+		"mesh": mesh, "shape": _collide(ov, on, oi),
+		# Raw merged arrays: headless persist tests hash these instead of
+		# ArrayMesh bytes (no serialize_binary in 4.7) — same inputs => same
+		# hash across processes (generator determinism already gated).
+		"verts": ov, "normals": on, "colors": oc, "indices": oi,
+	}
 
 
 static func _arrays(v: PackedVector3Array, n: PackedVector3Array,

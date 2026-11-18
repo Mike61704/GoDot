@@ -21,24 +21,38 @@ var wr
 
 
 func _ready() -> void:
-	get_window().size = Vector2i(1280, 720)
+	# See capture_view.gd note: borderless at native screen size; the movie
+	# writer scales content to its own target, same 16:9 => no bars.
+	get_window().borderless = true
+	get_window().size = DisplayServer.screen_get_size()
+	get_window().position = Vector2i.ZERO
 	var WRG := preload("res://scripts/world_root.gd")
 	wr = WRG.new()
-	var wwin: Array[int] = [3, 7, 3, 7]  # corridor + margin: x[48,112) z[48,112)
-	wr.walk_window = wwin
+	var wwin: Array[int] = [0, 16, 0, 16]  # full region: no window-edge void
+	wr.walk_window = wwin                  # columns in the wide-FOV pan view
 	wr.scripted_drive = true
 	add_child(wr)
 	assert(wr.player != null, "player missing after add_child")
 
 
 func _physics_process(delta: float) -> void:
+	if _n > SETTLE + WALK + 600:  # watchdog (~20 s extra): never hang
+		print("MOVIE_FAIL watchdog ticks=%d" % _n)
+		get_tree().quit(2)
+		return
 	if wr == null or wr.player == null:
 		return  # _ready of WorldRoot not done yet (first frame)
 	_n += 1
 	if _n <= SETTLE:
 		wr.player.move_and_turn(delta, Vector2.ZERO, -PI / 2.0, deg_to_rad(PITCH_DEG))
 	elif _n <= SETTLE + WALK:
-		wr.player.move_and_turn(delta, Vector2(0.0, 0.4), -PI / 2.0, deg_to_rad(PITCH_DEG))
+		var yaw := -PI / 2.0
+		var left := SETTLE + WALK - _n
+		if left < 150:  # last 2.5 s: ease view east->SSE (dir -140 deg = +X+Z)
+			# sweep lands on the lake band (water cells ~x 100-140, z 128-176;
+			# bearing from ~(90,62) is ~-142 deg in this yaw convention)
+			yaw = lerp(-PI / 2.0, deg_to_rad(-140.0), 1.0 - float(left) / 150.0)
+		wr.player.move_and_turn(delta, Vector2(0.0, 0.4), yaw, deg_to_rad(PITCH_DEG))
 	else:
 		var p: Vector3 = wr.player.position
 		print("MOVIE_OK ticks=%d walk_frames=%d end_pos=(%.3f, %.3f, %.3f)" % [

@@ -20,12 +20,18 @@ var wr  # WorldRoot
 
 
 func _ready() -> void:
-	get_window().size = Vector2i(1280, 720)
+	# Borderless, exactly the virtual screen: the session-0 display is 1024x768
+	# and oversized windows got engine-padded with black pillarbox strips.
+	# A frame watchdog below catches any windowing hang (exit 2, visible fail).
+	get_window().borderless = true
+	get_window().size = DisplayServer.screen_get_size()
+	get_window().position = Vector2i.ZERO
 	var WRG := preload("res://scripts/world_root.gd")
 	wr = WRG.new()
-	# View window: 84 columns covering the plateau edge + lake + far shore;
-	# collision is built too but irrelevant (scripted_drive => frozen).
-	var wwin: Array[int] = [9, 16, 2, 14]
+	# Full-region mount: with the ~75 deg FOV the old 84-col window showed its
+	# own edge as black void columns at frame sides. Build ~9 s, one-off OK;
+	# collision exists but is irrelevant (scripted_drive => frozen).
+	var wwin: Array[int] = [0, 16, 0, 16]
 	wr.walk_window = wwin
 	wr.scripted_drive = true
 	wr.spawn_point = STAND
@@ -34,11 +40,16 @@ func _ready() -> void:
 	assert(wr.player != null, "player missing after add_child")
 	wr.player.rotation = Vector3.ZERO
 	wr.player.rotation.y = deg_to_rad(YAW_DEG)
-	wr.player.get_node("Camera3D").rotation.x = deg_to_rad(PITCH_DEG)
+	var cam: Camera3D = wr.player.get_node("Camera3D")
+	cam.rotation.x = deg_to_rad(PITCH_DEG)
 
 
 func _process(_dt: float) -> void:
 	_n += 1
+	if _n > 1500 and not _captured:  # ~25 s watchdog: never hang the pipeline
+		print("CAPTURE_FAIL watchdog frames=%d" % _n)
+		get_tree().quit(2)
+		return
 	if _n < FRAMES or _captured:
 		return
 	_captured = true

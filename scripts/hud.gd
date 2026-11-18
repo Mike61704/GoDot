@@ -135,21 +135,28 @@ func _process(delta: float) -> void:
 		_label.text = _debug_text()
 
 
-## M5a: veil shows ONLY while streaming and the boot ring is not yet
-## drained+registered (boot_fill_done false). Legacy single-region mode and
-## every drained capture frame: hidden => zero pinned-pixel interference.
+## M5a: the veil marks the M4 boot-hold window ONLY — the span in which the
+## player is frozen waiting for real collision under the spawn point. It
+## hides on hold release (= the first playable frame), and it can never
+## appear in a pinned capture pixel: every capture battery drives scripted,
+## and the hold is armed on the interactive branch only, so the veil simply
+## never becomes visible there. The full-ring drain (boot_fill_done) keeps
+## running underneath at streaming pace — it is stats, no longer a UX gate.
 func _update_loading() -> void:
 	if _load_panel == null or world == null:
 		return
-	var st: Dictionary = world.stream_stats()
-	_loading = bool(world.streaming) and not bool(st.get("boot_done", true))
+	_loading = bool(world.player_held_by_stream)
 	if _loading:
-		_load_pct = int(round(100.0 * float(st.get("progress", 1.0))))
-		# progress starts at 0/0 = 1.0 before the first dispatch: pin the
-		# visible floor to 1% so the veil never reads 'done' while loading.
-		if _load_pct > 99:
-			_load_pct = 99
+		# honest percent against the hold horizon (mounts needed to stand
+		# the player up ~ a few dozen cols; the veil's whole life is that
+		# window). 100 is reserved for the release instant -> panel gone.
+		var mounted := mini(int(world._cols.size()), 96)
+		_load_pct = int(round(100.0 * float(mounted) / 96.0))
+		if _load_pct > 95:
+			_load_pct = 95
 		_load_label.text = "Generating world... %d%%" % _load_pct
+	else:
+		_load_pct = 100
 	_load_panel.visible = _loading
 
 

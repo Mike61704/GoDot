@@ -124,9 +124,9 @@ var _spawn_point_cached := Vector3.ZERO   # pin anchor (feet ref at spawn)
 @export var threaded_streaming := true    # streaming only: pool-offload gen +
                                           # column geometry; false = exact M3b
                                           # serial time-slicing (A/B fallback)
-@export var assembly_budget_ms := 12.0    # max main-thread node assembly per
+@export var assembly_budget_ms := 10.0    # max main-thread node assembly per
                                           # tick (keeps walk frames <= ~33 ms)
-@export var col_worker_cap := 10          # max in-flight column tasks
+@export var col_worker_cap := 6          # max in-flight column tasks
 @export var gen_worker_cap := 8           # max in-flight region gen tasks
 @export var boot_patch_spawn_col := true  # sync-mount the spawn column in
                                           # _ready (real game only: holds are
@@ -135,6 +135,8 @@ var _spawn_point_cached := Vector3.ZERO   # pin anchor (feet ref at spawn)
 var boot_fill_done := false               # latched once the boot ring has
                                           # fully streamed (HUD overlay hides;
                                           # never re-shows while walking)
+var work_dbg := 30   # M5a diag: N phase-log ticks (TEMP)
+var stuck_log_left := 8  # M5a diag: TASK_STUCK prints remaining (TEMP)
 
 # ---- live state -----------------------------------------------------------
 
@@ -843,14 +845,41 @@ func _stream_tick(delta: float) -> void:
 			_queue_region_cols(cell)  # picks up mesh_radius skips + re-scores below
 		_rescore_cols()
 	if _thr_resolved:
+		var pa := Time.get_ticks_usec()
 		_collect_gen_results()
+		var pb := Time.get_ticks_usec()
 		_collect_col_results(t0)
+		var pc2 := Time.get_ticks_usec()
 		_dispatch_work(t0)
+		var pd := Time.get_ticks_usec()
+		if work_dbg > 0:
+			work_dbg -= 1
+			print("PHASES collect_gen=%.1f collect_col=%.1f dispatch=%.1f" % [
+				(pb - pa) / 1000.0, (pc2 - pb) / 1000.0, (pd - pc2) / 1000.0])
 	else:
 		_serial_slice(t0)
+	# M5a diag (TEMP): tasks in flight longer than 3 s are the stall we are
+	# chasing; poll their completion flags so the log says whether the pool
+	# is lying or the main side lost the ledger.
+	if _thr_resolved and not _col_inflight.is_empty() and stuck_log_left > 0:
+		var _oldest_us := Time.get_ticks_usec()
+		for _e in _col_inflight:
+			_oldest_us = mini(_oldest_us, int(_e.get("disp_us", 0)))
+		if (Time.get_ticks_usec() - _oldest_us) / 1000.0 > 3000.0:
+			stuck_log_left -= 1
+			var parts: Array = []
+			for _e2 in _col_inflight:
+				parts.append("%s done=%s" % [str(_e2["wk"]),
+					str(WorkerThreadPool.is_task_completed(int(_e2["id"])))])
+			print("TASK_STUCK n=%d %s" % [parts.size(), " ".join(parts)])
 	var work_us := Time.get_ticks_usec() - t0
 	_work_us_total += work_us
 	_worst_frame = maxf(_worst_frame, work_us / 1000.0)
+	# M5a gate instrumentation (perf_test reads nothing here; transient diag):
+	if work_us > 40000:
+		print("SPIKE work_ms=%.1f gen_inf=%d col_inf=%d ready=%d pend_q=%d cols=%d" % [
+			work_us / 1000.0, _gen_inflight.size(), _col_inflight.size(),
+			_col_ready.size(), _col_q.size(), _cols.size()])
 	_update_boot_latch()
 
 
@@ -1041,6 +1070,7 @@ func _apply_col(e: Dictionary) -> void:
 
 
 func _dispatch_work(t0: int) -> void:
+	var _dp_a := Time.get_ticks_usec()
 
 	# regions: the 6.7 ms disk hit stays inline on main (max 2 per tick, so
 	# a cold-cache read burst can never spike a frame); the ~180 ms generate
@@ -1077,6 +1107,7 @@ func _dispatch_work(t0: int) -> void:
 			backlog.append(cell)
 	for cell in backlog:
 		_gen_q.append(cell)
+	var _dp_b := Time.get_ticks_usec()
 	# columns: geometry to the pool, nearest-first (ground under the player
 	# always dispatches first). rd + nbrs ride by-value, so the data stays
 	# alive even if the region unloads while the worker is mid-build.
@@ -1091,13 +1122,16 @@ func _dispatch_work(t0: int) -> void:
 			_col_task.bind(slot2, regions[cell2], wk.x & 15, wk.y & 15, _nbrs_for(cell2)),
 			false, "voxel_col_%d_%d" % [wk.x, wk.y])
 		_col_inflight.append({"id": id2, "slot": slot2, "wk": wk, "cell": cell2,
-			"stamp": int(_col_stamp.get(wk, 0))})
+			"stamp": int(_col_stamp.get(wk, 0)), "disp_us": Time.get_ticks_usec()})
 		dispatched += 1
-	# pool saturated AND columns still queued: keep the M3b serial build in
-	# play (frame_budget headroom rules) so streaming never stalls outright.
-	while not _col_q.is_empty() and _col_inflight.size() >= col_worker_cap:
-		if (Time.get_ticks_usec() - t0) / 1000.0 > frame_budget_ms - 90.0:
-			break
+	var _dp_c := Time.get_ticks_usec()
+	# M5a: with the pool live, dispatch is dispatch — no serial side-line
+	# build (the old keep-alive path added ~200 ms/tick of main-thread work
+	# every time the pool happened to be full: 10 concurrent tasks meant it
+	# ALWAYS was). The serial build survives only as a stall breaker for a
+	# pool that refused the handoff outright (add_task error ids, -1/-2...),
+	# and then strictly inside the assembly budget.
+	if _col_inflight.is_empty() and not _col_q.is_empty():
 		var wk2 := _pop_nearest_col()
 		var tc0 := Time.get_ticks_usec()
 		_build_or_rebuild(wk2)
@@ -1105,6 +1139,11 @@ func _dispatch_work(t0: int) -> void:
 		_worst_task = maxf(_worst_task, cms)
 		if cms > 400.0:
 			print("TASK_SLOW k=%s %.1f ms (cols=%d pend=%d)" % [str(wk2), cms, _cols.size(), _col_q.size()])
+	var _dp_d := Time.get_ticks_usec()
+	if work_dbg > 0:
+		print("DP gen=%.1f colpop=%.1f serial=%.1f (q=%d inf=%d)" % [
+			(_dp_b - _dp_a) / 1000.0, (_dp_c - _dp_b) / 1000.0,
+			(_dp_d - _dp_c) / 1000.0, _col_q.size(), _col_inflight.size()])
 
 
 
@@ -1363,7 +1402,9 @@ func stream_stats() -> Dictionary:
 		"gen_inflight": _gen_inflight.size(),
 		"col_inflight": _col_inflight.size(),
 		"boot_done": boot_fill_done, "progress": stream_progress(),
-		"anchor": _anchor,
+		"anchor": _anchor, "ready": _col_ready.size(),
+		"worst_frame_ms": _worst_frame, "worst_task_ms": _worst_task,
+		"worst_gen_ms": _worst_gen, "total_work_ms": _work_us_total / 1000.0,
 	}
 
 

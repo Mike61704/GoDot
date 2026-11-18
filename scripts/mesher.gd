@@ -24,9 +24,14 @@ extends RefCounted
 ##                 against water so underwater cliffs stay visible).
 ##   y < 0                    -> treated as SOLID (y=0 floor is never carved).
 ##   y >= height              -> treated as AIR (top faces always drawn).
-##   x/z outside this region  -> treated as AIR (boundary walls drawn; when W5
-##                 streaming loads the neighbor region it must rebuild border
-##                 chunks with neighbor samples, see worldgen.gd contract note).
+##   x/z outside this region  -> AIR if no neighbor provided (boundary walls
+##                 drawn); M3b adds optional 5th arg nbrs =
+##                 {west,north,east,south -> loaded neighbor RegionData dict}:
+##                 faces toward a LOADED side are culled against that region's
+##                 blocks (no doubled faces at the shared plane), toward an
+##                 unloaded side keep the AIR-wall convention. Unloaded
+##                 neighbors must trigger a rebuild of the affected border
+##                 chunks on arrival/departure — see world_root.gd streamer.
 ## ============================================================================
 
 const CHUNK := 16  # same as WorldGen.CHUNK; duplicated to keep the hot loop self-contained
@@ -87,9 +92,64 @@ static func _at(blocks: PackedByteArray, x: int, y: int, z: int) -> int:
 	return blocks[y + (x << 6) + (z << 14)]
 
 
-static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int) -> ArrayMesh:
+## M3b: flatten the {west,north,east,south} -> RegionData neighbor dict into a
+## positional [W,N,E,S] array of blocks PackedByteArrays (empty = absent side,
+## i.e. the legacy AIR-wall convention). Face probes only ever leave the region
+## through ONE axis at a time (face normals are axis-aligned; tree blobs keep a
+## 3-block margin), so no corner sampling is needed.
+const NBR_KEYS := ["west", "north", "east", "south"]
+
+
+static func _neigh_blocks(nbrs: Dictionary) -> Array:
+	var out: Array = [PackedByteArray(), PackedByteArray(), PackedByteArray(), PackedByteArray()]
+	for i in 4:
+		var d: Dictionary = nbrs.get(NBR_KEYS[i], {})
+		if not d.is_empty():
+			out[i] = d["blocks"]
+	return out
+
+
+## Face-neighbor block sample, region-crossing aware (M3b seam fix). Inside
+## this region behaves exactly like _at; outside, samples the loaded neighbor
+## region's data so border faces are culled instead of doubled at the shared
+## plane (no coincident quads / z-fighting at region borders).
+static func _sample(blocks: PackedByteArray, nbars: Array, x: int, y: int, z: int) -> int:
+	if y < 0:
+		return -1
+	if y >= 64:
+		return Blocks.Id.AIR
+	if x >= 0 and x < 256 and z >= 0 and z < 256:
+		return blocks[y + (x << 6) + (z << 14)]
+	var bs: PackedByteArray
+	if x < 0:
+		bs = nbars[0]
+		if bs.is_empty():
+			return Blocks.Id.AIR
+		return bs[y + (255 << 6) + (z << 14)]  # west neighbor's x=255 column
+	if x >= 256:
+		bs = nbars[2]
+		if bs.is_empty():
+			return Blocks.Id.AIR
+		return bs[y + ((x - 256) << 6) + (z << 14)]  # east neighbor's x=0.. column
+	if z < 0:
+		bs = nbars[1]
+		if bs.is_empty():
+			return Blocks.Id.AIR
+		return bs[y + (x << 6) + (255 << 14)]  # north neighbor's z=255 row
+	bs = nbars[3]
+	if bs.is_empty():
+		return Blocks.Id.AIR
+	return bs[y + (x << 6) + ((z - 256) << 14)]  # south neighbor's z=0.. row
+
+
+static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
+		nbrs: Dictionary = {}) -> ArrayMesh:
 	assert(rd.has("blocks"), "RegionData missing 'blocks'")
 	var blocks: PackedByteArray = rd["blocks"]
+	# M3b: flat [west, north, east, south] neighbor block arrays (empty = that
+	# side is foreign/absent -> legacy AIR-wall convention). Built once here,
+	# consumed per-face below, so single-region callers pay nothing extra.
+	var nbars := _neigh_blocks(nbrs)
 	# Built by hand instead of via SurfaceTool: the voxel format is exactly
 	# VERTEX/NORMAL/COLOR/INDEX (slot 12 in Godot 4!), and hand-building keeps
 	# zero surprise attributes (SurfaceTool welds + auto-generates tangents we
@@ -124,7 +184,7 @@ static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int) -> Array
 				var base_color := Blocks.PALETTE[id]
 				for face in FACES:
 					var n: Vector3 = face[0]
-					var nb := _at(blocks, x + int(n.x), y + int(n.y), z + int(n.z))
+					var nb := _sample(blocks, nbars, x + int(n.x), y + int(n.y), z + int(n.z))
 					if is_water:
 						if nb != Blocks.Id.AIR:
 							continue  # water↔water and water↔solid culled

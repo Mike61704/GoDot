@@ -1,48 +1,57 @@
 class_name WorldRoot
 extends Node3D
-## M2 integration core (task t_0fec0710): wires WorldGen + Mesher + Player
-## + RegionIO into a playable/verifiable walking world on generated terrain.
+## M3b integration core (task t_5d4a7116): WorldGen + Mesher + Player +
+## RegionIO wired into an INFINITE STREAMED world with real persistence
+## around the player. Builds directly on the M2 contract; the legacy
+## single-region path (streaming=false) remains byte-identical for every
+## M2 gate (integration / persist / capture / movie).
 ##
-## ## Adaptation notes — card contract vs audited main APIs (code is truth):
-## - Mesher.build_chunk_mesh(rd, cx, cy, cz) -> ArrayMesh returns CHUNK-LOCAL
-##   verts (materials set via surface_set_material, not in the arrays).
-##   The card's 5-arg global-xz Dictionary signature is a stale pre-audit
-##   description (tests/mesher_render.gd is the usage of record). This class
-##   therefore merges the 4 y-chunks of one column into ONE ArrayMesh with
-##   GLOBAL vertex coords (card gate 1 "ONE committed ArrayMesh" satisfied at
-##   column granularity: 16x16 committed meshes for the region, edits rebuild
-##   only the affected chunk of the affected column(s), then re-merge).
-## - Player has no attach(); walk_test.gd's instantiate pattern is the API.
-##   Player/terrain collision layers are 1/1 as in scripts/test_level.gd
-##   (the card's "layer 2" is stale — player.tscn ships default layer 1).
-## - Break/place uses a DDA voxel raycast (Amanatides & Woo) instead of a
-##   ShapeCast3D node: exact block + face-normal results with zero physics-
-##   server sync dependencies, so the headless test drives the identical code
-##   path as interactive play.
-## - Physics trimesh winding: GodotPhysics3D expects CCW front faces while the
-##   mesher pins CW for Vulkan culling (mesher.gd TRI_ORDER note). Colliders
-##   are built with index winding flipped; integration_test's settle check is
-##   the proof this orientation is right.
+## ## Streaming model (card scope 2-4):
+## - regions: Dictionary Vector2i(rx, rz) -> RegionData, centered on the
+##   player's region; load_radius=1 => 3x3 regions = 768x768 blocks of data.
+## - Column meshes (16x16x64 merged, region-local coords, M2 shape) mount
+##   under per-region Node3D origins (rx*256, 0, rz*256), lazily via a
+##   distance-sorted task queue so ground under/near the player exists first.
+## - Time-sliced: each physics frame does AT MOST one region load/generate
+##   (>= ~300 ms, allowed by card) OR a batch of column meshes up to
+##   frame_budget_ms; worst per-tick streamer work is measured + printed.
+## - Regions beyond load_radius+unload_margin flush (dirty) then unload;
+##   on unload + every flush_interval (20 s) dirty regions go through
+##   RegionIO.save_region into seed-scoped dirs (WorldConfig).
+## - Reload beats regenerate: a region file on disk is loaded IN PRIORITY of
+##   WorldGen.generate_region — that is what makes persistence real.
+## - Seam correctness: border columns are meshed with the neighbor-aware
+##   Mesher (5th arg nbrs); when a region arrives or departs, the touching
+##   edge columns of the surviving neighbors are requeued for rebuild, so
+##   faces at shared planes are culled exactly once (no doubled walls).
 ##
-## ## Region-local coordinate contract (inherited from W1, never translated):
-##   blocks idx = y + (x << 6) + (z << 14); region (0,0) covers world [0,256).
+## ## Legacy path (streaming=false, unchanged M2 behavior):
+## - rd pre-seeded or generated for (0,0); walk_window columns mounted
+##   synchronously in _ready; no queue, no flushes, no nbrs (empty dict ->
+##   AIR-wall convention == M2 geometry hashes, verified by persist master
+##   6936b538...). The legacy region is registered in the same column/region
+##   bookkeeping (one code path, not duplicated logic).
+##
+## ## Coordinate contracts (unchanged where M2 gates touch them):
+##   blocks idx = y + (x << 6) + (z << 14), REGION-LOCAL (never translated).
+##   edit_block(x, y, z, id) takes WORLD block coords; region 0 maps local
+##   == world, so M2 call sites behave identically.
+##   raycast_voxel(from, dir) takes WORLD coords and samples every LOADED
+##   region (M2 single-region semantics preserved via rd_static rx/rz offset).
 
-const SEED := 1337
-const CHUNKS_SIDE := 16        # cx, cz per region
-const CHUNKS_Y := 4            # cy (height 64)
+const SEED := 1337               # legacy default world seed (referenced by L.SEED)
+const CHUNKS_SIDE := 16          # cx, cz per region
+const CHUNKS_Y := 4              # cy (height 64)
 
-const REACH := 5.0             # gate 3: 5-block break/place reach
+const REACH := 5.0               # gate 3: 5-block break/place reach
 const PLACE_BLOCK := Blocks.Id.STONE
-const PHYS_FLIP_WINDING := false  # see header note; validated by REACH_OK settle
+const PHYS_FLIP_WINDING := false  # see M2 note; validated by REACH_OK settle
 
 ## Spawn predicate tuning: dry flat ground above sea level with a straight
 ## 24-block corridor along +X (walk direction, yaw -PI/2, as in walk_test).
-## EXACT height match everywhere: the terrain undulates ~1 block per few
-## columns (probe_spawn measured: zero ±1 corridors of 20+ anywhere on seed
-## 1337), and a 1.0 m cliff is impassable without jumping (autostep=0.55).
-const SPAWN_MIN_TOP := 22      # >= sea+2 so we start dry
+const SPAWN_MIN_TOP := 22
 const CORRIDOR_LEN := 24
-const CORRIDOR_ROWS := 3       # z .. z+2: 24 forward walk + 1.5 m strafe drift
+const CORRIDOR_ROWS := 3
 const GROUND_IDS := [Blocks.Id.GRASS, Blocks.Id.DIRT, Blocks.Id.STONE, Blocks.Id.SAND]
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
@@ -51,34 +60,96 @@ const PLAYER_SCENE := preload("res://scenes/player.tscn")
 
 @export var scripted_drive := false     # true = Player external_drive (tests/movie)
 @export var make_player := true
-@export var walk_window: Array[int] = [0, CHUNKS_SIDE, 0, CHUNKS_SIDE]  # cx0,cx1,cz0,cz1
+@export var walk_window: Array[int] = [0, CHUNKS_SIDE, 0, CHUNKS_SIDE]  # cx0,cx1,cz0,cz1 (legacy mode)
 @export var spawn_point := Vector3.ZERO # ignored unless spawn_valid
 @export var spawn_valid := false
 @export var auto_edit_demo := false     # movie mode: dig under path mid-walk
 
+# ---- M3b streaming configuration ------------------------------------------
+
+@export var streaming := false          # true = infinite streamed world
+@export var world_seed := 0             # 0 => WorldConfig.seed (else explicit)
+@export var save_root := ""             # "" => WorldConfig.save_root
+@export var load_radius := 1            # region Chebyshev radius kept loaded+meshed
+@export var unload_margin := 1          # unload beyond load_radius+unload_margin
+@export var flush_interval := 20.0      # seconds of gameplay time between dirty flushes
+@export var frame_budget_ms := 300.0    # max streamer work to START within one tick
+@export var mesh_radius_blocks := 0.0   # 0 = unlimited; >0: only mesh columns nearer
+                                        # to the player (far columns wait, requeued
+                                        # when the anchor moves)
+
 # ---- live state -----------------------------------------------------------
 
-var rd: Dictionary = {}
+var rd: Dictionary = {}                 # primary region (0,0) — M2 API kept
 var player: CharacterBody3D = null
-var build_ms := 0.0
-var _cols := {}  # key cx*CHUNKS_SIDE+cz -> {mi: MeshInstance3D, cs: CollisionShape3D}
+var build_ms := 0.0                     # legacy: sync window build time
+var _cols := {}                         # Vector2i world-chunk-col -> {mi, cs, node, cell}
+
+# streaming bookkeeping (only meaningful when streaming == true)
+var regions: Dictionary = {}            # Vector2i(rx, rz) -> RegionData
+var _rmeta := {}                        # Vector2i -> {dirty, src, node, cols:Array}
+var _gen_q: Array = []                  # cells needing RegionData
+var _inq := {}                          # cell -> true (in _gen_q)
+var _col_q: Array = []                  # [{k: Vector2i, d2: float}]
+var _colq_set := {}                     # world col key -> true (dedupe)
+var _anchor := Vector2i(99999, 99999)   # player's current region
+var _flush_t := 0.0
+var _cfg_seed := SEED
+var _save_base := ""
+var _last_src := ""                       # provenance of the last _load_or_gen_cell
+
+# stats (printed by gates / HUD)
+var _gen_n := 0                         # regions generated this process
+var _disk_n := 0                        # regions loaded from .gdr this process
+var _flush_n := 0                       # dirty region saves
+var _worst_frame := 0.0                 # worst per-tick streamer work, ms
+var _worst_task := 0.0                  # worst single task (1 column mesh), ms
+var _worst_gen := 0.0                   # worst single region load/generate, ms
+var _work_us_total := 0                 # cumulative streamer work
 
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_usec()
-	if rd.is_empty():
-		rd = WorldGen.generate_region(SEED, 0, 0)
-	_build_environment()
-	for cz in range(walk_window[2], walk_window[3]):
-		for cx in range(walk_window[0], walk_window[1]):
-			_mount(cx, cz)
-	build_ms = (Time.get_ticks_usec() - t0) / 1000.0
+	_cfg_seed = world_seed if world_seed > 0 else WorldConfig.seed
+	_save_base = save_root if save_root != "" else WorldConfig.save_root
+	if streaming:
+		if not rd.is_empty():
+			_register_region(Vector2i(int(rd["rx"]), int(rd["rz"])), rd, "given")
+		var c00 := Vector2i(0, 0)
+		if not regions.has(c00):
+			var r00 := _load_or_gen_cell(0, 0)
+			_register_region(c00, r00, _last_src)
+		rd = regions[c00]
+		worlds_ref = regions          # static ray sampling sees all loaded regions
+		_build_environment()
+	else:
+		# ---- legacy M2 path, semantics frozen ----
+		if rd.is_empty():
+			rd = WorldGen.generate_region(SEED, 0, 0)
+		_register_region(Vector2i(0, 0), rd, "given")
+		_build_environment()
+		for cz in range(walk_window[2], walk_window[3]):
+			for cx in range(walk_window[0], walk_window[1]):
+				_mount_col(Vector2i(0, 0), cx, cz)
+		build_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	if make_player:
 		var sp := spawn_point if spawn_valid else find_spawn(rd)
+		if streaming and not spawn_valid and sp.x < 0.0:
+			# non-1337 seeds may lack the corridor predicate's perfect flat
+			# run in region (0,0): fall back to standing on its center column.
+			var tt := WorldGen.top_solid(rd, 128, 128)
+			sp = Vector3(128.5, float(tt) + 2.45, 128.5)
 		player = PLAYER_SCENE.instantiate()
 		player.external_drive = scripted_drive
 		player.position = sp
 		add_child(player)
+	if streaming:
+		_stream_tick(0.0)             # queue immediately + start first frame's work
+
+
+func _physics_process(delta: float) -> void:
+	if streaming:
+		_stream_tick(delta)
 
 
 # ---- static pure geometry helpers (callable headless, no scene needed) ----
@@ -87,11 +158,15 @@ static func _col_key(cx: int, cz: int) -> int:
 	return cx * CHUNKS_SIDE + cz
 
 
-## Merge the 4 y-chunks of one (cx, cz) column into ONE ArrayMesh (global
-## vertex coords) + one collision trimesh built from the OPAQUE surface only
-## (water is never solid for gameplay per Blocks.gd).
-## Returns {"mesh": ArrayMesh (0-2 surfaces), "shape": Shape3D or null}.
-static func build_column_geometry(rdata: Dictionary, cx: int, cz: int) -> Dictionary:
+## Merge the 4 y-chunks of one (cx, cz) column into ONE ArrayMesh (region-
+## local vertex coords, positioned in the world by the owning region node)
+## + one collision trimesh built from the OPAQUE surface only (water is
+## never solid for gameplay per Blocks.gd).
+## nbrs: optional {west,north,east,south -> loaded neighbor RegionData} —
+## see mesher.gd contract; EMPTY = exact M2 geometry (hash-compatible).
+## Returns {"mesh", "shape", "verts", "normals", "colors", "indices"}.
+static func build_column_geometry(rdata: Dictionary, cx: int, cz: int,
+		nbrs: Dictionary = {}) -> Dictionary:
 	var ov := PackedVector3Array()
 	var on := PackedVector3Array()
 	var oc := PackedColorArray()
@@ -101,7 +176,7 @@ static func build_column_geometry(rdata: Dictionary, cx: int, cz: int) -> Dictio
 	var wc := PackedColorArray()
 	var wi := PackedInt32Array()
 	for cy in CHUNKS_Y:
-		var m: ArrayMesh = Mesher.build_chunk_mesh(rdata, cx, cy, cz)
+		var m: ArrayMesh = Mesher.build_chunk_mesh(rdata, cx, cy, cz, nbrs)
 		var off := Vector3(cx * 16.0, cy * 16.0, cz * 16.0)
 		for s in m.get_surface_count():
 			var a: Array = m.surface_get_arrays(s)
@@ -135,9 +210,9 @@ static func build_column_geometry(rdata: Dictionary, cx: int, cz: int) -> Dictio
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _mat_water())
 	return {
 		"mesh": mesh, "shape": _collide(ov, on, oi),
-		# Raw merged arrays: headless persist tests hash these instead of
-		# ArrayMesh bytes (no serialize_binary in 4.7) — same inputs => same
-		# hash across processes (generator determinism already gated).
+		# Raw merged arrays: headless persist/stream tests hash these instead
+		# of ArrayMesh bytes (no serialize_binary in 4.7) — same inputs => same
+		# hash across processes (generator determinism already gated in M1).
 		"verts": ov, "normals": on, "colors": oc, "indices": oi,
 	}
 
@@ -153,8 +228,6 @@ static func _arrays(v: PackedVector3Array, n: PackedVector3Array,
 	return a
 
 
-## ConcavePolygonShape3D from opaque-only arrays; flips triangle winding for
-## the physics server unless the mesher's CW happens to match (PHYS_FLIP flag).
 static func _collide(v: PackedVector3Array, n: PackedVector3Array,
 		i: PackedInt32Array) -> ConcavePolygonShape3D:
 	if v.size() == 0:
@@ -199,7 +272,9 @@ static func _mat_water() -> StandardMaterial3D:
 
 
 ## Deterministic spawn scan (also used by the interactive scene, so every
-## mode starts on the same block). Returns capsule-center position.
+## mode starts on the same block). Returns capsule-center position in the
+## region's LOCAL coords (valid as world coords for region (0,0), which is
+## the only region find_spawn is ever run against).
 static func find_spawn(rdata: Dictionary) -> Vector3:
 	for z in range(64, 240):
 		for x in range(64, 256 - CORRIDOR_LEN):
@@ -251,9 +326,11 @@ static func _col_along_path(rdata: Dictionary, x: int, z: int, t_ref: int) -> bo
 
 
 ## Amanatides & Woo voxel DDA from an eye position along dir (normalized
-## internally). Returns {} or {block: Vector3i, normal: Vector3i, dist: float}.
+## internally), sampling WORLD coords across every loaded region (M3b) or
+## the single rd_static region (M2 legacy path). Returns {} or
+## {block: Vector3i (WORLD coords), normal: Vector3i, dist: float}.
 static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
-	if dir.length_squared() < 1e-12 or rd_static.is_empty():
+	if dir.length_squared() < 1e-12 or (worlds_ref.is_empty() and rd_static.is_empty()):
 		return {}
 	var d := dir.normalized()
 	var bx := int(floor(from.x))
@@ -268,7 +345,7 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float) -> Dicti
 	var tmax_x := INF if d.x == 0.0 else ((bx + (1.0 if sx > 0 else 0.0)) - from.x) / d.x
 	var tmax_y := INF if d.y == 0.0 else ((by + (1.0 if sy > 0 else 0.0)) - from.y) / d.y
 	var tmax_z := INF if d.z == 0.0 else ((bz + (1.0 if sz > 0 else 0.0)) - from.z) / d.z
-	var b0 := WorldGen.block_at(rd_static, bx, by, bz)
+	var b0 := _sample_world(bx, by, bz)
 	if b0 >= 0 and Blocks.is_solid(b0):
 		return {"block": Vector3i(bx, by, bz), "normal": Vector3i.ZERO, "dist": 0.0}
 	for _it in 128:
@@ -293,7 +370,7 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float) -> Dicti
 				tmax_z += dz
 		if t > max_dist:
 			return {}
-		var id := WorldGen.block_at(rd_static, bx, by, bz)
+		var id := _sample_world(bx, by, bz)
 		if id >= 0 and Blocks.is_solid(id):
 			var nrm := Vector3i.ZERO
 			match axis:
@@ -304,17 +381,35 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float) -> Dicti
 	return {}
 
 
-# DDA statics need the region dict: callers pass it via set_ray_world() or the
-# instance path sets it automatically. (Region dict is plain data — the static
-# reference is a single-shared-world assumption, fine while M2 runs one region.)
+# Static world sources for ray sampling. worlds_ref (streaming: the live
+# regions dict of the active WorldRoot) wins over rd_static (M2 single-region
+# legacy: set_ray_world(); its own rx/rz translate WORLD probe coords into
+# region-local, which is identity for region (0,0) — so M2 behavior verbatim).
 static var rd_static: Dictionary = {}
+static var worlds_ref: Dictionary = {}
 
 static func set_ray_world(rdata: Dictionary) -> void:
 	rd_static = rdata
 
 
+## Block id at WORLD coords across loaded regions; -1 = unloaded cell or y
+## out of [0,64).
+static func _sample_world(x: int, y: int, z: int) -> int:
+	if not worlds_ref.is_empty():
+		var rd: Dictionary = worlds_ref.get(Vector2i(x >> 8, z >> 8), {})
+		if rd.is_empty():
+			return -1
+		return WorldGen.block_at(rd, x & 255, y, z & 255)
+	if not rd_static.is_empty():
+		return WorldGen.block_at(rd_static, x - ((rd_static["rx"] as int) << 8), y,
+			z - ((rd_static["rz"] as int) << 8))
+	return -1
+
+
 ## Flip a block + keep the column heightmap honest (RegionIO + scans read it).
-## Returns affected column keys (base chunk + border-neighbor columns).
+## x/y/z are REGION-LOCAL. Returns affected region-local column keys (base
+## chunk + in-region border-neighbor columns; cross-REGION neighbors are
+## handled by the WorldRoot instance edit path).
 static func apply_edit_static(rdata: Dictionary, x: int, y: int, z: int, id: int) -> Array[int]:
 	WorldGen.set_block(rdata, x, y, z, id)
 	var blocks: PackedByteArray = rdata["blocks"]
@@ -340,13 +435,264 @@ static func apply_edit_static(rdata: Dictionary, x: int, y: int, z: int, id: int
 	return cols
 
 
-# ---- instance scene management --------------------------------------------
+# ---- region lifecycle (streaming) ------------------------------------------
 
-func _mount(cx: int, cz: int) -> void:
-	var geom := build_column_geometry(rd, cx, cz)
+## Load beats generate: a .gdr for (seed, rx, rz) on disk wins; corrupt or
+## mismatched files fall back to regeneration (logged, never fatal).
+func _load_or_gen_cell(rx: int, rz: int) -> Dictionary:
+	var p := RegionIO.region_path(_save_base, _cfg_seed, rx, rz)
+	if FileAccess.file_exists(p):
+		var got: Dictionary = RegionIO.load_region(p)
+		if not got.is_empty() and int(got["seed"]) == _cfg_seed \
+				and int(got["rx"]) == rx and int(got["rz"]) == rz:
+			_disk_n += 1
+			_last_src = "disk"
+			return got
+		push_warning("WorldRoot: bad/foreign region file %s — regenerating" % p)
+	_gen_n += 1
+	_last_src = "gen"
+	return WorldGen.generate_region(_cfg_seed, rx, rz)
+
+
+func _register_region(cell: Vector2i, rdata: Dictionary, src: String) -> void:
+	regions[cell] = rdata
+	var node := Node3D.new()
+	node.name = "Region_%d_%d" % [cell.x, cell.y]
+	node.position = Vector3(cell.x * 256.0, 0.0, cell.y * 256.0)
+	add_child(node)
+	_rmeta[cell] = {"dirty": false, "src": src, "node": node, "cols": []}
+
+
+func _nbrs_for(cell: Vector2i) -> Dictionary:
+	return {
+		"west": regions.get(Vector2i(cell.x - 1, cell.y), {}),
+		"north": regions.get(Vector2i(cell.x, cell.y - 1), {}),
+		"east": regions.get(Vector2i(cell.x + 1, cell.y), {}),
+		"south": regions.get(Vector2i(cell.x, cell.y + 1), {}),
+	}
+
+
+## Enqueue every not-yet-mounted column of a loaded region (distance-sorted
+## at pop time by d2 to the current player position).
+func _queue_region_cols(cell: Vector2i) -> void:
+	var m: Dictionary = _rmeta[cell]
+	var base := Vector2i(cell.x * CHUNKS_SIDE, cell.y * CHUNKS_SIDE)
+	for cz in CHUNKS_SIDE:
+		for cx in CHUNKS_SIDE:
+			var wk := base + Vector2i(cx, cz)
+			if _cols.has(wk) or _colq_set.has(wk):
+				continue
+			if mesh_radius_blocks > 0.0 and _col_d2(wk) > mesh_radius_blocks * mesh_radius_blocks:
+				continue  # requeued when the anchor moves
+			_colq_set[wk] = true
+			(m["cols"] as Array).append(wk)
+			_col_q.append({"k": wk, "d2": _col_d2(wk)})
+
+
+func _col_d2(wk: Vector2i) -> float:
+	var pc := _anchor_pos
+	var dx := wk.x * 16.0 + 8.0 - pc.x
+	var dz := wk.y * 16.0 + 8.0 - pc.z
+	return dx * dx + dz * dz
+
+
+## Rebuild (or fresh-build) tasks for the columns of LOADED neighbors that
+## touch `cell` — called when cell's data arrives or departs so shared-plane
+## faces re-converge (cull on arrival, walls on departure).
+const NBR_OFFS := [Vector2i(-1, 0), Vector2i(1, 0), Vector2i(0, -1), Vector2i(0, 1)]
+
+
+func _queue_nbr_borders(cell: Vector2i) -> void:
+	for off in NBR_OFFS:
+		var n: Vector2i = cell + off
+		if not regions.has(n):
+			continue
+		var base := Vector2i(n.x * CHUNKS_SIDE, n.y * CHUNKS_SIDE)
+		for i in CHUNKS_SIDE:
+			var wk: Vector2i
+			match off.x:
+				-1: wk = Vector2i(n.x * CHUNKS_SIDE + CHUNKS_SIDE - 1, base.y + i)  # n east edge
+				1: wk = Vector2i(n.x * CHUNKS_SIDE, base.y + i)                      # n west edge
+				_:
+					if off.y == -1:
+						wk = Vector2i(base.x + i, n.y * CHUNKS_SIDE + CHUNKS_SIDE - 1)  # n south edge
+					else:
+						wk = Vector2i(base.x + i, n.y * CHUNKS_SIDE)                     # n north edge
+			if not _cols.has(wk) and not _colq_set.has(wk):
+				_colq_set[wk] = true
+				(_rmeta[n]["cols"] as Array).append(wk)
+				_col_q.append({"k": wk, "d2": 0.0})  # seam corrections are urgent
+
+
+func _cheb(a: Vector2i, b: Vector2i) -> int:
+	return maxi(absi(a.x - b.x), absi(a.y - b.y))
+
+
+func _flush_cell(cell: Vector2i) -> bool:
+	var p := RegionIO.region_path(_save_base, _cfg_seed, cell.x, cell.y)
+	if RegionIO.save_region(p, regions[cell]) == OK:
+		_rmeta[cell]["dirty"] = false
+		_flush_n += 1
+		return true
+	return false
+
+
+## Flush every dirty region (interval timer, unload, and the M4 save-on-quit
+## hook). Returns number of regions written.
+func flush_dirty() -> int:
+	var n := 0
+	for cell in _rmeta:
+		if _rmeta[cell]["dirty"] and _flush_cell(cell):
+			n += 1
+	return n
+
+
+func _unload_far() -> void:
+	var keep := load_radius + unload_margin
+	var doomed: Array = []
+	for cell in regions:
+		if _cheb(_anchor, cell) > keep:
+			doomed.append(cell)
+	for cell in doomed:
+		if _rmeta[cell]["dirty"]:
+			_flush_cell(cell)
+		var m: Dictionary = _rmeta[cell]
+		for wk in (m["cols"] as Array):
+			_cols.erase(wk)
+			_colq_set.erase(wk)
+		# strip this region's queued tasks (any pending builds die with the data)
+		var kept: Array = []
+		for t in _col_q:
+			if (t["k"] as Vector2i).x >> 4 != (cell.x as int) * CHUNKS_SIDE \
+					or (t["k"] as Vector2i).y >> 4 != (cell.y as int) * CHUNKS_SIDE:
+				kept.append(t)
+		_col_q = kept
+		m["node"].free()
+		regions.erase(cell)
+		_rmeta.erase(cell)
+		_queue_nbr_borders(cell)  # survivors: walls reappear at the departed edge
+
+
+func _queue_required() -> void:
+	for dz in range(-load_radius, load_radius + 1):
+		for dx in range(-load_radius, load_radius + 1):
+			var cell := Vector2i(_anchor.x + dx, _anchor.y + dz)
+			if regions.has(cell) or _inq.has(cell):
+				continue
+			_inq[cell] = true
+			_gen_q.append(cell)
+
+
+func _pop_nearest_gen() -> Vector2i:
+	var besti := 0
+	var bestk := INF
+	var c := _anchor
+	for i in _gen_q.size():
+		var cell: Vector2i = _gen_q[i]
+		var d2 := float(_cheb(c, cell)) * 1e6 + float((cell.x - c.x) * (cell.x - c.x)
+			+ (cell.y - c.y) * (cell.y - c.y))
+		if bestk == INF or d2 < bestk:
+			bestk = d2
+			besti = i
+	var out: Vector2i = _gen_q[besti]
+	_gen_q.remove_at(besti)
+	_inq.erase(out)
+	return out
+
+
+var _anchor_pos := Vector3.ZERO  # live player position (region math)
+
+
+## One time-sliced streaming step. Budget rules (card scope 2): at most ONE
+## region load/generate per tick (measured ~300 ms; allowed to complete), OR
+## column meshes until frame_budget_ms elapsed; never more than one task
+## overshoots the budget (a single column ~30-60 ms worst observed).
+func _stream_tick(delta: float) -> void:
+	var t0 := Time.get_ticks_usec()
+	# dirty flush timer (gameplay time)
+	_flush_t += delta
+	if _flush_t >= flush_interval:
+		_flush_t = 0.0
+		flush_dirty()
+	# anchor follow (region-granular; cheap per-tick math)
+	var pc := player.global_position if player != null else global_position
+	_anchor_pos = pc
+	var cc := Vector2i(floori(pc.x) >> 8, floori(pc.z) >> 8)
+	if cc != _anchor:
+		_anchor = cc
+		_queue_required()
+		_unload_far()
+		for cell in regions:
+			_queue_region_cols(cell)  # picks up mesh_radius skips + re-scores below
+		_rescore_cols()
+	# work slice (card rule: at most ONE region load OR a column batch per tick)
+	var did_cols := false
+	while true:
+		var elapsed_ms := (Time.get_ticks_usec() - t0) / 1000.0
+		if elapsed_ms >= frame_budget_ms:
+			break
+		if not _gen_q.is_empty() and not did_cols:
+			var cell := _pop_nearest_gen()
+			if not regions.has(cell):
+				var tg0 := Time.get_ticks_usec()
+				_register_region(cell, _load_or_gen_cell(cell.x, cell.y), "")
+				var gms := (Time.get_ticks_usec() - tg0) / 1000.0
+				_worst_gen = maxf(_worst_gen, gms)
+				_queue_region_cols(cell)
+				_queue_nbr_borders(cell)  # re-converge shared-plane faces
+			break  # gen frame = gen only; columns resume next tick
+		if _col_q.is_empty():
+			break
+		if elapsed_ms > frame_budget_ms - 90.0:
+			break  # headroom: never START a column that overshoots ~500 ms
+		var wk := _pop_nearest_col()
+		var tc0 := Time.get_ticks_usec()
+		_build_or_rebuild(wk)
+		var cms := (Time.get_ticks_usec() - tc0) / 1000.0
+		_worst_task = maxf(_worst_task, cms)
+		did_cols = true
+	var work_us := Time.get_ticks_usec() - t0
+	_work_us_total += work_us
+	_worst_frame = maxf(_worst_frame, work_us / 1000.0)
+
+
+func _pop_nearest_col() -> Vector2i:
+	var besti := 0
+	var bestk := INF
+	for i in _col_q.size():
+		var d2: float = _col_q[i]["d2"]
+		if d2 < bestk:
+			bestk = d2
+			besti = i
+	var wk: Vector2i = _col_q[besti]["k"]
+	_col_q.remove_at(besti)
+	_colq_set.erase(wk)
+	return wk
+
+
+func _rescore_cols() -> void:
+	for t in _col_q:
+		t["d2"] = _col_d2(t["k"])
+
+
+func _build_or_rebuild(wk: Vector2i) -> void:
+	var cell := Vector2i(wk.x >> 4, wk.y >> 4)
+	if not regions.has(cell):
+		return  # unloaded mid-flight; task pruned anyway
+	if _cols.has(wk):
+		_rebuild_col(wk)
+	else:
+		_mount_col(cell, wk.x & 15, wk.y & 15)
+
+
+# ---- column mount / rebuild (single shared path for legacy + streaming) ----
+
+func _mount_col(cell: Vector2i, cx: int, cz: int) -> void:
+	var wk := Vector2i(cell.x * CHUNKS_SIDE + cx, cell.y * CHUNKS_SIDE + cz)
+	var geom := build_column_geometry(regions[cell], cx, cz, _nbrs_for(cell))
 	var node := Node3D.new()
 	node.name = "col_%d_%d" % [cx, cz]
-	var entry := {}
+	var entry := {"cell": cell}
 	var mesh: ArrayMesh = geom["mesh"]
 	if mesh.get_surface_count() > 0:
 		var mi := MeshInstance3D.new()
@@ -362,27 +708,67 @@ func _mount(cx: int, cz: int) -> void:
 		body.add_child(cs)
 		node.add_child(body)
 		entry["cs"] = cs
-	if not entry.is_empty():
-		_cols[_col_key(cx, cz)] = entry
-	add_child(node)
+	entry["node"] = node
+	_cols[wk] = entry
+	_rmeta[cell]["node"].add_child(node)
 
 
-## Break/place at world block (x,y,z): edit rd + rebuild affected meshes.
-func edit_block(x: int, y: int, z: int, id: int) -> void:
-	var cols := apply_edit_static(rd, x, y, z, id)
-	for k in cols:
-		_rebuild_col(k)
-
-
-func _rebuild_col(key: int) -> void:
-	if not _cols.has(key):
-		return  # outside the built window (headless tests): edit still lands in rd
-	var entry: Dictionary = _cols[key]
-	var geom := build_column_geometry(rd, key >> 4, key & 15)
+func _rebuild_col(wk: Vector2i) -> void:
+	if not _cols.has(wk):
+		return  # outside the built set (headless tests): edit still lands in rd
+	var entry: Dictionary = _cols[wk]
+	var cell: Vector2i = entry["cell"]
+	var geom := build_column_geometry(regions[cell], wk.x & 15, wk.y & 15, _nbrs_for(cell))
 	if entry.has("mi"):
-		entry["mi"].mesh = geom["mesh"]
+		(entry["mi"] as MeshInstance3D).mesh = geom["mesh"]
 	if entry.has("cs"):
 		(entry["cs"] as CollisionShape3D).shape = geom["shape"]
+
+
+## Block id at WORLD coords; -1 = unloaded/out of range. Instance mirror of
+## the static sampler (tests + gameplay).
+func get_block_world(x: int, y: int, z: int) -> int:
+	if streaming:
+		return _sample_world(x, y, z)
+	return WorldGen.block_at(rd, x, y, z)  # M2 semantics: rd-local
+
+
+## Break/place at WORLD block (x,y,z): edit owning region's rd + rebuild
+## affected meshes (incl. the neighbor region's touching column when the edit
+## sits exactly on a region border) + mark region dirty for persistence.
+func edit_block(x: int, y: int, z: int, id: int) -> void:
+	var cell := Vector2i(x >> 8, z >> 8)
+	var rdata: Dictionary
+	if streaming:
+		rdata = regions.get(cell, {})
+		if rdata.is_empty():
+			return  # cell's region not loaded (ray can't hit it anyway)
+	else:
+		rdata = rd  # M2: primary region only; coords are rd-local == world for (0,0)
+		if cell != Vector2i(int(rd["rx"]), int(rd["rz"])):
+			return
+	var cols_local := apply_edit_static(rdata, x & 255, y, z & 255, id)
+	if streaming:
+		_rmeta[cell]["dirty"] = true
+	for k in cols_local:
+		_rebuild_col(Vector2i(cell.x * CHUNKS_SIDE + (k >> 4), cell.y * CHUNKS_SIDE + (k & 15)))
+	# cross-region seam: block faces poking through a shared plane change
+	# visibility in the NEIGHBOR region's edge column.
+	var lx := x & 255
+	var lz := z & 255
+	var nb := Vector2i(9999, 9999)
+	var ncx := 0
+	var ncz := 0
+	if lx == 0:
+		nb = Vector2i(cell.x - 1, cell.y); ncx = CHUNKS_SIDE - 1; ncz = lz >> 4
+	elif lx == 255:
+		nb = Vector2i(cell.x + 1, cell.y); ncx = 0; ncz = lz >> 4
+	elif lz == 0:
+		nb = Vector2i(cell.x, cell.y - 1); ncx = lx >> 4; ncz = CHUNKS_SIDE - 1
+	elif lz == 255:
+		nb = Vector2i(cell.x, cell.y + 1); ncx = lx >> 4; ncz = 0
+	if regions.has(nb):
+		_rebuild_col(Vector2i(nb.x * CHUNKS_SIDE + ncx, nb.y * CHUNKS_SIDE + ncz))
 
 
 func _build_environment() -> void:
@@ -401,7 +787,7 @@ func _build_environment() -> void:
 	add_child(sun)
 
 
-# ---- interactive controls (gate 3 keyboard bindings) -----------------------
+# ---- interactive controls (M2 gate 3 keyboard bindings, now world-aware) ---
 
 func _unhandled_input(event: InputEvent) -> void:
 	if scripted_drive or player == null:
@@ -419,7 +805,8 @@ func _apply_ray_edit(new_id: int) -> void:
 	var cam := player.get_node("Camera3D") as Camera3D
 	if cam == null:
 		return
-	set_ray_world(rd)
+	if not streaming:
+		set_ray_world(rd)  # legacy single-region sampling (worlds_ref stays empty)
 	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH)
 	if hit.is_empty():
 		return
@@ -429,7 +816,7 @@ func _apply_ray_edit(new_id: int) -> void:
 	else:
 		var n: Vector3i = hit["normal"]
 		var t := b + n
-		if WorldGen.block_at(rd, t.x, t.y, t.z) != Blocks.Id.AIR:
+		if get_block_world(t.x, t.y, t.z) != Blocks.Id.AIR:
 			return
 		if _intersects_player(t):
 			return
@@ -444,3 +831,46 @@ func _intersects_player(cell: Vector3i) -> bool:
 	if absf(cell.x + 0.5 - p.x) > 0.8 or absf(cell.z + 0.5 - p.z) > 0.8:
 		return false
 	return float(cell.y) < p.y + 0.85 and float(cell.y + 1) > p.y - 0.85
+
+
+# ---- stats / persistence API (M3b handoff for M4: use these, don't fork) --
+
+func stream_stats() -> Dictionary:
+	var dirty := 0
+	for cell in _rmeta:
+		if _rmeta[cell]["dirty"]:
+			dirty += 1
+	return {
+		"seed": _cfg_seed, "regions": regions.size(),
+		"gen": _gen_n, "disk": _disk_n, "cols": _cols.size(),
+		"pending_gen": _gen_q.size(), "pending_cols": _col_q.size(),
+		"flushes": _flush_n, "dirty": dirty,
+		"worst_frame_ms": _worst_frame, "worst_task_ms": _worst_task,
+		"worst_gen_ms": _worst_gen, "total_work_ms": _work_us_total / 1000.0,
+		"anchor": _anchor,
+	}
+
+
+## True once every queued task near the player is done (tests/capture wait
+## on this; distance-limited so far-column streaming never blocks it).
+func streaming_settled(max_blocks := 64.0) -> bool:
+	if not _gen_q.is_empty():
+		return false
+	for t in _col_q:
+		if _col_d2(t["k"]) <= max_blocks * max_blocks:
+			return false
+	return true
+
+
+func region_source(rx: int, rz: int) -> String:
+	var m: Dictionary = _rmeta.get(Vector2i(rx, rz), {})
+	return str(m.get("src", "")) if not m.is_empty() else ""
+
+
+func region_file_path(rx: int, rz: int) -> String:
+	return RegionIO.region_path(_save_base, _cfg_seed, rx, rz)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PREDELETE and streaming:
+		flush_dirty()  # best-effort save; M4 wires an explicit quit-save

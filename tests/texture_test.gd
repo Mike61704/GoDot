@@ -7,6 +7,12 @@ extends SceneTree
 ##      pixel bytes AND PNG buffer); the cached texture() agrees.
 ##   2) tile sanity + distinctness: all 7 block tiles fully opaque, luma
 ##      inside the design band, and no two tiles have equal sampled bytes.
+##   2b) M3a2 GRAIN-AMP contract: per-tile luminance SD >= 18 on the 0..255
+##      scale (visible Minecraft-style grain — the whole point of the
+##      milestone; objective floor, pixel math is the arbiter, not eyes),
+##      and each tile's mean pinned inside the M3a baseline +/-10% window
+##      (palette x tile final shades must keep reading as the M2 world).
+##      The full mean/SD table is printed for the record.
 ##   3) UV mapping on known pixels: a lone STONE cube's face UVs land
 ##      exactly on TexturesAtlas.uv_of(tile=STONE) corner values (within
 ##      float-associativity eps), stay strictly inside the stone tile column
@@ -19,7 +25,8 @@ extends SceneTree
 ##      albedo_texture == the shared atlas texture, NEAREST filtering, and
 ##      vertex_color_use_as_albedo still true (palette x tint = the modulate).
 ##
-## Ends with: TEXTURE_OK atlas_raw=... png=... tiles=... (exit 1 on any FAIL)
+## Ends with: TEXTURE_OK atlas_raw=... png=... tiles=... grain_sd=[...]
+## (exit 1 on any FAIL)
 
 const MT := preload("res://tests/mesher_test.gd")        # _blank_rd reuse
 const L := preload("res://scripts/world_root.gd")        # material mirrors
@@ -70,6 +77,32 @@ func _initialize() -> void:
 		sigs[sig] = id
 		distinct = true
 	check(sigs.size() == Blocks.COUNT - 1, "expected %d distinct tiles, got %d" % [Blocks.COUNT - 1, sigs.size()])
+
+	# ---- 2b) M3a2 grain amplitude: per-tile SD floor + mean window --------
+	# base_mean = M3a baseline per-tile mean luminance (0..255 scale) as
+	# measured on main fcf90e3 by the t_8fa5ff84 probe. The +/-10% window
+	# around each is the "still reads as the M2 world" contract; the
+	# SD >= 18 floor is the visible-grain objective (pixel math, not eyes).
+	var base_mean := [206.5, 192.1, 210.9, 227.2, 226.0, 204.3, 216.9]
+	var sd_list := []
+	for id in range(1, Blocks.COUNT):
+		var gn := 0
+		var gs := 0.0
+		var gs2 := 0.0
+		for ty in TexturesAtlas.TILE:
+			for tx in TexturesAtlas.TILE:
+				var gl := a.get_pixel(id * TexturesAtlas.TILE + tx, ty).get_luminance() * 255.0
+				gn += 1
+				gs += gl
+				gs2 += gl * gl
+		var gmean := gs / gn
+		var gsd := sqrt(maxf(gs2 / gn - gmean * gmean, 0.0))
+		var bm: float = base_mean[id - 1]
+		sd_list.append("%.1f" % gsd)
+		print("lum_stats tile=%d name=%s mean=%.2f base=%.1f sd=%.2f" % [id, Blocks.NAMES[id], gmean, bm, gsd])
+		check(gsd >= 18.0, "tile %d (%s) luminance SD %.2f < 18.0 grain floor" % [id, Blocks.NAMES[id], gsd])
+		check(gmean >= bm * 0.9 and gmean <= bm * 1.1,
+			"tile %d (%s) mean %.2f outside M3a +/-10%% window [%.1f, %.1f]" % [id, Blocks.NAMES[id], gmean, bm * 0.9, bm * 1.1])
 
 	# ---- 3) stone cube micro: UVs == uv_of reference, in-column, pinned ------
 	var rd := MT._blank_rd()
@@ -172,7 +205,7 @@ func _initialize() -> void:
 		print("TEXTURE_FAILED fails=%d" % _fails)
 		quit(1)
 	else:
-		print("TEXTURE_OK atlas_raw_sha256=%s png_sha256=%s tiles=%d size=%dx%d stone_uv=%d water_uv=%d pins=%d mats=OK" % [
+		print("TEXTURE_OK atlas_raw_sha256=%s png_sha256=%s tiles=%d size=%dx%d stone_uv=%d water_uv=%d pins=%d grain_sd=%s mats=OK" % [
 			raw_a, png_sha, Blocks.COUNT - 1, a.get_width(), a.get_height(),
-			uvs.size(), wu.size(), pins])
+			uvs.size(), wu.size(), pins, ", ".join(sd_list)])
 		quit(0)

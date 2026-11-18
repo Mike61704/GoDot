@@ -25,6 +25,13 @@ var _fps := 0.0
 var _frames := 0
 var _highlight: MeshInstance3D = null
 var _target := Vector3i(-9999, -9999, -9999)
+# M5a two-phase boot overlay (built in code; capture frames never see
+# it: every capture battery runs its world fully drained, and the panel
+# hides the tick boot_fill_done latches — see _update_loading).
+var _load_panel: ColorRect = null
+var _load_label: Label = null
+var _loading := false
+var _load_pct := 0
 
 ## Call BEFORE add_child (WorldRoot._ready pattern, like player.external_drive).
 func setup(w: WorldRoot, p) -> void:
@@ -63,6 +70,24 @@ func _ready() -> void:
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.visible = false
 	root.add_child(_label)
+	# M5a: dim veil + centred progress label while the boot ring streams.
+	_load_panel = ColorRect.new()
+	_load_panel.name = "BootVeil"
+	_load_panel.color = Color(0.06, 0.07, 0.10, 0.62)
+	_load_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_load_panel.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_load_panel.visible = false
+	root.add_child(_load_panel)
+	_load_label = Label.new()
+	_load_label.name = "BootProgress"
+	_load_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_load_label.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_load_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_load_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_load_label.add_theme_color_override("font_color", Color(0.92, 0.94, 1.0, 0.95))
+	_load_label.add_theme_font_size_override("font_size", 26)
+	_load_label.text = "Generating world... 0%"
+	_load_panel.add_child(_load_label)
 	# reach highlight: slightly oversized box over the aimed cell. Depth-test
 	# on, unshaded alpha — cheap and it disappears correctly behind terrain.
 	var mesh := BoxMesh.new()
@@ -105,8 +130,27 @@ func _process(delta: float) -> void:
 		var inst := 1.0 / delta
 		_fps = inst if _fps <= 0.0 else _fps * 0.9 + inst * 0.1
 	_update_highlight()
+	_update_loading()
 	if _debug_on and _label != null and _frames % DEBUG_UPDATE_EVERY == 0:
 		_label.text = _debug_text()
+
+
+## M5a: veil shows ONLY while streaming and the boot ring is not yet
+## drained+registered (boot_fill_done false). Legacy single-region mode and
+## every drained capture frame: hidden => zero pinned-pixel interference.
+func _update_loading() -> void:
+	if _load_panel == null or world == null:
+		return
+	var st: Dictionary = world.stream_stats()
+	_loading = bool(world.streaming) and not bool(st.get("boot_done", true))
+	if _loading:
+		_load_pct = int(round(100.0 * float(st.get("progress", 1.0))))
+		# progress starts at 0/0 = 1.0 before the first dispatch: pin the
+		# visible floor to 1% so the veil never reads 'done' while loading.
+		if _load_pct > 99:
+			_load_pct = 99
+		_load_label.text = "Generating world... %d%%" % _load_pct
+	_load_panel.visible = _loading
 
 
 ## Center-screen ray against the streamed voxel data (world_root's DDA,
@@ -157,6 +201,8 @@ func hud_state() -> Dictionary:
 	return {
 		"crosshair": _highlight != null,
 		"debug": _debug_on,
+		"loading": _loading,          # M5a: overlay-visible flag (assertable)
+		"load_pct": _load_pct,        # M5a: last rendered progress percent
 		"fps": _fps,
 		"frames": _frames,
 		"pos": [p.x, p.y, p.z],

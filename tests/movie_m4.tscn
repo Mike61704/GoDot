@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c4moviem4drva"]
+
+[ext_resource type="Script" path="res://tests/movie_m4.gd" id="1_mm4m"]
+
+[node name="MovieM4" type="Node3D"]
+script = ExtResource("1_mm4m")

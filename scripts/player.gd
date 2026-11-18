@@ -27,18 +27,34 @@ const LOOK_CLAMP := 1.45  # +-83 deg pitch limit
 var view_yaw := 0.0
 var view_pitch := 0.0
 
+# M4: explicit capture INTENT, kept in sync with every mode change this
+# script makes. Why not just read get_mouse_mode() and flip it: the engine
+# auto-releases a CAPTURED mouse on ESC press before scene input is
+# dispatched, so "flip whatever mode we're in" would fight that auto-release
+# and ESC would look like a no-op when captured. With intent, the ESC branch
+# and the auto-release converge on the same answer regardless of ordering.
+var _want_captured := true
+
 @onready var _camera: Camera3D = $Camera3D
 
 
 func _ready() -> void:
 	if not external_drive:
+		_want_captured = true
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if external_drive:
 		return
-	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		# M4 scope 1: ESC toggles mouse capture (click-to-recapture already
+		# shipped in W3; engine auto-release on ESC stays harmless, see above).
+		_want_captured = not _want_captured
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if _want_captured
+			else Input.MOUSE_MODE_VISIBLE)
+	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		_want_captured = true
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	elif event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
 		view_yaw -= event.relative.x * mouse_sensitivity
@@ -48,17 +64,20 @@ func _unhandled_input(event: InputEvent) -> void:
 func _physics_process(delta: float) -> void:
 	if external_drive:
 		return
+	# M4: named actions (move_forward/back/left/right + jump; WASD, arrows,
+	# space — mapped in project.godot [input]) instead of raw keycodes, so
+	# tests/play_test.gd can drive the real game loop with Input.action_press.
 	var f := 0.0
-	if Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_UP):
+	if Input.is_action_pressed("move_forward"):
 		f += 1.0
-	if Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_DOWN):
+	if Input.is_action_pressed("move_back"):
 		f -= 1.0
 	var s := 0.0
-	if Input.is_key_pressed(KEY_D) or Input.is_key_pressed(KEY_RIGHT):
+	if Input.is_action_pressed("move_right"):
 		s += 1.0
-	if Input.is_key_pressed(KEY_A) or Input.is_key_pressed(KEY_LEFT):
+	if Input.is_action_pressed("move_left"):
 		s -= 1.0
-	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_key_pressed(KEY_SPACE))
+	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"))
 
 
 func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump: bool = false) -> void:

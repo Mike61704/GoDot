@@ -5,3 +5,4 @@
 [node name="World" type="Node3D"]
 script = ExtResource("1_m2wr")
 streaming = true
+show_hud = true

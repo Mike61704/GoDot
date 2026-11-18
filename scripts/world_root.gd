@@ -78,6 +78,15 @@ const PLAYER_SCENE := preload("res://scenes/player.tscn")
                                         # to the player (far columns wait, requeued
                                         # when the anchor moves)
 
+# ---- M4 playable configuration ---------------------------------------------
+
+@export var show_hud := false           # true = spawn GameHUD (crosshair + F3
+                                        # debug + reach highlight). The game
+                                        # scene enables it; every pinned gate
+                                        # driver leaves it false, so old capture
+                                        # and movie pixels never move.
+var hud = null                          # GameHUD instance once spawned
+
 # ---- live state -----------------------------------------------------------
 
 var rd: Dictionary = {}                 # primary region (0,0) — M2 API kept
@@ -159,6 +168,12 @@ func _ready() -> void:
 		player.external_drive = scripted_drive
 		player.position = sp
 		add_child(player)
+	if show_hud:
+		# M4: crosshair + F3 debug + reach highlight over the streamed world.
+		# setup() before add_child so _ready builds against live references.
+		hud = GameHUD.new()
+		hud.setup(self, player)
+		add_child(hud)
 	if streaming:
 		_stream_tick(0.0)             # queue immediately + start first frame's work
 
@@ -840,6 +855,11 @@ func _unhandled_input(event: InputEvent) -> void:
 	if scripted_drive or player == null:
 		return
 	if event is InputEventMouseButton and event.pressed:
+		# M4: clicks only edit while the mouse is captured — the first
+		# click after ESC-release re-arms capture (player.gd) and must not
+		# also punch a hole in the world behind the cursor.
+		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_apply_ray_edit(Blocks.Id.AIR)
 			get_viewport().set_input_as_handled()
@@ -918,6 +938,22 @@ func region_file_path(rx: int, rz: int) -> String:
 	return RegionIO.region_path(_save_base, _cfg_seed, rx, rz)
 
 
+## M4 quit-to-save: flush every dirty region through the M3b streaming
+## persistence path (RegionIO -> seed-scoped dirs), then exit. Window X /
+## Alt+F4 route through NOTIFICATION_WM_CLOSE_REQUEST (Godot broadcasts it
+## to every node before the tree starts dying), so the shipped game saves
+## on every normal quit. NOTIFICATION_PREDELETE stays as the last-resort
+## backstop for get_tree().quit() paths (headless gates, script quits).
+func save_and_quit() -> int:
+	var n := flush_dirty()
+	get_tree().quit()
+	return n
+
+
 func _notification(what: int) -> void:
-	if what == NOTIFICATION_PREDELETE and streaming:
-		flush_dirty()  # best-effort save; M4 wires an explicit quit-save
+	if not streaming:
+		return
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		flush_dirty()  # M4: user closed the window -> save before teardown
+	elif what == NOTIFICATION_PREDELETE:
+		flush_dirty()  # best-effort backstop (writes once, dirty flags clear)

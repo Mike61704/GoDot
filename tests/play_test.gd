@@ -1,0 +1,370 @@
+extends SceneTree
+## M4 gate (task t_9d2d568c): drive the REAL game loop headless — named
+## input actions, injected raw mouse events, HUD snapshot, quit-save.
+## Run twice in fresh processes (marker: cache/m4_play_seed/.run1):
+##   run 1: seed 4242 (M3b's proven dead-flat z=99 corridor straddling the
+##          region (0,0)/(1,0) border), internal-drive player (NOT
+##          external_drive — this tests the shipped input path):
+##          capture-mode assert, mouse-look yaw/pitch deltas from an
+##          InputEventMouseMotion push, LMB break through world_root's
+##          raycast edit, WASD moves along the LOOKED direction via
+##          Input.action_press, F3 debug toggle through the input pipeline,
+##          ESC capture release+recapture flips, hud_state() numbers,
+##          explicit flush_dirty -> r_0_0.gdr under seed_4242/.
+##          Prints INPUT_OK / HUD_OK / PLAY_FLUSH_OK, marker records the dig.
+##   run 2: region (0,0) must load from DISK with run 1's dug cell AIR
+##          (PLAY_RELOAD_OK — quit-save round trip), then the same battery
+##          digs the NEXT cell (256,31,99) — lands in region (1,0), also
+##          exercising the cross-region border rebuild path.
+## Quit-save note: the disk file comes from flush_dirty(), the exact call
+## NOTIFICATION_WM_CLOSE_REQUEST / NOTIFICATION_PREDELETE fire at real quit;
+## the reload proof in run 2 is the durable assertion.
+
+const L := preload("res://scripts/world_root.gd")
+
+const SEED := 4242
+const SPAWN := Vector3(254.5, 33.45, 99.5)    # M3b stream_test corridor
+const YAW0 := -PI / 2.0                        # face down +X corridor
+const SAVE_DIR := "res://cache/m4_play_seed"
+const MARKER := "res://cache/m4_play_seed/.run1"
+const MAX_TICKS := 3000
+const SETTLE_MAX := 1500
+const REL := Vector2(-40, 360)                 # mouse: +0.1 yaw, -0.9 pitch
+const YAW_D := 0.1
+const PITCH_D := -0.9
+const WALK_TICKS := 15
+
+var wr: WorldRoot
+var driver: RunDriver
+var is_run1 := false
+var failed := false
+var dug_run1 := Vector3i(9999, 9999, 9999)     # parsed from marker in run 2
+
+
+## DirAccess 4.7 has no recursive remove (see stream_test for the story).
+static func _wipe_dir(path: String) -> void:
+	var da := DirAccess.open(path)
+	if da == null:
+		return
+	da.list_dir_begin()
+	while true:
+		var e := da.get_next()
+		if e.is_empty():
+			break
+		if e == "." or e == "..":
+			continue
+		var p := path.path_join(e)
+		if da.current_is_dir():
+			_wipe_dir(p)
+		else:
+			DirAccess.remove_absolute(p)
+	da.list_dir_end()
+	DirAccess.remove_absolute(path)
+
+
+func _initialize() -> void:
+	is_run1 = not FileAccess.file_exists(MARKER)
+	if is_run1:
+		_wipe_dir(SAVE_DIR)
+		DirAccess.make_dir_recursive_absolute(SAVE_DIR)
+	else:
+		var f := FileAccess.open(MARKER, FileAccess.READ)
+		if f == null:
+			_fail("marker unreadable: " + MARKER)
+			return
+		var w := f.get_line().split(" ")
+		f.close()
+		if w.size() != 4 or w[0] != "dug":
+			_fail("marker malformed: " + MARKER)
+			return
+		dug_run1 = Vector3i(int(w[1]), int(w[2]), int(w[3]))
+	wr = L.new()
+	wr.streaming = true
+	wr.world_seed = SEED
+	wr.save_root = SAVE_DIR
+	wr.flush_interval = 1e9          # only the explicit flush + quit hooks write
+	wr.scripted_drive = false        # the shipped internal input loop, for real
+	wr.show_hud = true
+	wr.mesh_radius_blocks = 48.0     # settle only near the spawn corridor
+	wr.spawn_valid = true
+	wr.spawn_point = SPAWN
+	root.add_child(wr)
+	# _ready is DEFERRED to frame 1 in --script mode (M2/M3b lesson): the
+	# driver gates on wr.player != null in its OWN first physics tick.
+	driver = RunDriver.new()
+	driver.wr = wr
+	driver.host = self
+	root.add_child(driver)
+
+
+func _fail(msg: String) -> void:
+	if not failed:
+		failed = true
+		print("PLAY_FAIL %s" % msg)
+		quit(1)
+
+
+# ---------------------------------------------------------------------------
+
+class RunDriver extends Node:
+	var wr: WorldRoot
+	var host            # outer SceneTree script
+	var tick := 0
+	var phase := 0      # 0 settle, 1 look-inject, 2 look-verify, 3 dig-push,
+						# 4 dig-verify, 5 walk, 6 walk-verify, 7 f3-push,
+						# 8 f3-verify, 9 esc1, 10 esc2, 11 flush+report
+	var extra := 0
+	var yaw0 := 0.0
+	var pitch0 := 0.0
+	var walk_from := Vector3.ZERO
+	var walk_dist := 0.0
+	var walk_cos := 0.0
+	var dig_cell := Vector3i.ZERO
+	var dig_was := -99
+	var esc_seen := 0
+
+	func _physics_process(_delta: float) -> void:
+		if wr.player == null:
+			return  # frame 1: WorldRoot._ready has not run yet
+		if tick == 0:
+			_boot_checks()
+		tick += 1
+		if tick > MAX_TICKS:
+			host._fail("watchdog tick=%d phase=%d" % [tick, phase])
+			return
+		match phase:
+			0:  # stream near the spawn before anything else
+				if not wr.streaming_settled(48.0):
+					if tick > SETTLE_MAX:
+						host._fail("streaming never settled by tick %d" % tick)
+					return
+				extra += 1
+				if extra >= 30:
+					var st := wr.stream_stats()
+					if st["regions"] < 4:
+						host._fail("only %d regions loaded" % st["regions"])
+						return
+					if is_src_ok():
+						phase = 1
+						extra = 0
+			1:
+				wr.player.view_yaw = YAW0  # corridor orientation, like walk gates
+				wr.player.view_pitch = 0.0
+				yaw0 = wr.player.view_yaw
+				pitch0 = wr.player.view_pitch
+				_push_motion(REL)
+				phase = 2
+			2:
+				extra += 1
+				if extra < 2:
+					return
+				var y := wr.player.view_yaw
+				var p := wr.player.view_pitch
+				if absf(y - (yaw0 + YAW_D)) > 1e-12:
+					host._fail("mouse yaw delta %.12f != %.2f" % [y - yaw0, YAW_D])
+					return
+				if absf(p - (pitch0 + PITCH_D)) > 1e-12:
+					host._fail("mouse pitch delta %.12f != %.1f" % [p - pitch0, PITCH_D])
+					return
+				var cam := wr.player.get_node("Camera3D") as Camera3D
+				if absf(cam.rotation.x - p) > 1e-9:
+					host._fail("camera pitch %.6f != view pitch %.6f" % [cam.rotation.x, p])
+					return
+				phase = 3
+			3:
+				var cam := wr.player.get_node("Camera3D") as Camera3D
+				var hit := L.raycast_voxel(cam.global_position,
+					-cam.global_transform.basis.z, L.REACH)
+				if hit.is_empty():
+					host._fail("no dig target within %s m (pitch %.2f)" % [L.REACH, wr.player.view_pitch])
+					return
+				dig_cell = hit["block"]
+				dig_was = wr.get_block_world(dig_cell.x, dig_cell.y, dig_cell.z)
+				if not Blocks.is_solid(dig_was):
+					host._fail("ray hit non-solid id=%d at %s" % [dig_was, str(dig_cell)])
+					return
+				if host.is_run1:
+					if dig_cell == host.dug_run1:
+						host._fail("unreachable: run1 dig == marker cell")
+					if wr.region_source(0, 0) != "gen":
+						host._fail("run1 start region(0,0) src=%s (fresh dir expected gen)"
+							% wr.region_source(0, 0))
+						return
+				else:
+					if wr.region_source(0, 0) != "disk":
+						host._fail("run2 region(0,0) src=%s (quit-save file never written?)"
+							% wr.region_source(0, 0))
+						return
+					if wr.get_block_world(host.dug_run1.x, host.dug_run1.y, host.dug_run1.z) != Blocks.Id.AIR:
+						host._fail("run2: run-1 dug cell %s not AIR on disk-loaded data"
+							% str(host.dug_run1))
+						return
+					if dig_cell == host.dug_run1:
+						host._fail("run2 ray did not advance past the persisted hole")
+						return
+					print("PLAY_RELOAD_OK seed=%d region(0,0)=disk dug1=%s confirmed_AIR cross-process (next cell %s is this run's LMB target)" % [
+						SEED, str(host.dug_run1), str(dig_cell)])
+				_push_mouse_button(MOUSE_BUTTON_LEFT)
+				phase = 4
+			4:
+				extra += 1
+				if extra < 3:
+					return
+				if wr.get_block_world(dig_cell.x, dig_cell.y, dig_cell.z) != Blocks.Id.AIR:
+					host._fail("LMB break did not open the cell %s" % str(dig_cell))
+					return
+				var st := wr.stream_stats()
+				if st["dirty"] < 1:
+					host._fail("edit marked no region dirty")
+					return
+				walk_from = wr.player.global_position
+				Input.action_press("move_forward")
+				if not Input.is_action_pressed("move_forward"):
+					host._fail("action_press not seen by Input map (project.godot?)")
+					return
+				phase = 5
+			5:
+				extra += 1
+				if extra >= WALK_TICKS:
+					Input.action_release("move_forward")
+					phase = 6
+			6:
+				var d: Vector3 = wr.player.global_position - walk_from
+				d.y = 0.0
+				walk_dist = d.length()
+				var dir := Basis(Vector3.UP, wr.player.view_yaw) * Vector3(0, 0, -1)
+				if walk_dist < 0.4:
+					host._fail("WASD forward moved only %.2f m" % walk_dist)
+					return
+				walk_cos = d.normalized().dot(dir.normalized())
+				if walk_cos < 0.95:
+					host._fail("walk dir %.4f off the looked heading (dot=%.4f)" % [wr.player.view_yaw, walk_cos])
+					return
+				_push_key(KEY_F3)
+				phase = 7
+			7:
+				extra += 1
+				if extra < 6:
+					return
+				var hs := host.hud_state()
+				if not bool(hs["debug"]):
+					host._fail("F3 press did not open the debug panel")
+					return
+				if str(hs["debug_text"]).length() < 20:
+					host._fail("debug panel text empty")
+					return
+				_push_key(KEY_ESCAPE)
+				phase = 8
+			8:
+				extra += 1
+				if extra < 2:
+					return
+				if Input.get_mouse_mode() != Input.MOUSE_MODE_VISIBLE:
+					host._fail("ESC did not release capture")
+					return
+				esc_seen += 1
+				_push_key(KEY_ESCAPE)
+				phase = 9
+			9:
+				extra += 1
+				if extra < 2:
+					return
+				if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+					host._fail("second ESC did not recapture")
+					return
+				esc_seen += 1
+				phase = 10
+			10:
+				_report_and_finish()
+
+	## tick-0 sanity: the input plumbing the gate depends on must be live.
+	func _boot_checks() -> void:
+		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+			host._fail("headless cannot enter MOUSE_MODE_CAPTURED")
+			return
+		for a in ["move_forward", "move_back", "move_left", "move_right", "jump"]:
+			if not InputMap.has_action(a):
+				host._fail("input map missing action: " + a)
+				return
+		if wr.hud == null:
+			host._fail("show_hud did not spawn the HUD")
+			return
+
+	func is_src_ok() -> bool:
+		return true  # region-source checks happen at dig time (phase 3)
+
+	func _push_motion(rel: Vector2) -> void:
+		var ev := InputEventMouseMotion.new()
+		ev.relative = rel
+		ev.global_position = Vector2(640, 360)
+		get_tree().root.push_input(ev)
+
+	func _push_mouse_button(btn: int) -> void:
+		var ev := InputEventMouseButton.new()
+		ev.button_index = btn
+		ev.pressed = true
+		ev.global_position = Vector2(640, 360)
+		get_tree().root.push_input(ev)
+
+	func _push_key(k: int) -> void:
+		var ev := InputEventKey.new()
+		ev.keycode = k
+		ev.pressed = true
+		get_tree().root.push_input(ev)
+
+	func _report_and_finish() -> void:
+		var n: int = wr.flush_dirty()
+		if n < 1:
+			host._fail("flush_dirty wrote nothing (dirty was flagged)")
+			return
+		var fp := wr.region_file_path(dig_cell.x >> 8, dig_cell.z >> 8)
+		if not FileAccess.file_exists(fp):
+			host._fail("flush claimed %d regions but file missing: %s" % [n, fp])
+			return
+		if not fp.contains("seed_%d" % SEED):
+			host._fail("save path not seed-scoped: " + fp)
+			return
+		var st := wr.stream_stats()
+		if st["dirty"] != 0:
+			host._fail("regions still dirty after flush")
+			return
+		var hs := host.hud_state()
+		if hs.is_empty():
+			host._fail("hud_state() empty")
+			return
+		if float(hs["fps"]) <= 0.0:
+			host._fail("hud fps %.3f never ticked" % hs["fps"])
+			return
+		var pp: Vector3 = wr.player.global_position
+		if absf(float(hs["pos"][0]) - pp.x) > 0.05 or absf(float(hs["pos"][1]) - pp.y) > 0.05 \
+				or absf(float(hs["pos"][2]) - pp.z) > 0.05:
+			host._fail("hud pos %s desynced from player %s" % [str(hs["pos"]), str(pp)])
+			return
+		if not bool(hs["mouse_captured"]) or int(hs["regions_loaded"]) < 4 \
+				or int(hs["cols"]) <= 0 or not bool(hs["crosshair"]):
+			host._fail("hud snapshot fields wrong: " + str(hs))
+			return
+		print("INPUT_OK seed=%d yaw_delta=%+.6f pitch_delta=%+.6f cam_track=OK walk_dist=%.2f walk_dir_dot=%.4f dig=%s %s->AIR esc_flips=%d capture=RESTORED" % [
+			SEED, YAW_D, PITCH_D, walk_dist, walk_cos, str(dig_cell),
+			Blocks.NAMES[dig_was], esc_seen])
+		print("HUD_OK fps=%.1f frames=%d regions_loaded=%d anchor=%s seed=%d cols=%d dirty=%d worst_frame_ms=%.1f pos=(%.2f, %.2f, %.2f) crosshair=1 debug=1 debug_text_chars=%d mouse_captured=1" % [
+			hs["fps"], hs["frames"], hs["regions_loaded"], str(hs["region"]),
+			hs["seed"], hs["cols"], hs["dirty"], hs["worst_frame_ms"],
+			hs["pos"][0], hs["pos"][1], hs["pos"][2], str(hs["debug_text"]).length()])
+		if host.is_run1:
+			var f := FileAccess.open(MARKER, FileAccess.WRITE)
+			f.store_line("dug %d %d %d" % [dig_cell.x, dig_cell.y, dig_cell.z])
+			f.close()
+			print("PLAY_FLUSH_OK seed=%d file=%s flushes=%d dirty_after=0 (marker written; run-2 process must reload from disk)" % [
+				SEED, fp, st["flushes"]])
+		else:
+			print("PLAY_SAVE_OK seed=%d file=%s flushes=%d dirty_after=0 reload_proved_in_this_process=PLAY_RELOAD_OK" % [
+				SEED, fp, st["flushes"]])
+		host.quit(0)
+
+
+## HUD snapshot with a fresh debug text refresh (helper keeps RunDriver short
+## and the SceneTree script the canonical host for host._fail / quit).
+func hud_state() -> Dictionary:
+	return wr.hud.hud_state()

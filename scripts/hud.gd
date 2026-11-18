@@ -124,6 +124,13 @@ func set_debug(on: bool) -> void:
 			_label.text = _debug_text()  # instant: F3 gate needs text NOW
 
 
+# M5a: veil flag must track the hold at PHYSICS rate — during boot the
+# render loop is starved to ~1 frame, so a _process-only sample can miss
+# the entire hold window (perf_test veil audit bit exactly that way).
+func _physics_process(_delta: float) -> void:
+	_update_loading()
+
+
 func _process(delta: float) -> void:
 	_frames += 1
 	if delta > 0.0:

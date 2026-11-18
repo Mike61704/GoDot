@@ -174,8 +174,14 @@ static func _sample(blocks: PackedByteArray, nbars: Array, x: int, y: int, z: in
 	return bs[y + (x << 6) + ((z - 256) << 14)]  # south neighbor's z=0.. row
 
 
-static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
-		nbrs: Dictionary = {}) -> ArrayMesh:
+static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
+		nbrs: Dictionary = {}) -> Array:
+	# M5a: PURE data entry — returns [opaque_arrays, water_arrays] (an
+	# _surface_arrays-shaped Array each, [] when that surface is empty).
+	# No ArrayMesh / material / server touch, so WorkerThreadPool column tasks
+	# can call it without RID-on-thread churn. build_chunk_mesh (legacy
+	# signature, tests + serial path) is now a thin commit wrapper over this.
+
 	assert(rd.has("blocks"), "RegionData missing 'blocks'")
 	var blocks: PackedByteArray = rd["blocks"]
 	# M3b: flat [west, north, east, south] neighbor block arrays (empty = that
@@ -271,13 +277,22 @@ static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
 						ii[ii.size() - 6 + t] = b + e
 						t += 1
 
+	return [_surface_arrays(ov, on, oc, ou, oi) if ov.size() > 0 else [],
+		_surface_arrays(wv, wn, wc, wu, wi) if wv.size() > 0 else []]
+
+
+static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
+		nbrs: Dictionary = {}) -> ArrayMesh:
+	# Legacy entry kept byte-identical: same commit order, same materials —
+	# mesher_test / texture_test / mesher_render pins ride through unchanged.
+	var pa: Array = build_chunk_arrays(rd, cx, cy, cz, nbrs)
 	var mesh := ArrayMesh.new()
 	_materials()
-	if ov.size() > 0:
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _surface_arrays(ov, on, oc, ou, oi))
+	if pa[0].size() > 0:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[0])
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _opaque_mat)
-	if wv.size() > 0:
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _surface_arrays(wv, wn, wc, wu, wi))
+	if pa[1].size() > 0:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[1])
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _water_mat)
 	return mesh
 

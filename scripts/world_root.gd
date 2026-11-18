@@ -124,9 +124,9 @@ var _spawn_point_cached := Vector3.ZERO   # pin anchor (feet ref at spawn)
 @export var threaded_streaming := true    # streaming only: pool-offload gen +
                                           # column geometry; false = exact M3b
                                           # serial time-slicing (A/B fallback)
-@export var assembly_budget_ms := 10.0    # max main-thread node assembly per
+@export var assembly_budget_ms := 5.0     # max main-thread node assembly per
                                           # tick (keeps walk frames <= ~33 ms)
-@export var col_worker_cap := 6          # max in-flight column tasks
+@export var col_worker_cap := 16         # max in-flight column tasks
 @export var gen_worker_cap := 8           # max in-flight region gen tasks
 @export var boot_patch_spawn_col := true  # sync-mount the spawn column in
                                           # _ready (real game only: holds are
@@ -137,6 +137,8 @@ var boot_fill_done := false               # latched once the boot ring has
                                           # never re-shows while walking)
 var work_dbg := 30   # M5a diag: N phase-log ticks (TEMP)
 var stuck_log_left := 8  # M5a diag: TASK_STUCK prints remaining (TEMP)
+var _st_n := 0       # M5a diag: streaming tick counter for log correlation
+var _quit_seen := false  # M5a: gate/quit paths set; freezes tick
 
 # ---- live state -----------------------------------------------------------
 
@@ -319,8 +321,12 @@ static func _col_key(cx: int, cz: int) -> int:
 ## nbrs: optional {west,north,east,south -> loaded neighbor RegionData} —
 ## see mesher.gd contract; EMPTY = exact M2 geometry (hash-compatible).
 ## Returns {"mesh", "shape", "verts", "normals", "colors", "indices"}.
-static func build_column_geometry(rdata: Dictionary, cx: int, cz: int,
+static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 		nbrs: Dictionary = {}) -> Dictionary:
+	# M5a PURE worker entry: merged surface arrays and nothing else — no
+	# ArrayMesh, no materials, no server/RID calls (those on pool threads
+	# were the 100-200 ms apply spikes and the teardown-hang source). The
+	# merge is byte-identical to the pre-M5a build: same order, same offsets.
 	var ov := PackedVector3Array()
 	var on := PackedVector3Array()
 	var oc := PackedColorArray()
@@ -332,53 +338,129 @@ static func build_column_geometry(rdata: Dictionary, cx: int, cz: int,
 	var wu := PackedVector2Array()
 	var wi := PackedInt32Array()
 	for cy in CHUNKS_Y:
-		var m: ArrayMesh = Mesher.build_chunk_mesh(rdata, cx, cy, cz, nbrs)
+		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs)
 		var off := Vector3(cx * 16.0, cy * 16.0, cz * 16.0)
-		for s in m.get_surface_count():
-			var a: Array = m.surface_get_arrays(s)
+		# Legacy bucket rule, replicated VERBATIM (persist master 6936b538
+		# pins it): the pre-M5a merge keyed on ArrayMesh surface INDEX
+		# (s==0 -> opaque bucket), so a chunk with zero opaque faces merged
+		# its water faces INTO the opaque slot. "Correct" attribution here
+		# silently changed the hash (05e0dd46) — refactors don't move pins;
+		# the latent mis-sling gets its own follow-up card.
+		var has_op: bool = pa[0].size() > 0
+		for sf in 2:  # surface 0 = opaque, surface 1 = water (mesher contract)
+			var a: Array = pa[sf]
+			if a.is_empty():
+				continue
+			var to_water_bucket: bool = has_op and sf == 1
 			var v: PackedVector3Array = a[ArrayMesh.ARRAY_VERTEX]
 			var n: PackedVector3Array = a[ArrayMesh.ARRAY_NORMAL]
 			var c: PackedColorArray = a[ArrayMesh.ARRAY_COLOR]
 			var u: PackedVector2Array = a[ArrayMesh.ARRAY_TEX_UV]
 			var x: PackedInt32Array = a[ArrayMesh.ARRAY_INDEX]
 			var base: int
-			if s == 0:
+			if not to_water_bucket:
 				base = ov.size()
-				for i in v.size():
-					ov.append(v[i] + off)
+				for k in v.size():
+					ov.append(v[k] + off)
 				on.append_array(n)
 				oc.append_array(c)
 				ou.append_array(u)
-				for i in x.size():
-					oi.append(x[i] + base)
-			else:  # surface 1 = water (mesher.gd header contract)
+				for k in x.size():
+					oi.append(x[k] + base)
+			else:
 				base = wv.size()
-				for i in v.size():
-					wv.append(v[i] + off)
+				for k in v.size():
+					wv.append(v[k] + off)
 				wn.append_array(n)
 				wc.append_array(c)
 				wu.append_array(u)
-				for i in x.size():
-					wi.append(x[i] + base)
+				for k in x.size():
+					wi.append(x[k] + base)
+	return {"ov": ov, "on": on, "oc": oc, "ou": ou, "oi": oi,
+		"wv": wv, "wn": wn, "wc": wc, "wu": wu, "wi": wi}
+
+
+static func _faces_from(v: PackedVector3Array, idx: PackedInt32Array) -> PackedVector3Array:
+	# create_trimesh_shape's exact face expansion (index order, per triangle)
+	# plus the legacy PHYS_FLIP_WINDING correction, in one place for both the
+	# serial and threaded shape paths (collision data stays identical).
+	if v.size() == 0 or idx.size() == 0:
+		return PackedVector3Array()
+	var f := PackedVector3Array()
+	f.resize(idx.size())
+	if PHYS_FLIP_WINDING:
+		var k := 0
+		while k + 2 < idx.size():
+			f[k] = v[idx[k]]
+			f[k + 1] = v[idx[k + 2]]
+			f[k + 2] = v[idx[k + 1]]
+			k += 3
+		while k < idx.size():
+			f[k] = v[idx[k]]
+			k += 1
+	else:
+		for k in idx.size():
+			f[k] = v[idx[k]]
+	return f
+
+
+static func _shape_from_faces(faces: PackedVector3Array) -> ConcavePolygonShape3D:
+	if faces.size() == 0:
+		return null
+	var shp := ConcavePolygonShape3D.new()
+	shp.set_faces(faces)  # main thread; the tree bakes at space insertion
+	return shp
+
+
+static func commit_column_arrays(a: Dictionary) -> Dictionary:
+	# M5a main-side materialize: server-object creation + memcpy commits only
+	# (~2-4 ms); warmed static materials, no shader/first-use surprises.
 	var mesh := ArrayMesh.new()
-	if ov.size() > 0:
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays(ov, on, oc, ou, oi))
+	var has_water: bool = a["wv"].size() > 0
+	if a["ov"].size() > 0:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
+			_arrays(a["ov"], a["on"], a["oc"], a["ou"], a["oi"]))
 		mesh.surface_set_material(0, _mat_opaque())
-	if wv.size() > 0:
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, _arrays(wv, wn, wc, wu, wi))
+	if has_water:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
+			_arrays(a["wv"], a["wn"], a["wc"], a["wu"], a["wi"]))
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _mat_water())
-	return {
-		"mesh": mesh, "shape": _collide(ov, on, oi),
-		# Raw merged arrays: headless persist/stream tests hash these instead
-		# of ArrayMesh bytes (no serialize_binary in 4.7) — same inputs => same
-		# hash across processes (generator determinism already gated).
-		# M3a note: the four hashed keys keep byte-identical values (palette
-		# x tint still in COLOR); "uvs"/"has_water" are ADDITIVE extras the
-		# persist/stream gates deliberately ignore — texture coords are not
-		# gameplay state, so master hashes survive the texturing change.
-		"verts": ov, "normals": on, "colors": oc, "indices": oi,
-		"uvs": ou, "has_water": wv.size() > 0,
-	}
+	return {"mesh": mesh, "has_water": has_water}
+
+
+static func build_column_geometry(rdata: Dictionary, cx: int, cz: int,
+		nbrs: Dictionary = {}) -> Dictionary:
+	# Legacy main-thread entry (serial mount, _rebuild_col seams, headless
+	# gates, perf_bench): pure arrays -> mesh + trimesh shape + the hashed
+	# sidecar keys (persist master 6936b538 lineage — v/n/c/i values
+	# byte-identical to pre-M5a; shape data identical to create_trimesh_shape).
+	var a := build_column_arrays(rdata, cx, cz, nbrs)
+	var g: Dictionary = commit_column_arrays(a)
+	# Sidecar keys must match the pre-M5a bytes EXACTLY (persist master
+	# 6936b538 pinned them): the old merge consumed chunk-ArrayMesh
+	# surface_get_arrays() readbacks, and the engine's mesh commit quantizes
+	# NORMAL (snorm) + COLOR (8-bit) per element while VERTEX/INDEX ride
+	# through raw. Quantization is element-wise and order-preserving, so one
+	# column-surface readback of the identical merged array reproduces the
+	# old chunk-by-chunk readback merge byte for byte. Verified with
+	# tests/_mprobe.gd diff vs baseline@356259a (all 24 cols, all 4 keys).
+	var mesh: ArrayMesh = g["mesh"]
+	if mesh.get_surface_count() > 0:
+		var ra: Array = mesh.surface_get_arrays(0)  # opaque bucket = surface 0
+		g["verts"] = ra[ArrayMesh.ARRAY_VERTEX]
+		g["normals"] = ra[ArrayMesh.ARRAY_NORMAL]
+		g["colors"] = ra[ArrayMesh.ARRAY_COLOR]
+		g["indices"] = ra[ArrayMesh.ARRAY_INDEX]
+		g["uvs"] = ra[ArrayMesh.ARRAY_TEX_UV]
+		g["shape"] = _shape_from_faces(_faces_from(g["verts"], g["indices"]))
+	else:
+		g["shape"] = null
+		g["verts"] = a["ov"]
+		g["normals"] = a["on"]
+		g["colors"] = a["oc"]
+		g["indices"] = a["oi"]
+		g["uvs"] = a["ou"]
+	return g
 
 
 static func _arrays(v: PackedVector3Array, n: PackedVector3Array,
@@ -828,11 +910,17 @@ var _anchor_pos := Vector3.ZERO  # live player position (region math)
 func _stream_tick(delta: float) -> void:
 
 	var t0 := Time.get_ticks_usec()
+	if _quit_seen:
+		return  # M5a: quit requested: no fresh pool work past the join window
+	
+	_st_n += 1
 	# dirty flush timer (gameplay time)
 	_flush_t += delta
 	if _flush_t >= flush_interval:
 		_flush_t = 0.0
-		flush_dirty()
+		var _f0 := Time.get_ticks_usec()
+		var _fn := flush_dirty()
+		print("FLUSH t=%d n=%d ms=%.1f" % [_st_n, _fn, (Time.get_ticks_usec() - _f0) / 1000.0])
 	# anchor follow (region-granular; cheap per-tick math)
 	var pc := player.global_position if player != null else global_position
 	_anchor_pos = pc
@@ -844,18 +932,24 @@ func _stream_tick(delta: float) -> void:
 		for cell in regions:
 			_queue_region_cols(cell)  # picks up mesh_radius skips + re-scores below
 		_rescore_cols()
+	var seg_pe := t0
+	var seg_pa := t0
+	var seg_pb := t0
+	var seg_pc := t0
+	var seg_pd := t0
 	if _thr_resolved:
-		var pa := Time.get_ticks_usec()
+		seg_pe = Time.get_ticks_usec()
+		seg_pa = seg_pe
 		_collect_gen_results()
-		var pb := Time.get_ticks_usec()
+		seg_pb = Time.get_ticks_usec()
 		_collect_col_results(t0)
-		var pc2 := Time.get_ticks_usec()
+		seg_pc = Time.get_ticks_usec()
 		_dispatch_work(t0)
-		var pd := Time.get_ticks_usec()
+		seg_pd = Time.get_ticks_usec()
 		if work_dbg > 0:
 			work_dbg -= 1
-			print("PHASES collect_gen=%.1f collect_col=%.1f dispatch=%.1f" % [
-				(pb - pa) / 1000.0, (pc2 - pb) / 1000.0, (pd - pc2) / 1000.0])
+			print("PHASES t=%d prelude=%.1f collect_gen=%.1f collect_col=%.1f dispatch=%.1f" % [
+				_st_n, (seg_pe - t0) / 1000.0, (seg_pb - seg_pa) / 1000.0, (seg_pc - seg_pb) / 1000.0, (seg_pd - seg_pc) / 1000.0])
 	else:
 		_serial_slice(t0)
 	# M5a diag (TEMP): tasks in flight longer than 3 s are the stall we are
@@ -871,14 +965,22 @@ func _stream_tick(delta: float) -> void:
 			for _e2 in _col_inflight:
 				parts.append("%s done=%s" % [str(_e2["wk"]),
 					str(WorkerThreadPool.is_task_completed(int(_e2["id"])))])
-			print("TASK_STUCK n=%d %s" % [parts.size(), " ".join(parts)])
+			print("TASK_STUCK t=%d n=%d %s" % [_st_n, parts.size(), " ".join(parts)])
 	var work_us := Time.get_ticks_usec() - t0
 	_work_us_total += work_us
 	_worst_frame = maxf(_worst_frame, work_us / 1000.0)
 	# M5a gate instrumentation (perf_test reads nothing here; transient diag):
 	if work_us > 40000:
-		print("SPIKE work_ms=%.1f gen_inf=%d col_inf=%d ready=%d pend_q=%d cols=%d" % [
-			work_us / 1000.0, _gen_inflight.size(), _col_inflight.size(),
+		var _age := 0.0
+		if not _col_inflight.is_empty():
+			var _m := 1 << 62
+			for _e3 in _col_inflight:
+				_m = mini(_m, int(_e3.get("disp_us", 0)))
+			_age = (Time.get_ticks_usec() - _m) / 1000.0
+		print("SPIKE t=%d work_ms=%.1f seg prelude=%.1f gen=%.1f col=%.1f disp=%.1f col_age=%.1f gen_inf=%d col_inf=%d ready=%d pend_q=%d cols=%d" % [
+			_st_n, work_us / 1000.0, (seg_pe - t0) / 1000.0, (seg_pb - seg_pa) / 1000.0,
+			(seg_pc - seg_pb) / 1000.0, (seg_pd - seg_pc) / 1000.0,
+			_age, _gen_inflight.size(), _col_inflight.size(),
 			_col_ready.size(), _col_q.size(), _cols.size()])
 	_update_boot_latch()
 
@@ -955,13 +1057,10 @@ func _gen_task(slot: Dictionary, seed: int, rx: int, rz: int) -> void:
 
 
 func _col_task(slot: Dictionary, rd: Dictionary, cx: int, cz: int, nbrs: Dictionary) -> void:
-
+	# M5a: worker thread — PURE data only (see build_column_arrays rationale).
 	var t0 := Time.get_ticks_usec()
-	slot["geom"] = build_column_geometry(rd, cx, cz, nbrs)
+	slot["arrs"] = build_column_arrays(rd, cx, cz, nbrs)
 	slot["us"] = Time.get_ticks_usec() - t0
-
-
-
 
 
 func _required_now(cell: Vector2i) -> bool:
@@ -1017,9 +1116,12 @@ func _collect_gen_results() -> void:
 			continue  # anchor moved on while the worker ran: drop, re-queue later
 		_gen_n += 1
 		_last_src = "gen"
+		var _r0 := Time.get_ticks_usec()
 		_register_region(cell, rdata, "gen")
 		_queue_region_cols(cell)
 		_queue_nbr_borders(cell)
+		print("REG t=%d cell=%s cost=%.1f q_cols=%d" % [
+			_st_n, str(cell), (Time.get_ticks_usec() - _r0) / 1000.0, _col_q.size()])
 
 
 
@@ -1037,13 +1139,18 @@ func _collect_col_results(t0: int) -> void:
 				_col_ready.append(e)
 			i -= 1
 	while not _col_ready.is_empty():
+		# M5a: check the budget BEFORE applying — the old check-after let a
+		# 47 ms burst through (apply cost is ~3 ms on the median but a mesh
+		# + collision assignment can spike 10-30x; cap = hard stop).
+		if (Time.get_ticks_usec() - t0) / 1000.0 >= assembly_budget_ms:
+			break
 		var e2: Dictionary = _col_ready.pop_front()
 		_worst_task = maxf(_worst_task, float(e2["slot"].get("us", 0)) / 1000.0)
+		var _a0 := Time.get_ticks_usec()
 		_apply_col(e2)
-		# A burst is bounded by col_worker_cap x ~3 ms assembly anyway; this
-		# only stops a pathological pile-up from chaining past the tick.
-		if (Time.get_ticks_usec() - t0) / 1000.0 >= assembly_budget_ms + 9.0:
-			break
+		var _ac := (Time.get_ticks_usec() - _a0) / 1000.0
+		if _ac > 6.0:
+			print("ASM t=%d k=%s cost=%.1f" % [_st_n, str(e2["wk"]), _ac])
 
 
 
@@ -1057,9 +1164,11 @@ func _apply_col(e: Dictionary) -> void:
 		return  # region unloaded while building; the by-value refs die here
 	if int(e["stamp"]) != int(_col_stamp.get(wk, 0)):
 		return  # edited mid-build: the synchronous main rebuild already owns it
-	var geom: Dictionary = e["slot"].get("geom", {})
-	if geom.is_empty():
+	var arrs: Dictionary = e["slot"].get("arrs", {})
+	if arrs.is_empty():
 		return
+	var geom: Dictionary = commit_column_arrays(arrs)
+	geom["shape"] = _shape_from_faces(_faces_from(arrs["ov"], arrs["oi"]))
 	if _cols.has(wk):
 		_update_col_entry(_cols[wk], geom)  # seam rebuild converged
 		return
@@ -1077,21 +1186,26 @@ func _dispatch_work(t0: int) -> void:
 	# goes to the pool (gen_worker_cap in flight).
 	var inline_loads := 0
 	var backlog: Array = []
+	var _nstat := 0
 	while not _gen_q.is_empty():
 		var cell := _pop_nearest_gen_cell()
 		if regions.has(cell):
 			_inq.erase(cell)
 			continue
 		var p := RegionIO.region_path(_save_base, _cfg_seed, cell.x, cell.y)
+		_nstat += 1
 		if FileAccess.file_exists(p):
 			if inline_loads < 2:
 				var loaded := _load_valid_region(p, cell)
 				if not loaded.is_empty():
 					inline_loads += 1
 					_inq.erase(cell)
+					var _r1 := Time.get_ticks_usec()
 					_register_region(cell, loaded, "disk")
 					_queue_region_cols(cell)
 					_queue_nbr_borders(cell)
+					print("REGD t=%d cell=%s load+q=%.1f" % [
+						_st_n, str(cell), (Time.get_ticks_usec() - _r1) / 1000.0])
 					continue
 				# corrupt/foreign file: fall through to pool regeneration
 			else:
@@ -1102,7 +1216,7 @@ func _dispatch_work(t0: int) -> void:
 			var id := WorkerThreadPool.add_task(
 				_gen_task.bind(slot, _cfg_seed, cell.x, cell.y), false,
 				"voxel_gen_%d_%d" % [cell.x, cell.y])
-			_gen_inflight[cell] = {"id": id, "slot": slot}
+			_gen_inflight[cell] = {"id": id, "t": _st_n, "slot": slot}
 		else:
 			backlog.append(cell)
 	for cell in backlog:
@@ -1121,7 +1235,7 @@ func _dispatch_work(t0: int) -> void:
 		var id2 := WorkerThreadPool.add_task(
 			_col_task.bind(slot2, regions[cell2], wk.x & 15, wk.y & 15, _nbrs_for(cell2)),
 			false, "voxel_col_%d_%d" % [wk.x, wk.y])
-		_col_inflight.append({"id": id2, "slot": slot2, "wk": wk, "cell": cell2,
+		_col_inflight.append({"id": id2, "t": _st_n, "slot": slot2, "wk": wk, "cell": cell2,
 			"stamp": int(_col_stamp.get(wk, 0)), "disp_us": Time.get_ticks_usec()})
 		dispatched += 1
 	var _dp_c := Time.get_ticks_usec()
@@ -1141,9 +1255,9 @@ func _dispatch_work(t0: int) -> void:
 			print("TASK_SLOW k=%s %.1f ms (cols=%d pend=%d)" % [str(wk2), cms, _cols.size(), _col_q.size()])
 	var _dp_d := Time.get_ticks_usec()
 	if work_dbg > 0:
-		print("DP gen=%.1f colpop=%.1f serial=%.1f (q=%d inf=%d)" % [
-			(_dp_b - _dp_a) / 1000.0, (_dp_c - _dp_b) / 1000.0,
-			(_dp_d - _dp_c) / 1000.0, _col_q.size(), _col_inflight.size()])
+		print("DP t=%d gen=%.1f colpop=%.1f serial=%.1f stats=%d gq=%d (q=%d inf=%d)" % [
+			_st_n, (_dp_b - _dp_a) / 1000.0, (_dp_c - _dp_b) / 1000.0,
+			(_dp_d - _dp_c) / 1000.0, _nstat, _gen_q.size(), _col_q.size(), _col_inflight.size()])
 
 
 
@@ -1217,7 +1331,6 @@ func _mount_col(cell: Vector2i, cx: int, cz: int) -> void:
 ## geometries — the geometry itself may have been merged on a worker).
 
 func _assemble_col(cell: Vector2i, wk: Vector2i, geom: Dictionary) -> void:
-
 	if geom.get("has_water", false) and not streaming:
 		_has_water = true  # M3a mount-time latch — legacy mode only now
 		# (streaming latches on region DATA in _register_region instead: pool
@@ -1228,13 +1341,19 @@ func _assemble_col(cell: Vector2i, wk: Vector2i, geom: Dictionary) -> void:
 	var node := Node3D.new()
 	node.name = "col_%d_%d" % [cx, cz]
 	var entry := {"cell": cell}
+	var l_mi0 := 0.0
+	var l_cs1 := 0.0
+	var l_ac1 := 0.0
 	var mesh: ArrayMesh = geom["mesh"]
 	if mesh.get_surface_count() > 0:
+		var _q0 := Time.get_ticks_usec()
 		var mi := MeshInstance3D.new()
 		mi.mesh = mesh
 		node.add_child(mi)
 		entry["mi"] = mi
+		l_mi0 = (Time.get_ticks_usec() - _q0) / 1000.0
 	if geom["shape"] != null:
+		var _q1 := Time.get_ticks_usec()
 		var body := StaticBody3D.new()
 		body.collision_layer = 1
 		body.collision_mask = 1
@@ -1243,9 +1362,15 @@ func _assemble_col(cell: Vector2i, wk: Vector2i, geom: Dictionary) -> void:
 		body.add_child(cs)
 		node.add_child(body)
 		entry["cs"] = cs
+		l_cs1 = (Time.get_ticks_usec() - _q1) / 1000.0
 	entry["node"] = node
 	_cols[wk] = entry
+	var _q2 := Time.get_ticks_usec()
 	_rmeta[cell]["node"].add_child(node)
+	l_ac1 = (Time.get_ticks_usec() - _q2) / 1000.0
+	if l_mi0 + l_cs1 + l_ac1 > 20.0:
+		print("ASMLEG t=%d k=%s mesh=%.1f shape=%.1f attach=%.1f ms" % [
+			_st_n, str(wk), l_mi0, l_cs1, l_ac1])
 
 
 func _rebuild_col(wk: Vector2i) -> void:
@@ -1403,6 +1528,7 @@ func stream_stats() -> Dictionary:
 		"col_inflight": _col_inflight.size(),
 		"boot_done": boot_fill_done, "progress": stream_progress(),
 		"anchor": _anchor, "ready": _col_ready.size(),
+		"flushes": _flush_n, "dirty": dirty,
 		"worst_frame_ms": _worst_frame, "worst_task_ms": _worst_task,
 		"worst_gen_ms": _worst_gen, "total_work_ms": _work_us_total / 1000.0,
 	}
@@ -1492,8 +1618,11 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		flush_dirty()  # M4: user closed the window -> save before teardown
 	elif what == NOTIFICATION_PREDELETE:
+		print("NOTIF_PRE t=%d gen=%d col=%d" % [_st_n, _gen_inflight.size(), _col_inflight.size()])
 		flush_dirty()  # best-effort backstop (writes once, dirty flags clear)
-		_join_inflight()  # M5a: bound Callables keep this instance alive for
+		print("NOTIF_FLUSHED t=%d" % _st_n)
+		_join_inflight()
+		print("NOTIF_JOINED t=%d" % _st_n)  # M5a: bound Callables keep this instance alive for
 		# worker method resolution during teardown; wait every dispatched task
 		# out before anything can dangle (worst case one ~180 ms gen tail —
 		# quits already take longer)
@@ -1506,12 +1635,29 @@ func _notification(what: int) -> void:
 
 ## Results are simply dropped: the tree is dying.
 
-func _join_inflight() -> void:
-
-	for cell in _gen_inflight:
-		WorkerThreadPool.wait_for_task_completion(int(_gen_inflight[cell]["id"]))
+func _join_inflight(deadline_ms: int = 4000) -> void:
+	# M5a: bounded by design — an unbounded wait bit the windowed quit path
+	# (teardown-era tasks stranded the wait and hung the process 100+ s).
+	# Completed ids get their contractual single wait; leftovers are dropped
+	# (their results go unused anyway; pool finalize at exit won't strand).
+	var dl := Time.get_ticks_msec() + deadline_ms
+	while Time.get_ticks_msec() < dl and (not _gen_inflight.is_empty() or not _col_inflight.is_empty()):
+		var gi: Array = []
+		for cell in _gen_inflight:
+			if WorkerThreadPool.is_task_completed(int(_gen_inflight[cell]["id"])):
+				gi.append(cell)
+		for cell in gi:
+			WorkerThreadPool.wait_for_task_completion(int(_gen_inflight[cell]["id"]))
+			_gen_inflight.erase(cell)
+		var ci: Array = []
+		for k in _col_inflight.size():
+			if WorkerThreadPool.is_task_completed(int(_col_inflight[k]["id"])):
+				ci.append(k)
+		ci.reverse()
+		for k in ci:
+			WorkerThreadPool.wait_for_task_completion(int(_col_inflight[k]["id"]))
+			_col_inflight.remove_at(k)
+		OS.delay_msec(5)
 	_gen_inflight.clear()
-	for e in _col_inflight:
-		WorkerThreadPool.wait_for_task_completion(int(e["id"]))
 	_col_inflight.clear()
-	_col_ready.clear()
+	

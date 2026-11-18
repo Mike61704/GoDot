@@ -166,6 +166,9 @@ func hud_state() -> Dictionary:
 		"cols": st.get("cols", 0),
 		"dirty": st.get("dirty", 0),
 		"worst_frame_ms": st.get("worst_frame_ms", 0.0),
-		"mouse_captured": Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED,
+		"mouse_captured": player != null and bool(player.captured()),
 		"block_target": [_target.x, _target.y, _target.z],
+		# M4: full rendered debug panel text (what the Label shows) so
+		# headless gates can assert content, not just the on/off flag.
+		"debug_text": _debug_text() if (_debug_on and world != null and player != null) else "",
 	}

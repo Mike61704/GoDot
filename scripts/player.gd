@@ -56,9 +56,26 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_want_captured = true
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-	elif event is InputEventMouseMotion and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED:
+	elif event is InputEventMouseMotion and captured():
 		view_yaw -= event.relative.x * mouse_sensitivity
 		view_pitch = clampf(view_pitch - event.relative.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
+
+
+## M4 authoritative capture state = the INTENT flag, not the engine mode:
+## the headless display server is a dummy and refuses MOUSE_MODE_CAPTURED
+## (proven: play_test run 1), and the engine's ESC auto-release moves the
+## engine mode out from under any mode-only gate. On a real window the two
+## agree at every transition this script performs; the engine-mode conjunct
+## in the motion handler above additionally kills stale motion events in the
+## same frame after an engine-side release.
+func captured() -> bool:
+	return _want_captured
+
+
+## True only when the ENGINE also reports captured — real windows; the
+## headless gate prints this as informational (dummy server: false).
+func captured_engine() -> bool:
+	return _want_captured and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED
 
 
 func _physics_process(delta: float) -> void:

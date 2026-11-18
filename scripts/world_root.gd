@@ -87,6 +87,17 @@ const PLAYER_SCENE := preload("res://scenes/player.tscn")
                                         # and movie pixels never move.
 var hud = null                          # GameHUD instance once spawned
 
+## M4 (real bug found by play_test): a freshly instantiated internal-drive
+## player free-falls at gravity while boot regions generate; the chunk
+## materializes around them and they end up entombed inside solid stone
+## (probe: fell 6 m to y=27.4, move_and_slide never resolves the overlap).
+## External-drive test drivers never hit it (move_and_turn pins velocity
+## every tick). The shipped game holds its player's physics until the world
+## under the spawn has collision — 1-2 s of floating at boot, then normal.
+var player_held_by_stream := false
+var _hold_pinned := false                 # first freeze tick already done
+var _spawn_point_cached := Vector3.ZERO   # pin anchor (feet ref at spawn)
+
 # ---- live state -----------------------------------------------------------
 
 var rd: Dictionary = {}                 # primary region (0,0) — M2 API kept
@@ -167,6 +178,14 @@ func _ready() -> void:
 		player = PLAYER_SCENE.instantiate()
 		player.external_drive = scripted_drive
 		player.position = sp
+		if streaming and not scripted_drive:
+			# M4 boot-hold: see player_held_by_stream doc. Arm one tick
+			# AFTER tree entry inside _physics_process — set_physics_process
+			# on a node that is not in the tree yet gets overridden by the
+			# enter-tree processing check (measured: player kept free-
+			# falling with the call in place). Legacy single-region mode
+			# builds its world synchronously: no hold needed.
+			player_held_by_stream = true
 		add_child(player)
 	if show_hud:
 		# M4: crosshair + F3 debug + reach highlight over the streamed world.
@@ -180,7 +199,38 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	if streaming:
+		if player_held_by_stream:
+			_hold_tick()
 		_stream_tick(delta)
+
+
+## M4 boot-hold worker (runs from _physics_process every tick until ground
+## under the player exists; called one tick after tree entry so
+## set_physics_process(false) actually sticks).
+func _hold_tick() -> void:
+	if player == null:
+		return
+	if _hold_pinned:
+		var p: Vector3 = player.global_position
+		if p != _spawn_point_cached:
+			player.global_position = _spawn_point_cached
+			player.velocity = Vector3.ZERO
+	else:
+		# first held tick: freeze physics, cache the pin anchor
+		player.set_physics_process(false)
+		_spawn_point_cached = player.global_position
+		_hold_pinned = true
+		return
+	# ground probe: 0.5 m up through 3.5 m down from the FEET (eye is +0.75)
+	var feet: Vector3 = _spawn_point_cached - Vector3(0, 0.85, 0)
+	var q := PhysicsRayQueryParameters3D.create(feet + Vector3(0, 0.5, 0), feet - Vector3(0, 3.5, 0))
+	q.collision_mask = 1
+	q.exclude = [player.get_rid()]  # the capsule itself shares layer 1
+	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
+	if not hit.is_empty():
+		player.velocity = Vector3.ZERO
+		player.set_physics_process(true)
+		player_held_by_stream = false
 
 
 # ---- static pure geometry helpers (callable headless, no scene needed) ----
@@ -857,8 +907,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed:
 		# M4: clicks only edit while the mouse is captured — the first
 		# click after ESC-release re-arms capture (player.gd) and must not
-		# also punch a hole in the world behind the cursor.
-		if Input.get_mouse_mode() != Input.MOUSE_MODE_CAPTURED:
+		# also punch a hole in the world behind the cursor. Intent flag is
+		# authoritative (headless dummy server never reports engine CAPTURED).
+		if not player.captured():
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			_apply_ray_edit(Blocks.Id.AIR)

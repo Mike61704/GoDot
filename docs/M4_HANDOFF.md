@@ -129,8 +129,12 @@ Windowed:
 - Movie DELIVERABLES: the raw Godot AVIs (29 + 85 MB) exceed the board's
   25 MB attach cap, so h264 re-encodes ship in `demos/` (crf 19, identical
   frames, voxel content compresses hard): `demos/m4_legacy_walk.mp4` 6.9 MB
-  and `demos/m4_streamed_walk_hud.mp4` 6.1 MB — both attached to the card;
-  raw AVI paths in the completion metadata for the orchestrator to pull.
+  (sha a94f7060…) and `demos/m4_streamed_walk_hud.mp4` 6.1 MB (sha 61044bee…)
+  — committed here AND attached to the card (media also carries hud_capture
+  png 4770f4cb + nohud png 3710b8d7). The raw Godot AVIs (372ce5e4 / 4a251076)
+  exceed the board's cap and were copied to the human drop zone
+  `C:/Users/Mike6/source/voxelgodot/demos/movie_legacy_m4.avi` +
+  `movie_m4.avi` (alongside m2_walkthrough.avi).
 
 ## PIN HOUSEKEEPING (important for M5 sweeps)
 

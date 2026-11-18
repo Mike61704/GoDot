@@ -174,6 +174,41 @@ movie_m4: MOVIE_M4_CHECK tick=360 settled=1 regions=9 cols=217; MOVIE_OK ticks=1
   stream_test phase 3 — 4000 SCRIPT ERROR prints ≈ slow; if a legacy
   test watchdogs, GREP THE LOG FOR SCRIPT ERRORS BEFORE BLAMING PERF).
 
+## INDEPENDENT RE-VERIFICATION + REPO HYGIENE (second worker, 11-18 ~12:25)
+
+A fresh session re-ran the whole verdict on this tree with zero code changes —
+the numbers below are ITS OWN measurements, not inherited from the tables above:
+
+- WINDOWED perf_test x2 (cache/perf_seed* wiped before run1, both exit 0, no
+  SCRIPT ERROR lines): run1 gen path
+  `PERF_OK boot_playable_ms=348 worst_walk_frame_ms=16 steady_fps=117`
+  (PERF_RING t=90 gen=9 disk=0, OVERLAY_OK mid tick=2 + finish loading=false,
+  PERF_Z quit drain_ticks=1 idle=true, end=(102.42,61.85,64.50)); run2 disk path
+  `PERF_OK boot_playable_ms=132 worst_walk_frame_ms=25 steady_fps=111` +
+  `PERF_OK_DISK_PATH regions=9 gen=0 disk=9` (PERF_RING t=4, drain_ticks=4).
+  Gate budgets (<=3000 / <=100 ms / >=30 fps) pass with a wide margin; the two
+  boots also agreed on the walk end position to the centimetre.
+- HEADLESS sweep all exit 0, pins byte-identical to the table above: WORLDGEN
+  heights 20..61, MESHER tris=78888 ratio=14.9x, SAVE 8139541d + W4 fails=0,
+  WALK ticks=358, WORLD_OK spawn=(77.50,62.45,64.50) + REACH_OK det_ab=0.0
+  det_cd=0.0000482525 ticks=1384 overlaps=0, TEXTURE atlas 18f73ade pins=24
+  grain_sd 19.0..33.3, PERSIST master 6936b538 x2 procs, STREAM master 6ca94490
+  x2 procs (run1 gen=12 disk=0 / run2 gen=11 disk=1 mismatches=0), PLAY x2
+  (cols=211 pos=(255.49,32.43,99.40) debug_text_chars=141 + PLAY_RELOAD_OK
+  cross-process). Headless-serial worst_frame_ms read 302/338 ms this session
+  (informational field; timing drifts run-to-run, budget unaffected).
+- CAPTURE SHA AUDIT (sha256sum over the files run 18 rendered on this tree, not
+  prose): terrain 645ab564…26a46 = M4 pin AND = main's committed blob; stream
+  3993b8f9…28bc1 = same; hud 49a60b7a…8076 = this branch's re-pin AND = card
+  attachment 16 byte-for-byte; nohud 3710b8d7…a2ac = M4 reference.
+- REPO HYGIENE FIX (this commit): 30905fc silently deleted the pinned capture
+  PNGs from artifacts/ (terrain/stream/mesher/player + their .import sidecars +
+  .gitkeep) — against AGENTS.md "commit the PNG into artifacts/"; the pins then
+  existed only as prose + untracked working files. Restored main's EXACT blobs
+  (sha-verified identical to the M5a regenerations above). Net: artifacts/ on
+  this branch == main except hud_capture.png (the sanctioned 49a60b7a re-pin)
+  and the two tracked stream marker files.
+
 ## FOLLOW-UPS (cards)
 
 - `m5a-legacy-bucket-missling` — legacy water-only-chunk faces merge into
@@ -186,8 +221,14 @@ movie_m4: MOVIE_M4_CHECK tick=360 settled=1 regions=9 cols=217; MOVIE_OK ticks=1
 ```
 G=<editor console exe>; cd repo
 $G --headless --path . --import                                  # IMPORT
-for t in smoke worldgen mesher save walk integration texture persist stream play; do
-  $G --headless --path . --script res://tests/$t.gd; done        # persist/stream/play = run TWICE (stream: rm artifacts/stream_hashes_run{1,2}.txt first; play: rm -r cache/m4_play_seed; persist: rm -r cache/persist_seed)
+# REAL FILENAMES (run 22 caught this: only smoke.gd lacks the _test suffix, so
+# the old "$t.gd" loop died 7x with "Can't load script: res://tests/worldgen.gd"):
+for t in smoke worldgen_test mesher_test save_test walk_test integration_test texture_test; do
+  $G --headless --path . --script res://tests/$t.gd; done
+# 2-proc gates = run TWICE; wipe markers between PAIRS only (never between 1 and 2):
+$G --headless --path . --script res://tests/persist_test.gd   # x2; first rm -r artifacts/persist artifacts/persist_hashes_run{1,2}.txt
+$G --headless --path . --script res://tests/stream_test.gd    # x2; first rm artifacts/stream_hashes_run{1,2}.txt AND rm -r cache/seed_4242 (run1=gen path, run2=disk path)
+$G --headless --path . --script res://tests/play_test.gd      # x2; first rm -r cache/m4_play_seed
 $G --path . res://tests/perf_test.tscn                           # run1 gen (wipe cache/perf_seed* first)
 $G --path . res://tests/perf_test.tscn                           # run2 disk
 $G --path . res://tests/capture_view.tscn   -- --force-serial

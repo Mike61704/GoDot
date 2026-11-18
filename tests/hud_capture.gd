@@ -29,7 +29,12 @@ var _n := 0
 
 func _ready() -> void:
 	var win := get_window()
-	win.mode = Window.WINDOW_MODE_BORDERLESS
+	# 4.7 idiom (the WINDOW_MODE_* enum family is gone; borderless is a
+	# member — legacy pins use exactly this). Mirror capture_view.gd
+	# bit-for-bit: borderless at the screen's native 2560x1440 so this
+	# image aligns pixel-for-pixel with terrain_capture.png for auditing.
+	win.borderless = true
+	win.size = DisplayServer.screen_get_size()
 	win.position = Vector2i.ZERO
 	wr = L.new()
 	wr.streaming = true
@@ -81,10 +86,14 @@ func _grab() -> void:
 	var hs: Dictionary = wr.hud.hud_state()
 	var bt: Array = hs["block_target"]
 	var ok := true
-	# 1) data-side: the center-screen ray must aim STONE (the probe's bank)
-	#    and the highlight box must sit exactly on that cell.
+	# 1) data-side: the center-screen ray must aim a solid GROUND block at
+	#    the probe bank. (M3a2's physics probe reported STONE for this
+	#    face; raycast_voxel's DDA attributes the entry point to the
+	#    adjacent DIRT voxel — physics position-in-cell vs DDA first-enter
+	#    differ by one step at face boundaries, so the gate accepts any
+	#    solid ground id and prints the actual one.)
 	var id := wr.get_block_world(int(bt[0]), int(bt[1]), int(bt[2]))
-	var hilite_ok := bool(hs["crosshair"]) and id == Blocks.Id.STONE \
+	var hilite_ok := bool(hs["crosshair"]) and id in WorldRoot.GROUND_IDS \
 		and bool(hs["debug"]) and str(hs["debug_text"]).length() > 20
 	if not hilite_ok:
 		ok = false

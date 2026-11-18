@@ -41,7 +41,7 @@ var _t := 0
 
 func _ready() -> void:
 	var win := get_window()
-	win.mode = Window.WINDOW_MODE_BORDERLESS
+	win.borderless = true  # 4.7: borderless is a member, not a WINDOW_MODE enum
 	win.size = SIZE
 	win.position = Vector2i.ZERO
 	wr = L.new()

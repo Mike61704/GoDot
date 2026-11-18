@@ -25,6 +25,27 @@ extends Node3D
 ##   edge columns of the surviving neighbors are requeued for rebuild, so
 ##   faces at shared planes are culled exactly once (no doubled walls).
 ##
+## ## M5a perf revision (card t_8991da01, "kill the 1 fps boot"):
+## - Two-phase boot: _ready synchronously materializes ONLY region (0,0) +
+##   the one 16x16 column under the spawn player (boot-hold releases on real
+##   ground within ~10 physics ticks, measured on the column's assembly —
+##   the rest of the 3x3 ring streams AFTER the first rendered frame, with
+##   the HUD "Generating world" overlay covering the fill-in).
+## - WorkerThreadPool offload (streaming mode only; Mikes-PC profile in
+##   docs/M5a_HANDOFF.md + tests/perf_bench.gd): region GEN is pure data
+##   (splitmix + FastNoiseLite, zero scene access) and column geometry
+##   (Mesher merge + trimesh, ~30 ms x ~2300 columns = the real bottleneck)
+##   both run on pool workers; each worker writes its result into its own
+##   refcounted slot dict and touches nothing else. Completion is polled
+##   from main with WorkerThreadPool.is_task_completed; the main thread
+##   ONLY assembles nodes (MeshInstance/StaticBody add_child, ~3 ms/col),
+##   time-sliced by assembly_budget_ms. Byte-identical outputs verified
+##   (bench det=true; perf_test re-checks at runtime).
+## - Disk beats gen even harder: load_region 6.7 ms runs inline on main,
+##   generate_region 180 ms only goes to the pool.
+## - threaded_streaming=false restores the exact M3b serial time-slicing
+##   below (debug/A-B fallback, and the path every M3b number came from).
+##
 ## ## Legacy path (streaming=false, unchanged M2 behavior):
 ## - rd pre-seeded or generated for (0,0); walk_window columns mounted
 ##   synchronously in _ready; no queue, no flushes, no nbrs (empty dict ->
@@ -98,6 +119,23 @@ var player_held_by_stream := false
 var _hold_pinned := false                 # first freeze tick already done
 var _spawn_point_cached := Vector3.ZERO   # pin anchor (feet ref at spawn)
 
+# ---- M5a streaming performance configuration -------------------------------
+
+@export var threaded_streaming := true    # streaming only: pool-offload gen +
+                                          # column geometry; false = exact M3b
+                                          # serial time-slicing (A/B fallback)
+@export var assembly_budget_ms := 12.0    # max main-thread node assembly per
+                                          # tick (keeps walk frames <= ~33 ms)
+@export var col_worker_cap := 10          # max in-flight column tasks
+@export var gen_worker_cap := 8           # max in-flight region gen tasks
+@export var boot_patch_spawn_col := true  # sync-mount the spawn column in
+                                          # _ready (real game only: holds are
+                                          # internal-drive; scripted drivers
+                                          # never touch this path)
+var boot_fill_done := false               # latched once the boot ring has
+                                          # fully streamed (HUD overlay hides;
+                                          # never re-shows while walking)
+
 # ---- live state -----------------------------------------------------------
 
 var rd: Dictionary = {}                 # primary region (0,0) — M2 API kept
@@ -117,6 +155,12 @@ var _flush_t := 0.0
 var _cfg_seed := SEED
 var _save_base := ""
 var _last_src := ""                       # provenance of the last _load_or_gen_cell
+# M5a pool pipeline (only meaningful when streaming && threaded_streaming)
+var _thr_resolved := false                # threaded_streaming resolved at _ready
+var _gen_inflight := {}                   # cell -> {"id": task_id, "slot": Dictionary}
+var _col_inflight: Array = []             # [{"id", "slot", "wk", "cell", "stamp"}]
+var _col_ready: Array = []                # finished tasks awaiting main-thread assembly
+var _col_stamp := {}                      # world col key -> int (edit version counter)
 
 # stats (printed by gates / HUD)
 var _gen_n := 0                         # regions generated this process
@@ -145,6 +189,13 @@ func _process(_dt: float) -> void:
 
 
 func _ready() -> void:
+	# M5a: WorkerThreadPool geometry building is enabled ONLY when a real
+	# rendering server backs ArrayMesh RIDs. The headless DUMMY server refuses
+	# mesh resource construction off the main thread (measured: 'Parameter m
+	# is null' on surface_add; Vulkan windowed: zero errors). All headless
+	# legacy gates therefore take the untouched M3b serial path automatically,
+	# pinned numbers and all; windowed play/perf runs get the threaded path.
+	_thr_resolved = threaded_streaming and DisplayServer.get_name() != "headless"
 	var t0 := Time.get_ticks_usec()
 	_cfg_seed = world_seed if world_seed > 0 else WorldConfig.seed
 	_save_base = save_root if save_root != "" else WorldConfig.save_root
@@ -187,6 +238,18 @@ func _ready() -> void:
 			# builds its world synchronously: no hold needed.
 			player_held_by_stream = true
 		add_child(player)
+		if streaming and _thr_resolved and not scripted_drive and boot_patch_spawn_col:
+			# M5a phase-1 boot: the ONE 16x16 column under the player's feet
+			# is materialized synchronously, so the boot-hold ray finds real
+			# ground 2 physics ticks later and the first rendered frame is
+			# already "playable" (standing on solid rock, sky, and whatever
+			# region (0,0) gen put there — the remaining ~2300 columns stream
+			# in over the next seconds, nearest-first, under the HUD overlay).
+			# Scripted drivers never reach this branch (spawn_valid worlds
+			# pin their own positions; captures wait on full drain anyway),
+			# so no pinned pixels move from this line.
+			_mount_col(Vector2i(floori(sp.x) >> 8, floori(sp.z) >> 8),
+				floori(sp.x) >> 4, floori(sp.z) >> 4)
 	if show_hud:
 		# M4: crosshair + F3 debug + reach highlight over the streamed world.
 		# setup() before add_child so _ready builds against live references.
@@ -194,6 +257,14 @@ func _ready() -> void:
 		hud.setup(self, player)
 		add_child(hud)
 	if streaming:
+		if _thr_resolved:
+			# Warm every lazily-created material + the texture atlas on the MAIN
+			# thread before the first pool dispatch: workers must only read these
+			# statics (ImageTexture/StandardMaterial3D construction is main-only;
+			# a worker-side first-touch would race and could touch the renderer).
+			_mat_opaque()
+			_mat_water()
+			Mesher._materials()
 		_stream_tick(0.0)             # queue immediately + start first frame's work
 
 
@@ -537,27 +608,59 @@ static func apply_edit_static(rdata: Dictionary, x: int, y: int, z: int, id: int
 ## Load beats generate: a .gdr for (seed, rx, rz) on disk wins; corrupt or
 ## mismatched files fall back to regeneration (logged, never fatal).
 func _load_or_gen_cell(rx: int, rz: int) -> Dictionary:
+
 	var p := RegionIO.region_path(_save_base, _cfg_seed, rx, rz)
 	if FileAccess.file_exists(p):
-		var got: Dictionary = RegionIO.load_region(p)
-		if not got.is_empty() and int(got["seed"]) == _cfg_seed \
-				and int(got["rx"]) == rx and int(got["rz"]) == rz:
-			_disk_n += 1
-			_last_src = "disk"
+		var got := _load_valid_region(p, Vector2i(rx, rz))
+		if not got.is_empty():
 			return got
-		push_warning("WorldRoot: bad/foreign region file %s — regenerating" % p)
 	_gen_n += 1
 	_last_src = "gen"
 	return WorldGen.generate_region(_cfg_seed, rx, rz)
 
 
+
+
+
+## validated disk fetch + counter/provenance accounting (M5a: shared with the
+
+## threaded dispatcher, where disk loads run inline on main at ~6.7 ms while
+
+## the ~180 ms generate is pool work).
+
+func _load_valid_region(p: String, cell: Vector2i) -> Dictionary:
+
+	var got: Dictionary = RegionIO.load_region(p)
+	if not got.is_empty() and int(got["seed"]) == _cfg_seed \
+			and int(got["rx"]) == cell.x and int(got["rz"]) == cell.y:
+		_disk_n += 1
+		_last_src = "disk"
+		return got
+	push_warning("WorldRoot: bad/foreign region file %s — regenerating" % p)
+	return {}
+
+
 func _register_region(cell: Vector2i, rdata: Dictionary, src: String) -> void:
 	regions[cell] = rdata
+	if streaming and not _has_water and _region_has_water(rdata):
+		# M5a: latch the shimmer from region DATA at registration. Column
+		# meshing moved off the main thread — the mount-time latch would
+		# now depend on worker completion order (non-deterministic capture
+		# shimmer phase). A C++ PackedByteArray.find over 4 MB is ~1 ms
+		# and fires on identical data regardless of scheduling.
+		_has_water = true
 	var node := Node3D.new()
 	node.name = "Region_%d_%d" % [cell.x, cell.y]
 	node.position = Vector3(cell.x * 256.0, 0.0, cell.y * 256.0)
 	add_child(node)
 	_rmeta[cell] = {"dirty": false, "src": src, "node": node, "cols": []}
+
+
+## M5a: does this region's block data contain WATER anywhere? (shimmer
+## unlock; deterministic across scheduling because it reads raw bytes.)
+static func _region_has_water(rdata: Dictionary) -> bool:
+	var blocks: PackedByteArray = rdata.get("blocks", PackedByteArray())
+	return blocks.find(Blocks.Id.WATER) >= 0
 
 
 func _nbrs_for(cell: Vector2i) -> Dictionary:
@@ -710,11 +813,18 @@ func _pop_nearest_gen() -> Vector2i:
 var _anchor_pos := Vector3.ZERO  # live player position (region math)
 
 
-## One time-sliced streaming step. Budget rules (card scope 2): at most ONE
-## region load/generate per tick (measured ~300 ms; allowed to complete), OR
-## column meshes until frame_budget_ms elapsed; never more than one task
-## overshoots the budget (a single column ~30-60 ms worst observed).
+## One time-sliced streaming step. M5a: with threaded_streaming a tick
+
+## harvests finished pool results (main-thread node assembly under
+
+## assembly_budget_ms), then dispatches fresh pool work; the M3b serial
+
+## slicing (threaded_streaming=false) is extracted verbatim into
+
+## _serial_slice — the exact path every M3b/M4 number came from.
+
 func _stream_tick(delta: float) -> void:
+
 	var t0 := Time.get_ticks_usec()
 	# dirty flush timer (gameplay time)
 	_flush_t += delta
@@ -732,7 +842,31 @@ func _stream_tick(delta: float) -> void:
 		for cell in regions:
 			_queue_region_cols(cell)  # picks up mesh_radius skips + re-scores below
 		_rescore_cols()
-	# work slice (card rule: at most ONE region load OR a column batch per tick)
+	if _thr_resolved:
+		_collect_gen_results()
+		_collect_col_results(t0)
+		_dispatch_work(t0)
+	else:
+		_serial_slice(t0)
+	var work_us := Time.get_ticks_usec() - t0
+	_work_us_total += work_us
+	_worst_frame = maxf(_worst_frame, work_us / 1000.0)
+	_update_boot_latch()
+
+
+
+
+
+## M3b budget rules, kept verbatim (card scope 2): at most ONE region
+
+## load/generate per tick (measured ~300 ms; allowed to complete), OR column
+
+## meshes until frame_budget_ms elapsed; never more than one task overshoots
+
+## the budget (a single column ~30-60 ms worst observed).
+
+func _serial_slice(t0: int) -> void:
+
 	var did_cols := false
 	while true:
 		var elapsed_ms := (Time.get_ticks_usec() - t0) / 1000.0
@@ -761,9 +895,241 @@ func _stream_tick(delta: float) -> void:
 		if cms > 400.0:
 			print("TASK_SLOW k=%s %.1f ms (cols=%d pend=%d)" % [str(wk), cms, _cols.size(), _col_q.size()])
 		did_cols = true
-	var work_us := Time.get_ticks_usec() - t0
-	_work_us_total += work_us
-	_worst_frame = maxf(_worst_frame, work_us / 1000.0)
+
+
+
+
+# ---- M5a worker-thread pool pipeline (streaming + threaded_streaming) -----
+
+# Contract (verified byte-identical by tests/perf_bench.gd; perf_test.gd
+
+# re-checks at runtime): a pool task receives ONLY its slot Dictionary plus
+
+# by-value data refs (rd, nbrs, seed/coords) and writes ONLY into its own
+
+# slot. No scene-tree, no renderer, no shared writes anywhere else. Main
+
+# polls is_task_completed, waits each task EXACTLY once, then applies on
+
+# main. Materials/atlas are warmed on main in _ready before first dispatch.
+
+
+
+func _gen_task(slot: Dictionary, seed: int, rx: int, rz: int) -> void:
+
+	var t0 := Time.get_ticks_usec()
+	slot["rd"] = WorldGen.generate_region(seed, rx, rz)
+	slot["us"] = Time.get_ticks_usec() - t0
+
+
+
+
+
+func _col_task(slot: Dictionary, rd: Dictionary, cx: int, cz: int, nbrs: Dictionary) -> void:
+
+	var t0 := Time.get_ticks_usec()
+	slot["geom"] = build_column_geometry(rd, cx, cz, nbrs)
+	slot["us"] = Time.get_ticks_usec() - t0
+
+
+
+
+
+func _required_now(cell: Vector2i) -> bool:
+
+	return _cheb(_anchor, cell) <= load_radius
+
+
+
+
+
+## pop nearest required cell but KEEP it in _inq (dispatch bookkeeping:
+
+## _inq erases at register-or-discard time, never at pop time, so a
+
+## mid-flight cell is never double-dispatched by an anchor move).
+
+func _pop_nearest_gen_cell() -> Vector2i:
+
+	var besti := 0
+	var bestk := INF
+	var c := _anchor
+	for i in _gen_q.size():
+		var cell: Vector2i = _gen_q[i]
+		var d2 := float(_cheb(c, cell)) * 1e6 + float((cell.x - c.x) * (cell.x - c.x)
+			+ (cell.y - c.y) * (cell.y - c.y))
+		if bestk == INF or d2 < bestk:
+			bestk = d2
+			besti = i
+	var out: Vector2i = _gen_q[besti]
+	_gen_q.remove_at(besti)
+	return out
+
+
+
+
+
+func _collect_gen_results() -> void:
+
+	if _gen_inflight.is_empty():
+		return
+	var finished: Array = []
+	for cell in _gen_inflight:
+		if WorkerThreadPool.is_task_completed(int(_gen_inflight[cell]["id"])):
+			finished.append(cell)
+	for cell in finished:
+		var e: Dictionary = _gen_inflight[cell]
+		WorkerThreadPool.wait_for_task_completion(int(e["id"]))
+		_gen_inflight.erase(cell)
+		_inq.erase(cell)
+		_worst_gen = maxf(_worst_gen, float(e["slot"].get("us", 0)) / 1000.0)
+		var rdata: Dictionary = e["slot"].get("rd", {})
+		if rdata.is_empty() or not _required_now(cell):
+			continue  # anchor moved on while the worker ran: drop, re-queue later
+		_gen_n += 1
+		_last_src = "gen"
+		_register_region(cell, rdata, "gen")
+		_queue_region_cols(cell)
+		_queue_nbr_borders(cell)
+
+
+
+
+
+func _collect_col_results(t0: int) -> void:
+
+	if not _col_inflight.is_empty():
+		var i := _col_inflight.size() - 1
+		while i >= 0:
+			var e: Dictionary = _col_inflight[i]
+			if WorkerThreadPool.is_task_completed(int(e["id"])):
+				WorkerThreadPool.wait_for_task_completion(int(e["id"]))
+				_col_inflight.remove_at(i)
+				_col_ready.append(e)
+			i -= 1
+	while not _col_ready.is_empty():
+		var e2: Dictionary = _col_ready.pop_front()
+		_worst_task = maxf(_worst_task, float(e2["slot"].get("us", 0)) / 1000.0)
+		_apply_col(e2)
+		# A burst is bounded by col_worker_cap x ~3 ms assembly anyway; this
+		# only stops a pathological pile-up from chaining past the tick.
+		if (Time.get_ticks_usec() - t0) / 1000.0 >= assembly_budget_ms + 9.0:
+			break
+
+
+
+
+
+func _apply_col(e: Dictionary) -> void:
+
+	var wk: Vector2i = e["wk"]
+	var cell: Vector2i = e["cell"]
+	if not regions.has(cell):
+		return  # region unloaded while building; the by-value refs die here
+	if int(e["stamp"]) != int(_col_stamp.get(wk, 0)):
+		return  # edited mid-build: the synchronous main rebuild already owns it
+	var geom: Dictionary = e["slot"].get("geom", {})
+	if geom.is_empty():
+		return
+	if _cols.has(wk):
+		_update_col_entry(_cols[wk], geom)  # seam rebuild converged
+		return
+	_assemble_col(cell, wk, geom)
+
+
+
+
+
+func _dispatch_work(t0: int) -> void:
+
+	# regions: the 6.7 ms disk hit stays inline on main (max 2 per tick, so
+	# a cold-cache read burst can never spike a frame); the ~180 ms generate
+	# goes to the pool (gen_worker_cap in flight).
+	var inline_loads := 0
+	var backlog: Array = []
+	while not _gen_q.is_empty():
+		var cell := _pop_nearest_gen_cell()
+		if regions.has(cell):
+			_inq.erase(cell)
+			continue
+		var p := RegionIO.region_path(_save_base, _cfg_seed, cell.x, cell.y)
+		if FileAccess.file_exists(p):
+			if inline_loads < 2:
+				var loaded := _load_valid_region(p, cell)
+				if not loaded.is_empty():
+					inline_loads += 1
+					_inq.erase(cell)
+					_register_region(cell, loaded, "disk")
+					_queue_region_cols(cell)
+					_queue_nbr_borders(cell)
+					continue
+				# corrupt/foreign file: fall through to pool regeneration
+			else:
+				backlog.append(cell)  # on-disk version wins whenever it arrives;
+				continue             # never regenerate past a capped inline load
+		if _gen_inflight.size() + backlog.size() < gen_worker_cap:
+			var slot := {"rx": cell.x, "rz": cell.y}
+			var id := WorkerThreadPool.add_task(
+				_gen_task.bind(slot, _cfg_seed, cell.x, cell.y), false,
+				"voxel_gen_%d_%d" % [cell.x, cell.y])
+			_gen_inflight[cell] = {"id": id, "slot": slot}
+		else:
+			backlog.append(cell)
+	for cell in backlog:
+		_gen_q.append(cell)
+	# columns: geometry to the pool, nearest-first (ground under the player
+	# always dispatches first). rd + nbrs ride by-value, so the data stays
+	# alive even if the region unloads while the worker is mid-build.
+	var dispatched := 0
+	while not _col_q.is_empty() and _col_inflight.size() < col_worker_cap and dispatched < 64:
+		var wk := _pop_nearest_col()
+		var cell2 := Vector2i(wk.x >> 8, wk.y >> 8)
+		if not regions.has(cell2):
+			continue  # region unloaded; the queue entry simply dies here
+		var slot2 := {}
+		var id2 := WorkerThreadPool.add_task(
+			_col_task.bind(slot2, regions[cell2], wk.x & 15, wk.y & 15, _nbrs_for(cell2)),
+			false, "voxel_col_%d_%d" % [wk.x, wk.y])
+		_col_inflight.append({"id": id2, "slot": slot2, "wk": wk, "cell": cell2,
+			"stamp": int(_col_stamp.get(wk, 0))})
+		dispatched += 1
+	# pool saturated AND columns still queued: keep the M3b serial build in
+	# play (frame_budget headroom rules) so streaming never stalls outright.
+	while not _col_q.is_empty() and _col_inflight.size() >= col_worker_cap:
+		if (Time.get_ticks_usec() - t0) / 1000.0 > frame_budget_ms - 90.0:
+			break
+		var wk2 := _pop_nearest_col()
+		var tc0 := Time.get_ticks_usec()
+		_build_or_rebuild(wk2)
+		var cms := (Time.get_ticks_usec() - tc0) / 1000.0
+		_worst_task = maxf(_worst_task, cms)
+		if cms > 400.0:
+			print("TASK_SLOW k=%s %.1f ms (cols=%d pend=%d)" % [str(wk2), cms, _cols.size(), _col_q.size()])
+
+
+
+
+
+## one-way latch: boot ring registered + every discovered streaming task
+
+## drained. The HUD overlay hides on it; capture batteries have fully
+
+## drained before their first pose, so pinned pixels never see the overlay.
+
+func _update_boot_latch() -> void:
+
+	if boot_fill_done or not streaming:
+		return
+	if not _gen_q.is_empty() or not _gen_inflight.is_empty() \
+			or not _col_q.is_empty() or not _col_inflight.is_empty() \
+			or not _col_ready.is_empty():
+		return
+	var need := (2 * load_radius + 1) * (2 * load_radius + 1)
+	if regions.size() < need:
+		return
+	boot_fill_done = true
+
+
 
 
 func _pop_nearest_col() -> Vector2i:
@@ -798,10 +1164,28 @@ func _build_or_rebuild(wk: Vector2i) -> void:
 # ---- column mount / rebuild (single shared path for legacy + streaming) ----
 
 func _mount_col(cell: Vector2i, cx: int, cz: int) -> void:
+
 	var wk := Vector2i(cell.x * CHUNKS_SIDE + cx, cell.y * CHUNKS_SIDE + cz)
 	var geom := build_column_geometry(regions[cell], cx, cz, _nbrs_for(cell))
-	if geom.get("has_water", false):
-		_has_water = true  # M3a: enable the tamed frame-driven water shimmer
+	_assemble_col(cell, wk, geom)
+
+
+
+
+
+## node assembly half (main thread ONLY; also the apply path for pool-built
+
+## geometries — the geometry itself may have been merged on a worker).
+
+func _assemble_col(cell: Vector2i, wk: Vector2i, geom: Dictionary) -> void:
+
+	if geom.get("has_water", false) and not streaming:
+		_has_water = true  # M3a mount-time latch — legacy mode only now
+		# (streaming latches on region DATA in _register_region instead: pool
+		# build completion order is not deterministic, and a mount-time latch
+		# would let capture shimmer phase race)
+	var cx := wk.x & 15
+	var cz := wk.y & 15
 	var node := Node3D.new()
 	node.name = "col_%d_%d" % [cx, cz]
 	var entry := {"cell": cell}
@@ -826,11 +1210,20 @@ func _mount_col(cell: Vector2i, cx: int, cz: int) -> void:
 
 
 func _rebuild_col(wk: Vector2i) -> void:
+
 	if not _cols.has(wk):
 		return  # outside the built set (headless tests): edit still lands in rd
 	var entry: Dictionary = _cols[wk]
 	var cell: Vector2i = entry["cell"]
 	var geom := build_column_geometry(regions[cell], wk.x & 15, wk.y & 15, _nbrs_for(cell))
+	_update_col_entry(entry, geom)
+
+
+
+
+
+func _update_col_entry(entry: Dictionary, geom: Dictionary) -> void:
+
 	if entry.has("mi"):
 		(entry["mi"] as MeshInstance3D).mesh = geom["mesh"]
 	if entry.has("cs"):
@@ -863,7 +1256,9 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 	if streaming:
 		_rmeta[cell]["dirty"] = true
 	for k in cols_local:
-		_rebuild_col(Vector2i(cell.x * CHUNKS_SIDE + (k >> 4), cell.y * CHUNKS_SIDE + (k & 15)))
+		var wk := Vector2i(cell.x * CHUNKS_SIDE + (k >> 4), cell.y * CHUNKS_SIDE + (k & 15))
+		_col_stamp[wk] = int(_col_stamp.get(wk, 0)) + 1  # M5a: void in-flight builds
+		_rebuild_col(wk)
 	# cross-region seam: block faces poking through a shared plane change
 	# visibility in the NEIGHBOR region's edge column.
 	var lx := x & 255
@@ -880,7 +1275,9 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 	elif lz == 255:
 		nb = Vector2i(cell.x, cell.y + 1); ncx = lx >> 4; ncz = 0
 	if regions.has(nb):
-		_rebuild_col(Vector2i(nb.x * CHUNKS_SIDE + ncx, nb.y * CHUNKS_SIDE + ncz))
+		var nwk := Vector2i(nb.x * CHUNKS_SIDE + ncx, nb.y * CHUNKS_SIDE + ncz)
+		_col_stamp[nwk] = int(_col_stamp.get(nwk, 0)) + 1  # M5a stamp (see above)
+		_rebuild_col(nwk)
 
 
 func _build_environment() -> void:
@@ -961,21 +1358,67 @@ func stream_stats() -> Dictionary:
 	return {
 		"seed": _cfg_seed, "regions": regions.size(),
 		"gen": _gen_n, "disk": _disk_n, "cols": _cols.size(),
-		"pending_gen": _gen_q.size(), "pending_cols": _col_q.size(),
-		"flushes": _flush_n, "dirty": dirty,
-		"worst_frame_ms": _worst_frame, "worst_task_ms": _worst_task,
-		"worst_gen_ms": _worst_gen, "total_work_ms": _work_us_total / 1000.0,
+		"pending_gen": _gen_q.size() + _gen_inflight.size(),
+		"pending_cols": _col_q.size() + _col_inflight.size() + _col_ready.size(),
+		"gen_inflight": _gen_inflight.size(),
+		"col_inflight": _col_inflight.size(),
+		"boot_done": boot_fill_done, "progress": stream_progress(),
 		"anchor": _anchor,
 	}
+
+
+
+
+
+## M5a overlay progress 0..1: fraction of discovered streaming work done
+
+## (one pending region counts as 256 column-equivalents). Monotone between
+
+## anchor moves — done only grows, pending only shrinks. Good enough for a %.
+
+func stream_progress() -> float:
+
+	var w := _col_q.size() + _col_inflight.size() + _col_ready.size() \
+		+ 256 * (_gen_q.size() + _gen_inflight.size())
+	var d := _cols.size()
+	if w + d <= 0:
+		return 1.0
+	return float(d) / float(w + d)
+
+
+
+
+
+## M5a perf gate helper: write EVERY loaded region (dirty or not) through
+
+## the RegionIO path — run1 seeds run2's disk boot path. ~82 ms/region;
+
+## call it OUTSIDE any timed section.
+
+func flush_all_loaded() -> int:
+
+	var n := 0
+	for cell in regions:
+		if _flush_cell(cell):
+			n += 1
+	return n
 
 
 ## True once every queued task near the player is done (tests/capture wait
 ## on this; distance-limited so far-column streaming never blocks it).
 func streaming_settled(max_blocks := 64.0) -> bool:
-	if not _gen_q.is_empty():
+
+	if not _gen_q.is_empty() or not _gen_inflight.is_empty():
 		return false
+	var r2 := max_blocks * max_blocks
+	for e in _col_ready:
+		if _col_d2(e["wk"]) <= r2:
+			return false
+	for e2 in _col_inflight:
+		if _col_d2(e2["wk"]) <= r2:
+			return false
 	for t in _col_q:
-		if _col_d2(t["k"]) <= max_blocks * max_blocks:
+		if _col_d2(t["k"]) <= r2:
 			return false
 	return true
 
@@ -1002,9 +1445,32 @@ func save_and_quit() -> int:
 
 
 func _notification(what: int) -> void:
+
 	if not streaming:
 		return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		flush_dirty()  # M4: user closed the window -> save before teardown
 	elif what == NOTIFICATION_PREDELETE:
 		flush_dirty()  # best-effort backstop (writes once, dirty flags clear)
+		_join_inflight()  # M5a: bound Callables keep this instance alive for
+		# worker method resolution during teardown; wait every dispatched task
+		# out before anything can dangle (worst case one ~180 ms gen tail —
+		# quits already take longer)
+
+
+
+
+
+## wait out every dispatched task EXACTLY once (WorkerThreadPool contract).
+
+## Results are simply dropped: the tree is dying.
+
+func _join_inflight() -> void:
+
+	for cell in _gen_inflight:
+		WorkerThreadPool.wait_for_task_completion(int(_gen_inflight[cell]["id"]))
+	_gen_inflight.clear()
+	for e in _col_inflight:
+		WorkerThreadPool.wait_for_task_completion(int(e["id"]))
+	_col_inflight.clear()
+	_col_ready.clear()

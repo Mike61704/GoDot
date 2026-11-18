@@ -18,9 +18,11 @@ if not exist "%GODOT%" (
     exit /b 1
 )
 
-if not exist "%~dp0..\.godot" (
-    echo First run: importing project assets once, this takes about a minute...
-    "%GODOT%" --headless --path "%~dp0.." --import
-)
+rem The global class_name cache lives in .godot/global_script_class_cache.cfg;
+rem a STALE one (e.g. after a git checkout/merge) breaks cold boot with
+rem "Identifier not declared". Import is idempotent and takes ~2-4 s when
+rem warm, so always run it — cheaper than a mystery crash after every update.
+echo (Re)importing assets...
+"%GODOT%" --headless --path "%~dp0.." --import
 
 "%GODOT%" --path "%~dp0.."

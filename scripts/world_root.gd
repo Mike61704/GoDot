@@ -480,12 +480,13 @@ func _queue_region_cols(cell: Vector2i) -> void:
 	for cz in CHUNKS_SIDE:
 		for cx in CHUNKS_SIDE:
 			var wk := base + Vector2i(cx, cz)
+			if not (m["cols"] as Array).has(wk):
+				(m["cols"] as Array).append(wk)  # may repeat across reload cycles; erase-tolerant
 			if _cols.has(wk) or _colq_set.has(wk):
 				continue
 			if mesh_radius_blocks > 0.0 and _col_d2(wk) > mesh_radius_blocks * mesh_radius_blocks:
 				continue  # requeued when the anchor moves
 			_colq_set[wk] = true
-			(m["cols"] as Array).append(wk)
 			_col_q.append({"k": wk, "d2": _col_d2(wk)})
 
 
@@ -557,6 +558,14 @@ func _unload_far() -> void:
 		if _rmeta[cell]["dirty"]:
 			_flush_cell(cell)
 		var m: Dictionary = _rmeta[cell]
+		# surviving neighbors must re-grow the wall faces that pointed into
+		# this region (captured BEFORE erase; _queue_nbr_borders is a no-op
+		# once the cell is gone from `regions`)
+		var nbr_cells: Array = []
+		for off in NBR_OFFS:
+			var n: Vector2i = cell + off
+			if regions.has(n):
+				nbr_cells.append(n)
 		for wk in (m["cols"] as Array):
 			_cols.erase(wk)
 			_colq_set.erase(wk)
@@ -570,7 +579,8 @@ func _unload_far() -> void:
 		m["node"].free()
 		regions.erase(cell)
 		_rmeta.erase(cell)
-		_queue_nbr_borders(cell)  # survivors: walls reappear at the departed edge
+		for n in nbr_cells:
+			_queue_nbr_borders(n)  # walls reappear at the departed edge
 
 
 func _queue_required() -> void:
@@ -635,7 +645,8 @@ func _stream_tick(delta: float) -> void:
 			var cell := _pop_nearest_gen()
 			if not regions.has(cell):
 				var tg0 := Time.get_ticks_usec()
-				_register_region(cell, _load_or_gen_cell(cell.x, cell.y), "")
+				var rdata := _load_or_gen_cell(cell.x, cell.y)
+				_register_region(cell, rdata, _last_src)
 				var gms := (Time.get_ticks_usec() - tg0) / 1000.0
 				_worst_gen = maxf(_worst_gen, gms)
 				_queue_region_cols(cell)
@@ -650,6 +661,8 @@ func _stream_tick(delta: float) -> void:
 		_build_or_rebuild(wk)
 		var cms := (Time.get_ticks_usec() - tc0) / 1000.0
 		_worst_task = maxf(_worst_task, cms)
+		if cms > 400.0:
+			print("TASK_SLOW k=%s %.1f ms (cols=%d pend=%d)" % [str(wk), cms, _cols.size(), _col_q.size()])
 		did_cols = true
 	var work_us := Time.get_ticks_usec() - t0
 	_work_us_total += work_us

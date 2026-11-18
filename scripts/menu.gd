@@ -76,6 +76,16 @@ func _ready() -> void:
 
 
 func _process(_dt: float) -> void:
+	# Top-level Control safety net (M6 first windowed capture caught the
+	# opposite): a Control whose parent is NOT a Control/Container (bare
+	# Node2D harness roots; any host where no window-resize event fires)
+	# never gets the engine's viewport auto-resize, anchors collapse to
+	# 0x0 and every widget lands at negative coords off-screen. Sync size
+	# to the viewport every frame - cheap, and it makes the capture prove
+	# the same pixels the main-scene path would paint.
+	var vs := get_viewport().get_visible_rect().size
+	if size != vs and not (get_parent() is Container) and not (get_parent() is Control):
+		size = vs
 	if not _boot_printed:
 		_boot_printed = true
 		last_boot_ms = Time.get_ticks_msec() - _t_init

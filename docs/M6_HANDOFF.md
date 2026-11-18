@@ -86,10 +86,26 @@ NEW M6 gates:
   seed_default=1337 settings_roundtrip=EQ missing_file_empty=1
   boot_budget=500 saves_listed=1 canon_cfg_untouched=0 textures_default_on=1`
   (+ `MENU_BOOT_MS=8`)
-- windowed `tests/menu_capture.tscn`: `MENU_BOOT_MS=9` +
-  `CAPTURE_OK res://artifacts/menu_capture.png size=2560x1440 bytes=14072
-  sha256=259f6f0b177b3d2ae8817bd5daaf12112e83e1f22ca5ef53ee0faf3cfec89407`
-  (14 KB flat-color png committed with `-f` + sidecar per house convention).
+- windowed `tests/menu_capture.tscn`: `MENU_BOOT_MS=10` +
+  `CAPTURE_OK res://artifacts/menu_capture.png size=2560x1440 bytes=29160
+  sha256=7dfd114b117aac52cc0d00e0ace88784e93e5733ca8d55a3b947f03d7b3c26cb`
+  (committed with `-f` + sidecar per house convention; pixel-verified
+  full-bleed navy #0d0f17 field, title/4 buttons centered, Multiplayer dim,
+  zero black rows/cols — a pure-python PNG decode beat eyeballing: the
+  "pillarbox bars" a vision pass saw on this png do not exist in its pixels).
+  **HARNESS HISTORY (why this gate exists):** the FIRST capture shipped a
+  14 KB all-gray frame — empty UI. Root cause: the harness `add_child`'ed
+  the menu under a bare Node2D, and a Control whose parent is not a
+  Control/Container NEVER gets the engine's viewport auto-resize: anchors
+  collapsed to 0x0 and every widget landed at negative (off-screen)
+  coords. Headless MENU_OK was green the whole time — asserts cannot see
+  paint. Fix = `menu.gd _process` syncs `size` to the viewport rect when
+  unparented (safety net for BOTH harness and any host that misses the
+  window-resize event; the main-scene boot path was already engine-sized)
+  + `menu_capture.gd` now hard-asserts geometry (CenterBox >= 400 px wide,
+  button y inside menu rect) BEFORE saving the png, so a collapsed-UI
+  regression fails the gate instead of shipping gray paint. The earlier
+  259f6f0b… png in e1a1957/2bc93df history is superseded by 7dfd114b.
 - `MENU_BOOT_MS <= 500` budget: 7-9 ms observed (menu adds ~0.5 s of slack,
   real work is world boot after Start).
 

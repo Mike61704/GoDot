@@ -77,6 +77,10 @@ const GROUND_IDS := [Blocks.Id.GRASS, Blocks.Id.DIRT, Blocks.Id.STONE, Blocks.Id
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 
+## M6 (t_ee253a23): ESC step 2 flush-saves then returns to the main menu
+## (two-step capture-release -> save+menu, see return_to_menu + scripts/menu.gd).
+const MENU_SCENE := "res://scenes/menu.tscn"
+
 # ---- scene configuration (tests set these BEFORE add_child) --------------
 
 @export var scripted_drive := false     # true = Player external_drive (tests/movie)
@@ -185,6 +189,8 @@ var _has_water := false
 
 
 func _process(_dt: float) -> void:
+	if menu_return_pending:
+		_do_menu_return()  # M6: deferred flush-save + menu scene switch (first idle tick)
 	if not _has_water or _wat == null:
 		return
 	_fx_ticks += 1
@@ -215,6 +221,7 @@ func _ready() -> void:
 	var t0 := Time.get_ticks_usec()
 	_cfg_seed = world_seed if world_seed > 0 else WorldConfig.seed
 	_save_base = save_root if save_root != "" else WorldConfig.save_root
+	_apply_m6_settings()  # M6: settings.cfg consumer; NO file => skips (pin discipline)
 	if streaming:
 		if not rd.is_empty():
 			_register_region(Vector2i(int(rd["rx"]), int(rd["rz"])), rd, "given")
@@ -285,6 +292,8 @@ func _ready() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if menu_return_pending:
+		_do_menu_return()  # M6: physics-tick driver too (headless gates tick physics first)
 	if streaming:
 		if player_held_by_stream:
 			_hold_tick()
@@ -523,7 +532,10 @@ static func _mat_opaque() -> StandardMaterial3D:
 	if _opa == null:
 		_opa = StandardMaterial3D.new()
 		_opa.vertex_color_use_as_albedo = true
-		_opa.albedo_texture = TexturesAtlas.texture()
+		# M6 graphics/textures=false => null texture: vertex color alone paints
+		# flat BLOCKS.PALETTE colors. Property SET ORDER is identical when ON,
+		# so the no-file material state (and capture pins) stay byte-identical.
+		_opa.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null
 		_opa.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	return _opa
 
@@ -534,8 +546,7 @@ static func _mat_water() -> StandardMaterial3D:
 		_wat.vertex_color_use_as_albedo = true
 		_wat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_wat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_wat.albedo_color = Color(1, 1, 1, Blocks.PALETTE[Blocks.Id.WATER].a)
-		_wat.albedo_texture = TexturesAtlas.texture()
+		_wat.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null  # M6 flat
 		_wat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 	return _wat
 
@@ -1469,6 +1480,16 @@ func _build_environment() -> void:
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	# M6 additive (t_ee253a23): graphics/fog + graphics/sky read here. NO
+	# settings file => env is the untouched pre-M6 environment (legacy env
+	# never enabled fog, so the OFF default keeps capture pixels identical).
+	if SettingsStore.file_loaded():
+		var s := SettingsStore.current()
+		if bool(s.get("graphics/fog", false)):
+			env.fog_enabled = true
+			env.fog_density = float(s.get("graphics/fog_density", 0.004))
+		if not bool(s.get("graphics/sky", true)):
+			env.sky = _flat_sky()
 	we.environment = env
 	add_child(we)
 	var sun := DirectionalLight3D.new()
@@ -1626,6 +1647,83 @@ func save_and_quit() -> int:
 	var n := flush_dirty()
 	get_tree().quit()
 	return n
+
+
+# ---- M6 settings + menu-return (task t_ee253a23) ---------------------------
+
+var menu_return_pending := false  # set by player ESC step 2; consumed next tick
+
+
+## M6: the quit-to-save promise keeps its proven flush_dirty() path; instead
+## of quitting it flush-saves (same seed-scoped RegionIO dirs) and returns
+## to the main menu. The scene switch frees this instance; the PREDELETE
+## backstop then finds zero dirty regions (flushed here) and joins in-flight
+## pool tasks per the M5a drain protocol - no double write, no dangling task.
+func return_to_menu() -> void:
+	if menu_return_pending:
+		return
+	menu_return_pending = true
+
+
+func _do_menu_return() -> void:
+	menu_return_pending = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	var n := flush_dirty()
+	var st := stream_stats()
+	print("MENU_RETURN_FLUSH flushes=%d seed=%d dirty_left=%d regions=%d" % [
+		n, _cfg_seed, int(st["dirty"]), regions.size()])
+	get_tree().call_deferred("change_scene_to_file", MENU_SCENE)
+
+
+## user://settings.cfg consumer - strictly ADDITIVE. When the file is absent
+## (every pinned legacy run) the block below is skipped entirely, so M5a
+## capture pins / TEXTURE_OK stay byte-identical. mesh_radius_blocks and the
+## other exports WIN over settings when explicitly set (WorldConfig convention).
+## Called from _ready BEFORE the first stream tick, so view distance lands
+## before any column is queued.
+func _apply_m6_settings() -> void:
+	_sync_gfx_materials()  # only acts if shared mats exist AND disagree with settings
+	if not SettingsStore.file_loaded():
+		return
+	var s := SettingsStore.current()
+	var vd := float(s.get("player/view_distance_blocks", 0.0))
+	if vd > 0.0 and mesh_radius_blocks == 0.0:
+		mesh_radius_blocks = vd
+		_dbg("M6 view_distance_blocks=%.0f applied from settings.cfg" % vd)
+	SettingsStore.apply_window_mode_from_settings()
+
+
+## graphics/textures master flag for both shared materials (default ON =
+## the TEXTURE_OK 18f73ade legacy pin state on a no-file boot).
+static func _gfx_textures_on() -> bool:
+	return bool(SettingsStore.current().get("graphics/textures", true))
+
+
+## In-process re-entry (menu -> settings change -> Start again) re-swaps the
+## already-built shared materials; geometry/collision hashes never change.
+static func _sync_gfx_materials() -> void:
+	var want: Texture2D = null
+	if _gfx_textures_on():
+		want = TexturesAtlas.texture()
+	if _opa != null and _opa.albedo_texture != want:
+		_opa.albedo_texture = want
+	if _wat != null and _wat.albedo_texture != want:
+		_wat.albedo_texture = want
+
+
+## graphics/sky=false fallback: 1x32 two-color vertical gradient panorama -
+## no noise, no sun disc, deterministic by construction (house rule).
+static func _flat_sky() -> Sky:
+	var img := Image.create(1, 32, false, Image.FORMAT_RGB8)
+	var top := Color(0.28, 0.46, 0.78)
+	var hor := Color(0.72, 0.82, 0.90)
+	for y in 32:
+		img.set_pixel(0, y, top.lerp(hor, float(y) / 31.0))
+	var sk := Sky.new()
+	var pm := PanoramaSkyMaterial.new()
+	pm.panorama = ImageTexture.create_from_image(img)
+	sk.sky_material = pm
+	return sk
 
 
 func _notification(what: int) -> void:

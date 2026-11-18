@@ -9,16 +9,20 @@ extends SceneTree
 ##          InputEventMouseMotion push, LMB break through world_root's
 ##          raycast edit, WASD moves along the LOOKED direction via
 ##          Input.action_press, F3 debug toggle through the input pipeline,
-##          ESC capture release+recapture flips, hud_state() numbers,
-##          explicit flush_dirty -> r_0_0.gdr under seed_4242/.
-##          Prints INPUT_OK / HUD_OK / PLAY_FLUSH_OK, marker records the dig.
+##          ESC capture RELEASE then ESC-to-menu save-return (M6 two-step),
+##          hud_state() numbers,
+##          the ESC-to-menu flush writes r_0_0.gdr under seed_4242/ (M6:
+##          after the flush the game returns to the main menu, no quit).
+##          Prints INPUT_OK / HUD_OK / MENU_RETURN_FLUSH / PLAY_FLUSH_OK,
+##          marker records the dig.
 ##   run 2: region (0,0) must load from DISK with run 1's dug cell AIR
 ##          (PLAY_RELOAD_OK — quit-save round trip), then the same battery
 ##          digs the NEXT cell (256,31,99) — lands in region (1,0), also
 ##          exercising the cross-region border rebuild path.
-## Quit-save note: the disk file comes from flush_dirty(), the exact call
-## NOTIFICATION_WM_CLOSE_REQUEST / NOTIFICATION_PREDELETE fire at real quit;
-## the reload proof in run 2 is the durable assertion.
+## Quit-save note (M6 re-pin, task t_ee253a23): the disk file now comes from
+## the ESC-to-menu flush_dirty() - the EXACT same call the WM_CLOSE/PREDELETE
+## quit paths fire - so the quit-to-save promise stays proven through the same
+## code, and the run-2 reload remains the durable assertion.
 
 const L := preload("res://scripts/world_root.gd")
 
@@ -112,7 +116,7 @@ class RunDriver extends Node:
 	var tick := 0
 	var phase := 0      # 0 settle, 1 look-inject, 2 look-verify, 3 dig-push,
 						# 4 dig-verify, 5 walk, 6 walk-verify, 7 f3-push,
-						# 8 f3-verify, 9 esc1, 10 esc2, 11 flush+report
+						# 8 f3-verify+esc1, 9 esc2->menu-wait (M6), 10 report
 	var extra := 0
 	var yaw0 := 0.0
 	var pitch0 := 0.0
@@ -122,6 +126,7 @@ class RunDriver extends Node:
 	var dig_cell := Vector3i.ZERO
 	var dig_was := -99
 	var esc_seen := 0
+	var esc_menu_landed := false  # M6: phase 9 saw the menu as current_scene
 
 	func _physics_process(_delta: float) -> void:
 		if wr.player == null:
@@ -272,13 +277,30 @@ class RunDriver extends Node:
 				_push_key(KEY_ESCAPE)
 				phase = 9
 			9:
+				# M6 two-step (t_ee253a23): the second ESC press - intent already
+				# released in phase 8 - SAVE-FLUSHES and scene-switches to the
+				# main menu (WorldRoot.return_to_menu -> _do_menu_return on the
+				# next WorldRoot tick, change_scene_to_file deferred one idle
+				# frame). In THIS --script tree the old WorldRoot stays mounted
+				# (it was never current_scene), which is exactly what lets the
+				# report below keep reading wr/hud after the return.
 				extra += 1
-				if extra < 2:
+				var cs = get_tree().current_scene
+				if cs == null or String(cs.name) != "Menu":
+					if extra >= 12:
+						host._fail("second ESC never landed on the menu (current_scene=%s pending=%s)" % [
+							str(cs), str(wr.menu_return_pending)])
 					return
-				if not wr.player.captured():
-					host._fail("second ESC press did not re-arm capture intent")
+				if wr.player.captured():
+					host._fail("ESC-to-menu left capture intent armed")
+					return
+				var st9: Dictionary = wr.stream_stats()
+				if int(st9["flushes"]) < 1 or int(st9["dirty"]) != 0:
+					host._fail("ESC-to-menu did not flush (flushes=%d dirty=%d)" % [
+						int(st9["flushes"]), int(st9["dirty"])])
 					return
 				esc_seen += 1
+				esc_menu_landed = true
 				phase = 10
 			10:
 				_report_and_finish()
@@ -323,9 +345,12 @@ class RunDriver extends Node:
 		get_tree().root.push_input(ev)
 
 	func _report_and_finish() -> void:
-		var n: int = wr.flush_dirty()
+		# M6: the quit-save flush happened inside the ESC-to-menu return
+		# (phase 9 asserted flushes>=1 AND dirty==0); the report READS the
+		# counter instead of calling flush_dirty() a second time.
+		var n := int(wr.stream_stats()["flushes"])
 		if n < 1:
-			host._fail("flush_dirty wrote nothing (dirty was flagged)")
+			host._fail("no region writes recorded (flushes=0)")
 			return
 		var fp := wr.region_file_path(dig_cell.x >> 8, dig_cell.z >> 8)
 		if not FileAccess.file_exists(fp):
@@ -350,17 +375,23 @@ class RunDriver extends Node:
 				or absf(float(hs["pos"][2]) - pp.z) > 0.05:
 			host._fail("hud pos %s desynced from player %s" % [str(hs["pos"]), str(pp)])
 			return
-		if not bool(hs["mouse_captured"]) or int(hs["regions_loaded"]) < 4 \
+		# M6: the gate ENDS on the menu, so capture intent is RELEASED here
+		# (was ARMED when the report ran pre-M6 - this is the honest touch:
+		# the ESC two-step replaces the old recapture leg, see re-pin note).
+		if bool(hs["mouse_captured"]) or int(hs["regions_loaded"]) < 4 \
 				or int(hs["cols"]) <= 0 or not bool(hs["crosshair"]):
 			host._fail("hud snapshot fields wrong: " + str(hs))
 			return
-		print("INPUT_OK seed=%d yaw_delta=%+.6f pitch_delta=%+.6f cam_track=OK walk_dist=%.2f walk_dir_dot=%.4f dig=%s %s->AIR esc_flips=%d capture_intent=ARMED engine_captured=%d (dummy headless server: 0 expected, real window: 1)" % [
+		print("INPUT_OK seed=%d yaw_delta=%+.6f pitch_delta=%+.6f cam_track=OK walk_dist=%.2f walk_dir_dot=%.4f dig=%s %s->AIR esc_release=%d esc_menu_return=%d capture_intent=%s engine_captured=%d (dummy headless server: 0 expected, real window: 1)" % [
 			SEED, YAW_D, PITCH_D, walk_dist, walk_cos, str(dig_cell),
-			Blocks.NAMES[dig_was], esc_seen, int(wr.player.captured_engine())])
-		print("HUD_OK fps=%.1f frames=%d regions_loaded=%d anchor=%s seed=%d cols=%d dirty=%d worst_frame_ms=%.1f pos=(%.2f, %.2f, %.2f) crosshair=1 debug=1 debug_text_chars=%d mouse_captured=1" % [
+			Blocks.NAMES[dig_was], int(esc_seen >= 1), int(esc_menu_landed),
+			("RELEASED(menu-return)" if not wr.player.captured() else "ARMED"),
+			int(wr.player.captured_engine())])
+		print("HUD_OK fps=%.1f frames=%d regions_loaded=%d anchor=%s seed=%d cols=%d dirty=%d worst_frame_ms=%.1f pos=(%.2f, %.2f, %.2f) crosshair=1 debug=1 debug_text_chars=%d mouse_captured=%d" % [
 			hs["fps"], hs["frames"], hs["regions_loaded"], str(hs["region"]),
 			hs["seed"], hs["cols"], hs["dirty"], hs["worst_frame_ms"],
-			hs["pos"][0], hs["pos"][1], hs["pos"][2], str(hs["debug_text"]).length()])
+			hs["pos"][0], hs["pos"][1], hs["pos"][2], str(hs["debug_text"]).length(),
+			int(hs["mouse_captured"])])
 		if host.is_run1:
 			var f := FileAccess.open(MARKER, FileAccess.WRITE)
 			f.store_line("dug %d %d %d" % [dig_cell.x, dig_cell.y, dig_cell.z])

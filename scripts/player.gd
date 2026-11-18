@@ -42,17 +42,37 @@ func _ready() -> void:
 	if not external_drive:
 		_want_captured = true
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	# M6 (t_ee253a23): user://settings.cfg lookups - NO file => block skipped,
+	# @export defaults stay exactly as pinned (0.0025 sensitivity, 75 fov).
+	if SettingsStore.file_loaded():
+		var s := SettingsStore.current()
+		mouse_sensitivity = float(s.get("player/mouse_sensitivity", mouse_sensitivity))
+		if _camera != null:
+			_camera.fov = float(s.get("player/fov", _camera.fov))
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if external_drive:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		# M4 scope 1: ESC toggles mouse capture (click-to-recapture already
-		# shipped in W3; engine auto-release on ESC stays harmless, see above).
-		_want_captured = not _want_captured
-		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED if _want_captured
-			else Input.MOUSE_MODE_VISIBLE)
+		# M6 two-step (t_ee253a23): captured -> RELEASE (pure M4 semantics);
+		# released -> SAVE THE WORLD and return to the main menu (host is
+		# WorldRoot.return_to_menu, which flushes through the proven M4
+		# quit-to-save path first). Left click re-arms capture, unchanged.
+		# The M4 intent-flag doc above still holds: ESC auto-release and the
+		# intent branch converge regardless of dispatch ordering.
+		if _want_captured:
+			_want_captured = false
+			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+		else:
+			var host: Node = get_parent()
+			if host != null and host.has_method("return_to_menu"):
+				host.return_to_menu()
+			else:
+				# player mounted bare (unit harnesses, no WorldRoot host):
+				# keep the M4 flip so ESC can still re-arm capture there.
+				_want_captured = true
+				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_want_captured = true
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)

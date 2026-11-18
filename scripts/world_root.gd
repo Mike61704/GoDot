@@ -352,18 +352,21 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 	for cy in CHUNKS_Y:
 		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs)
 		var off := Vector3(cx * 16.0, cy * 16.0, cz * 16.0)
-		# Legacy bucket rule, replicated VERBATIM (persist master 6936b538
-		# pins it): the pre-M5a merge keyed on ArrayMesh surface INDEX
-		# (s==0 -> opaque bucket), so a chunk with zero opaque faces merged
-		# its water faces INTO the opaque slot. "Correct" attribution here
-		# silently changed the hash (05e0dd46) — refactors don't move pins;
-		# the latent mis-sling gets its own follow-up card.
-		var has_op: bool = pa[0].size() > 0
+		# Clean bucket split (t_5325e276): surface 0 -> opaque bucket,
+		# surface 1 -> water bucket, ALWAYS. Pre-fix (pre-M5a rule,
+		# replicated verbatim through 3a46eb0) a chunk with zero opaque
+		# faces merged its water faces INTO the opaque slot, so water-only
+		# chunks (sea level 20 above lake beds h<=15) rode the opaque
+		# mesh/material, polluted the hashed sidecar, and became collidable.
+		# Pin-safety proven by tests/_bucket_probe.gd: it replays BOTH rules
+		# (legacy side reproduces persist 6936b538 / stream 6ca94490 exactly)
+		# and every persist/stream window column hashes identical under the
+		# new rule too — the mis-slung lakes sit outside both hash windows.
 		for sf in 2:  # surface 0 = opaque, surface 1 = water (mesher contract)
 			var a: Array = pa[sf]
 			if a.is_empty():
 				continue
-			var to_water_bucket: bool = has_op and sf == 1
+			var to_water_bucket: bool = sf == 1
 			var v: PackedVector3Array = a[ArrayMesh.ARRAY_VERTEX]
 			var n: PackedVector3Array = a[ArrayMesh.ARRAY_NORMAL]
 			var c: PackedColorArray = a[ArrayMesh.ARRAY_COLOR]
@@ -448,17 +451,19 @@ static func build_column_geometry(rdata: Dictionary, cx: int, cz: int,
 	# byte-identical to pre-M5a; shape data identical to create_trimesh_shape).
 	var a := build_column_arrays(rdata, cx, cz, nbrs)
 	var g: Dictionary = commit_column_arrays(a)
-	# Sidecar keys must match the pre-M5a bytes EXACTLY (persist master
-	# 6936b538 pinned them): the old merge consumed chunk-ArrayMesh
-	# surface_get_arrays() readbacks, and the engine's mesh commit quantizes
-	# NORMAL (snorm) + COLOR (8-bit) per element while VERTEX/INDEX ride
-	# through raw. Quantization is element-wise and order-preserving, so one
-	# column-surface readback of the identical merged array reproduces the
-	# old chunk-by-chunk readback merge byte for byte. Verified with
-	# tests/_mprobe.gd diff vs baseline@356259a (all 24 cols, all 4 keys).
+	# Sidecar keys still ride the surface-0 commit READBACK (persist master
+	# 6936b538 pinned those bytes): the engine quantizes NORMAL (snorm) +
+	# COLOR (8-bit) per element while VERTEX/INDEX ride raw, element-wise
+	# and order-preserving. Post bucket-split (t_5325e276) surface 0 is
+	# ALWAYS the opaque bucket, never mis-slung water: a column carrying
+	# water always has solid beneath it (surface_height >= 1), so chunk 0
+	# emits lake-bed faces and surface 0 = opaque by construction. The 24
+	# persist + 6 stream window columns contain no water-only chunks
+	# (tests/_bucket_probe.gd: every row hashes old==new), so both masters
+	# survive the split byte-identical.
 	var mesh: ArrayMesh = g["mesh"]
 	if mesh.get_surface_count() > 0:
-		var ra: Array = mesh.surface_get_arrays(0)  # opaque bucket = surface 0
+		var ra: Array = mesh.surface_get_arrays(0)  # opaque bucket = surface 0 (invariant)
 		g["verts"] = ra[ArrayMesh.ARRAY_VERTEX]
 		g["normals"] = ra[ArrayMesh.ARRAY_NORMAL]
 		g["colors"] = ra[ArrayMesh.ARRAY_COLOR]

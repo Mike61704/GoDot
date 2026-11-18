@@ -192,6 +192,14 @@ func _process(_dt: float) -> void:
 	_wat.albedo_color = Color(s, s, s, Blocks.PALETTE[Blocks.Id.WATER].a)
 
 
+var stream_debug_prints := false  # M5a: routes TEMP perf diagnostics (silent off)
+
+
+func _dbg(m: String) -> void:
+	if stream_debug_prints:
+		print(m)
+
+
 func _ready() -> void:
 	# M5a: WorkerThreadPool geometry building is enabled ONLY when a real
 	# rendering server backs ArrayMesh RIDs. The headless DUMMY server refuses
@@ -199,6 +207,10 @@ func _ready() -> void:
 	# is null' on surface_add; Vulkan windowed: zero errors). All headless
 	# legacy gates therefore take the untouched M3b serial path automatically,
 	# pinned numbers and all; windowed play/perf runs get the threaded path.
+	if threaded_streaming:
+		for ua in OS.get_cmdline_user_args():
+			if String(ua) == "--force-serial":
+				threaded_streaming = false  # M5a: legacy-pixel capture discipline
 	_thr_resolved = threaded_streaming and DisplayServer.get_name() != "headless"
 	var t0 := Time.get_ticks_usec()
 	_cfg_seed = world_seed if world_seed > 0 else WorldConfig.seed
@@ -920,7 +932,7 @@ func _stream_tick(delta: float) -> void:
 		_flush_t = 0.0
 		var _f0 := Time.get_ticks_usec()
 		var _fn := flush_dirty()
-		print("FLUSH t=%d n=%d ms=%.1f" % [_st_n, _fn, (Time.get_ticks_usec() - _f0) / 1000.0])
+		_dbg("FLUSH t=%d n=%d ms=%.1f" % [_st_n, _fn, (Time.get_ticks_usec() - _f0) / 1000.0])
 	# anchor follow (region-granular; cheap per-tick math)
 	var pc := player.global_position if player != null else global_position
 	_anchor_pos = pc
@@ -948,7 +960,7 @@ func _stream_tick(delta: float) -> void:
 		seg_pd = Time.get_ticks_usec()
 		if work_dbg > 0:
 			work_dbg -= 1
-			print("PHASES t=%d prelude=%.1f collect_gen=%.1f collect_col=%.1f dispatch=%.1f" % [
+			_dbg("PHASES t=%d prelude=%.1f collect_gen=%.1f collect_col=%.1f dispatch=%.1f" % [
 				_st_n, (seg_pe - t0) / 1000.0, (seg_pb - seg_pa) / 1000.0, (seg_pc - seg_pb) / 1000.0, (seg_pd - seg_pc) / 1000.0])
 	else:
 		_serial_slice(t0)
@@ -965,7 +977,7 @@ func _stream_tick(delta: float) -> void:
 			for _e2 in _col_inflight:
 				parts.append("%s done=%s" % [str(_e2["wk"]),
 					str(WorkerThreadPool.is_task_completed(int(_e2["id"])))])
-			print("TASK_STUCK t=%d n=%d %s" % [_st_n, parts.size(), " ".join(parts)])
+			_dbg("TASK_STUCK t=%d n=%d %s" % [_st_n, parts.size(), " ".join(parts)])
 	var work_us := Time.get_ticks_usec() - t0
 	_work_us_total += work_us
 	_worst_frame = maxf(_worst_frame, work_us / 1000.0)
@@ -977,7 +989,7 @@ func _stream_tick(delta: float) -> void:
 			for _e3 in _col_inflight:
 				_m = mini(_m, int(_e3.get("disp_us", 0)))
 			_age = (Time.get_ticks_usec() - _m) / 1000.0
-		print("SPIKE t=%d work_ms=%.1f seg prelude=%.1f gen=%.1f col=%.1f disp=%.1f col_age=%.1f gen_inf=%d col_inf=%d ready=%d pend_q=%d cols=%d" % [
+		_dbg("SPIKE t=%d work_ms=%.1f seg prelude=%.1f gen=%.1f col=%.1f disp=%.1f col_age=%.1f gen_inf=%d col_inf=%d ready=%d pend_q=%d cols=%d" % [
 			_st_n, work_us / 1000.0, (seg_pe - t0) / 1000.0, (seg_pb - seg_pa) / 1000.0,
 			(seg_pc - seg_pb) / 1000.0, (seg_pd - seg_pc) / 1000.0,
 			_age, _gen_inflight.size(), _col_inflight.size(),
@@ -1024,7 +1036,7 @@ func _serial_slice(t0: int) -> void:
 		var cms := (Time.get_ticks_usec() - tc0) / 1000.0
 		_worst_task = maxf(_worst_task, cms)
 		if cms > 400.0:
-			print("TASK_SLOW k=%s %.1f ms (cols=%d pend=%d)" % [str(wk), cms, _cols.size(), _col_q.size()])
+			_dbg("TASK_SLOW k=%s %.1f ms (cols=%d pend=%d)" % [str(wk), cms, _cols.size(), _col_q.size()])
 		did_cols = true
 
 
@@ -1120,7 +1132,7 @@ func _collect_gen_results() -> void:
 		_register_region(cell, rdata, "gen")
 		_queue_region_cols(cell)
 		_queue_nbr_borders(cell)
-		print("REG t=%d cell=%s cost=%.1f q_cols=%d" % [
+		_dbg("REG t=%d cell=%s cost=%.1f q_cols=%d" % [
 			_st_n, str(cell), (Time.get_ticks_usec() - _r0) / 1000.0, _col_q.size()])
 
 
@@ -1150,7 +1162,7 @@ func _collect_col_results(t0: int) -> void:
 		_apply_col(e2)
 		var _ac := (Time.get_ticks_usec() - _a0) / 1000.0
 		if _ac > 6.0:
-			print("ASM t=%d k=%s cost=%.1f" % [_st_n, str(e2["wk"]), _ac])
+			_dbg("ASM t=%d k=%s cost=%.1f" % [_st_n, str(e2["wk"]), _ac])
 
 
 
@@ -1204,7 +1216,7 @@ func _dispatch_work(t0: int) -> void:
 					_register_region(cell, loaded, "disk")
 					_queue_region_cols(cell)
 					_queue_nbr_borders(cell)
-					print("REGD t=%d cell=%s load+q=%.1f" % [
+					_dbg("REGD t=%d cell=%s load+q=%.1f" % [
 						_st_n, str(cell), (Time.get_ticks_usec() - _r1) / 1000.0])
 					continue
 				# corrupt/foreign file: fall through to pool regeneration
@@ -1252,10 +1264,10 @@ func _dispatch_work(t0: int) -> void:
 		var cms := (Time.get_ticks_usec() - tc0) / 1000.0
 		_worst_task = maxf(_worst_task, cms)
 		if cms > 400.0:
-			print("TASK_SLOW k=%s %.1f ms (cols=%d pend=%d)" % [str(wk2), cms, _cols.size(), _col_q.size()])
+			_dbg("TASK_SLOW k=%s %.1f ms (cols=%d pend=%d)" % [str(wk2), cms, _cols.size(), _col_q.size()])
 	var _dp_d := Time.get_ticks_usec()
 	if work_dbg > 0:
-		print("DP t=%d gen=%.1f colpop=%.1f serial=%.1f stats=%d gq=%d (q=%d inf=%d)" % [
+		_dbg("DP t=%d gen=%.1f colpop=%.1f serial=%.1f stats=%d gq=%d (q=%d inf=%d)" % [
 			_st_n, (_dp_b - _dp_a) / 1000.0, (_dp_c - _dp_b) / 1000.0,
 			(_dp_d - _dp_c) / 1000.0, _nstat, _gen_q.size(), _col_q.size(), _col_inflight.size()])
 
@@ -1369,7 +1381,7 @@ func _assemble_col(cell: Vector2i, wk: Vector2i, geom: Dictionary) -> void:
 	_rmeta[cell]["node"].add_child(node)
 	l_ac1 = (Time.get_ticks_usec() - _q2) / 1000.0
 	if l_mi0 + l_cs1 + l_ac1 > 20.0:
-		print("ASMLEG t=%d k=%s mesh=%.1f shape=%.1f attach=%.1f ms" % [
+		_dbg("ASMLEG t=%d k=%s mesh=%.1f shape=%.1f attach=%.1f ms" % [
 			_st_n, str(wk), l_mi0, l_cs1, l_ac1])
 
 
@@ -1618,11 +1630,11 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
 		flush_dirty()  # M4: user closed the window -> save before teardown
 	elif what == NOTIFICATION_PREDELETE:
-		print("NOTIF_PRE t=%d gen=%d col=%d" % [_st_n, _gen_inflight.size(), _col_inflight.size()])
+		_dbg("NOTIF_PRE t=%d gen=%d col=%d" % [_st_n, _gen_inflight.size(), _col_inflight.size()])
 		flush_dirty()  # best-effort backstop (writes once, dirty flags clear)
-		print("NOTIF_FLUSHED t=%d" % _st_n)
+		_dbg("NOTIF_FLUSHED t=%d" % _st_n)
 		_join_inflight()
-		print("NOTIF_JOINED t=%d" % _st_n)  # M5a: bound Callables keep this instance alive for
+		_dbg("NOTIF_JOINED t=%d" % _st_n)  # M5a: bound Callables keep this instance alive for
 		# worker method resolution during teardown; wait every dispatched task
 		# out before anything can dangle (worst case one ~180 ms gen tail —
 		# quits already take longer)

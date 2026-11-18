@@ -37,7 +37,8 @@ extends RefCounted
 ##       any problem — missing file, short file, bad magic, unsupported version,
 ##       truncation or decompression failure; logs a clear error, never crashes)
 ##   RegionIO.region_path(base: String, seed, rx, rz) -> String  (convention:
-##       base/r_<rx>_<rz>.gdr — within one world, (rx,rz) is the unique key)
+##       base/seed_<seed>/r_<rx>_<rz>.gdr — seed scopes the subdir (M3b: kills
+##       the two-worlds-one-dir clobber); (rx,rz) unique within one world)
 ## ============================================================================
 
 const MAGIC := 0x31524447  # bytes 'G','D','R','1' on disk (encode_u32 is LE)
@@ -46,10 +47,12 @@ const HEADER_SIZE := 40
 const COMPMODE := FileAccess.COMPRESSION_GZIP  # 3 on 4.7.2; real gzip stream
 const REGION_BASE := "r_%d_%d.gdr"
 
-static func region_path(base: String, _seed: int, rx: int, rz: int) -> String:
-	# seed is in the signature for future sharding but not in the filename:
-	# one world = one base dir, and (rx,rz) is unique within it.
-	return base.path_join(REGION_BASE % [rx, rz])
+static func region_path(base: String, seed: int, rx: int, rz: int) -> String:
+	# M3b FIX (seed clobber bug): the seed now scopes a subdirectory, so two
+	# different worlds sharing a base dir can no longer overwrite each other's
+	# files. GDR1 bytes themselves are UNTOUCHED (the header always stored the
+	# seed anyway; only the directory layout changed).
+	return base.path_join("seed_%d" % seed).path_join(REGION_BASE % [rx, rz])
 
 
 static func save_region(path: String, rd: Dictionary) -> int:

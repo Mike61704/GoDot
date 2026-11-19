@@ -64,7 +64,7 @@ const SEED := 1337               # legacy default world seed (referenced by L.SE
 const CHUNKS_SIDE := 16          # cx, cz per region
 const CHUNKS_Y := 4              # cy (height 64)
 
-const REACH := 5.0               # gate 3: 5-block break/place reach
+const REACH := 7.0               # gate 3: 7-block break/place reach (M6e1: 5.0 blind over rolling terrain at shallow pitch — digfar_test evidence)
 const PLACE_BLOCK := Blocks.Id.STONE
 const PHYS_FLIP_WINDING := false  # see M2 note; validated by REACH_OK settle
 
@@ -628,7 +628,7 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float) -> Dicti
 	var b0 := _sample_world(bx, by, bz)
 	if b0 >= 0 and Blocks.is_solid(b0):
 		return {"block": Vector3i(bx, by, bz), "normal": Vector3i.ZERO, "dist": 0.0}
-	for _it in 128:
+	for _it in 512:  # M6e1: 128 could not see ~100+ blocks over hilly air
 		var axis := 0
 		if tmax_y < tmax_x:
 			axis = 1

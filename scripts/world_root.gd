@@ -1644,6 +1644,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			get_viewport().set_input_as_handled()
 
 
+func _eye_pos() -> Vector3:
+	for c in get_children():
+		if c is CharacterBody3D:
+			return c.global_position + Vector3(0, 0.75, 0)
+	return Vector3.ZERO  # no player node
+
+
 func _apply_ray_edit(new_id: int) -> void:
 	var cam := player.get_node("Camera3D") as Camera3D
 	if cam == null:
@@ -1655,7 +1662,7 @@ func _apply_ray_edit(new_id: int) -> void:
 		print("M6E_CLICK RAY_MISS dist=%.1f origin=%s" % [REACH, str(cam.global_position)])
 		return
 	var b: Vector3i = hit["block"]
-	print("M6E_CLICK RAY_HIT b=%s n=%s d=%.2f" % [str(hit["block"]), str(hit.get("normal", Vector3i.ZERO)), float(hit.get("dist", -1.0))])
+	print("M6E_CLICK RAY_HIT b=(%d, %d, %d) n=(%d, %d, %d) d=%.2f eye=%s" % [b.x, b.y, b.z, hit.get("normal", Vector3i.ZERO).x, hit.get("normal", Vector3i.ZERO).y, hit.get("normal", Vector3i.ZERO).z, float(hit.get("dist", 0.0)), str(_eye_pos())])
 	if new_id == Blocks.Id.AIR:
 		edit_block(b.x, b.y, b.z, Blocks.Id.AIR)
 	else:

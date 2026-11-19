@@ -791,6 +791,23 @@ func _load_valid_region(p: String, cell: Vector2i) -> Dictionary:
 
 
 func _register_region(cell: Vector2i, rdata: Dictionary, src: String) -> void:
+	if regions.has(cell):
+		# M6e-STOMP-GUARD: an async landing (worker gen task / disk reload
+		# dispatched minutes ago) carrying a PRE-EDIT snapshot must never
+		# overwrite a LIVE region. Live = mounted columns (meshes/collision
+		# paint from it) or dirty edits not yet flushed. Symptom prevented:
+		# "dig 3 blocks, 4th click reverts all 3 + can't move" — stale data
+		# install stomped the dicts AND the old scene node leaked collision.
+		# Legit same-session re-registration is structurally impossible:
+		# _unload_far flushes+reaps before _required_now can re-queue.
+		var m0: Dictionary = _rmeta[cell]
+		var mounted: int = 0
+		for wk0 in (m0["cols"] as Array):
+			if _cols.has(wk0):
+				mounted += 1
+		print("M6E_STOMP_GUARD cell=%s src=%s dirty=%s mounted=%d — kept live, dropped %s" % [
+			str(cell), src, str(bool(m0["dirty"])), mounted, src])
+		return
 	regions[cell] = rdata
 	if streaming and not _has_water and _region_has_water(rdata):
 		# M5a: latch the shimmer from region DATA at registration. Column

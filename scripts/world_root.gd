@@ -169,6 +169,19 @@ var _gen_inflight := {}                   # cell -> {"id": task_id, "slot": Dict
 var _col_inflight: Array = []             # [{"id", "slot", "wk", "cell", "stamp"}]
 var _col_ready: Array = []                # finished tasks awaiting main-thread assembly
 var _col_stamp := {}                      # world col key -> int (edit version counter)
+## M6e live-forensics ring (X-probe): wk -> [[t_s, tag], ...], last 40.
+var _evt := {}
+func _ev(wk: Vector2i, tag: String) -> void:
+	var a: Array = _evt.get(wk, [])
+	a.append([Time.get_ticks_msec() / 1000.0, tag])
+	if a.size() > 40:
+		a.pop_front()
+	_evt[wk] = a
+func ev_dump(wk: Vector2i) -> String:
+	var o := ""
+	for r in _evt.get(wk, []):
+		o += "  t=%.2f %s" % [float(r[0]), str(r[1])] + "\n"
+	return o
 
 # stats (printed by gates / HUD)
 var _gen_n := 0                         # regions generated this process
@@ -297,8 +310,33 @@ func _physics_process(delta: float) -> void:
 	if streaming:
 		if player_held_by_stream:
 			_hold_tick()
+		else:
+			# M6e WALK-HOLD (windowed-lab fell-through-tick-61 11-19): the pool
+			# backlog can leave solid DATA with NO collision mesh under a moving
+			# player (headless serial fallback builds on demand and never showed
+			# it; boot-hold only guards spawn). One-column-per-tick bound: while
+			# the feet stand on a loaded-but-unregistered column, mount it NOW,
+			# same tick, before the player's own physics step.
+			_ensure_feet_mounted()
 		_stream_tick(delta)
 
+
+
+## WALK-HOLD helper: mount the column under the player's feet immediately if
+## the region is loaded but the column was still queued (see _physics_process).
+func _ensure_feet_mounted() -> void:
+	if player == null:
+		return
+	var fp: Vector3 = player.global_position - Vector3(0, 0.85, 0)
+	var fx := int(floor(fp.x))
+	var fz := int(floor(fp.z))
+	var cell := Vector2i(fx >> 8, fz >> 8)
+	if not regions.has(cell):
+		return  # unloaded region: boot-hold/queue owns it
+	var wk := Vector2i(fx >> 4, fz >> 4)
+	if not _cols.has(wk):
+		_build_or_rebuild(wk)
+		_ev(wk, "FEETMNT")
 
 ## M4 boot-hold worker (runs from _physics_process every tick until ground
 ## under the player exists; called one tick after tree entry so
@@ -800,6 +838,7 @@ func _queue_region_cols(cell: Vector2i) -> void:
 				continue  # requeued when the anchor moves
 			_colq_set[wk] = true
 			_col_q.append({"k": wk, "d2": _col_d2(wk)})
+			_ev(wk, "QREG")
 
 
 func _col_d2(wk: Vector2i) -> float:
@@ -1086,6 +1125,9 @@ func _gen_task(slot: Dictionary, seed: int, rx: int, rz: int) -> void:
 
 func _col_task(slot: Dictionary, rd: Dictionary, cx: int, cz: int, nbrs: Dictionary) -> void:
 	# M5a: worker thread — PURE data only (see build_column_arrays rationale).
+	# (M6e 11-19: a 'private snapshot' experiment died here — PackedByteArray
+	#  members ride COW *references*, so a cheap per-column copy was provably
+	#  wrong-sized; the stamp protocol + MOUNT-NOW own this hazard instead.)
 	var t0 := Time.get_ticks_usec()
 	slot["arrs"] = build_column_arrays(rd, cx, cz, nbrs)
 	slot["us"] = Time.get_ticks_usec() - t0
@@ -1191,10 +1233,12 @@ func _apply_col(e: Dictionary) -> void:
 	if not regions.has(cell):
 		return  # region unloaded while building; the by-value refs die here
 	if int(e["stamp"]) != int(_col_stamp.get(wk, 0)):
+		_ev(wk, "DISCARD e=%d cur=%d" % [int(e["stamp"]), int(_col_stamp.get(wk, 0))])
 		return  # edited mid-build: the synchronous main rebuild already owns it
 	var arrs: Dictionary = e["slot"].get("arrs", {})
 	if arrs.is_empty():
 		return
+	_ev(wk, "APPLY e=%d" % int(e["stamp"]))
 	var geom: Dictionary = commit_column_arrays(arrs)
 	geom["shape"] = _shape_from_faces(_faces_from(arrs["ov"], arrs["oi"]))
 	if _cols.has(wk):
@@ -1450,7 +1494,20 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 	for k in cols_local:
 		var wk := Vector2i(cell.x * CHUNKS_SIDE + (k >> 4), cell.y * CHUNKS_SIDE + (k & 15))
 		_col_stamp[wk] = int(_col_stamp.get(wk, 0)) + 1  # M5a: void in-flight builds
-		_rebuild_col(wk)
+		# M6e-MOUNT-NOW (11-19 ghost saga — THE fix): _rebuild_col silently
+		# early-exits on a column that was queued-but-not-yet-assembled (boot
+		# backlog / mesh-radius lag), so the edit landed in DATA only and the
+		# player kept looking at a mesh that never existed in that form —
+		# until the async backlog reached the column, if ever before they
+		# walked away. Mike's exact symptoms: block 'never disappears, just
+		# flips textures', '5 seconds later it changes', 'further out it never
+		# changes at all'. _build_or_rebuild closes BOTH states: rebuild if
+		# mounted, synchronous MOUNT from current data if not (~3 ms, max a
+		# few columns per edit). The stale in-flight task's own assembly is
+		# discarded by the stamp guard bumped above. Async re-queue kept only
+		# as the seam-priority nudge it always was.
+		_build_or_rebuild(wk)
+		_ev(wk, "MOUNTNOW")
 	# cross-region seam: block faces poking through a shared plane change
 	# visibility in the NEIGHBOR region's edge column.
 	var lx := x & 255
@@ -1469,7 +1526,8 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 	if regions.has(nb):
 		var nwk := Vector2i(nb.x * CHUNKS_SIDE + ncx, nb.y * CHUNKS_SIDE + ncz)
 		_col_stamp[nwk] = int(_col_stamp.get(nwk, 0)) + 1  # M5a stamp (see above)
-		_rebuild_col(nwk)
+		_build_or_rebuild(nwk)  # M6e-MOUNT-NOW: same guarantee across seams
+		_ev(nwk, "MOUNTNOW-NB")
 
 
 func _build_environment() -> void:

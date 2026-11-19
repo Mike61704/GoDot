@@ -73,12 +73,81 @@ func _unhandled_input(event: InputEvent) -> void:
 				# keep the M4 flip so ESC can still re-arm capture there.
 				_want_captured = true
 				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_X:
+		_live_dig_probe()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_want_captured = true
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	elif event is InputEventMouseMotion and captured():
 		view_yaw -= event.relative.x * mouse_sensitivity
 		view_pitch = clampf(view_pitch - event.relative.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
+
+
+## TEMP M6e live forensic (11-19, X key): run the PRODUCTION ray+edit path
+## from a real window and print before/after data, mesh registration and
+## triangle counts sampled over 5 s — the artifact Mike's ghost lives or
+## dies by. Remove once the defect is closed.
+func _live_dig_probe() -> void:
+	var host: Node = get_parent()
+	if host == null or not host.has_method("raycast_voxel"):
+		print("LIVEPROBE no world host")
+		return
+	var cam: Camera3D = _camera
+	var fwd0: Vector3 = -cam.global_transform.basis.z
+	var hit := {}
+	var fallback := {}
+	for dp in [0.0, -0.17, -0.35, -0.52, -0.7, -1.0]:
+		var dir: Vector3 = fwd0.slerp(Vector3(0, -1, 0), -dp).normalized()
+		var h: Dictionary = host.call("raycast_voxel", cam.global_position, dir, 7.0)
+		if h.is_empty():
+			continue
+		if fallback.is_empty():
+			fallback = h
+		if float(h["dist"]) >= 1.5:  # skip the "mine under my own feet" degenerate aim
+			hit = h
+			break
+	if hit.is_empty():
+		hit = fallback
+	if hit.is_empty():
+		print("LIVEPROBE ray empty within 7 (look 10-20 deg down at nearby ground)")
+		return
+	var cell: Vector3i = hit["block"]
+	var id_b := int(host.call("get_block_world", cell.x, cell.y, cell.z))
+	host.call("edit_block", cell.x, cell.y, cell.z, 0)  # AIR id 0 = production break
+	var wk := Vector2i(cell.x >> 4, cell.z >> 4)
+	var reg := "n/a"
+	var tris_now := -999
+	var cols_dict = host.get("_cols")
+	if cols_dict != null and cols_dict is Dictionary:
+		reg = str((cols_dict as Dictionary).has(wk))
+		if reg == "true":
+			var entry: Dictionary = (cols_dict as Dictionary)[wk]
+			if entry.has("mi"):
+				var m3: ArrayMesh = (entry["mi"] as MeshInstance3D).mesh as ArrayMesh
+				tris_now = 0 if m3 == null else -2
+				if m3 != null:
+					tris_now = 0
+					for sf in m3.get_surface_count():
+						tris_now += m3.surface_get_array_len(sf)
+	print("LIVEPROBE t=0 cell=%s id_b=%d data_a=%d reg=%s tris=%d d=%.2f" % [
+		str(cell), id_b, int(host.call("get_block_world", cell.x, cell.y, cell.z)), reg, tris_now, float(hit["dist"])])
+	var tr0 := tris_now
+	for pair in [[0.5, 1], [1.0, 2], [2.0, 3], [2.0, 5]]:
+		await get_tree().create_timer(float(pair[0])).timeout
+		var t := -999
+		if cols_dict != null and cols_dict is Dictionary and (cols_dict as Dictionary).has(wk):
+			var e2: Dictionary = (cols_dict as Dictionary)[wk]
+			if e2.has("mi"):
+				var mm: ArrayMesh = (e2["mi"] as MeshInstance3D).mesh as ArrayMesh
+				t = 0
+				if mm != null:
+					for sf2 in mm.get_surface_count():
+						t += mm.surface_get_array_len(sf2)
+		print("LIVEPROBE t=%ds data=%d tris=%d %s" % [int(pair[1]),
+			int(host.call("get_block_world", cell.x, cell.y, cell.z)), t,
+			"CHANGED!" if (t != int(tr0) and t != -999) else ""])
+	print("LIVEPROBE events wk=%s:" % str(wk))
+	print(host.call("ev_dump", wk))
 
 
 ## M4 authoritative capture state = the INTENT flag, not the engine mode:

@@ -212,6 +212,58 @@ class RunDriver extends Node:
 			return
 		checks += 1
 
+		# --- M6c polish contract (t_0949d991) ------------------------------
+		# names of M6 stay untouched; these NEW checks pin the polish layer:
+		# version string, backdrop+icon assets actually loaded, theme wired,
+		# sfx stubs present (M8 hook), section headers + live readouts,
+		# active-p preset detection on the pristine no-file state.
+		var verl := m.find_child("VersionLabel", true, false) as Label
+		if verl == null or verl.text != String(m.VERSION_STRING):
+			host._fail("VersionLabel missing or text='%s' (want %s)" % [
+				str(verl.text) if verl != null else "null", String(m.VERSION_STRING)])
+			return
+		checks += 1
+		var bdx := m.find_child("Backdrop", true, false) as TextureRect
+		if bdx == null or bdx.texture == null:
+			host._fail("Backdrop missing or textureless (assets/menu_bg.png not loading)")
+			return
+		checks += 1
+		var bix := m.find_child("BlockIcon", true, false) as TextureRect
+		if bix == null or bix.texture == null:
+			host._fail("BlockIcon missing or textureless (assets/block_icon.png not loading)")
+			return
+		checks += 1
+		if m.theme == null:
+			host._fail("menu root has no theme (M6c StyleBox contract)")
+			return
+		checks += 1
+		for nm2 in ["HoverSfx", "ClickSfx"]:
+			var ap := m.find_child(nm2, true, false) as AudioStreamPlayer
+			if ap == null or ap.stream == null:
+				host._fail("sfx stub %s missing/streamless (M8 sound hook)" % nm2)
+				return
+			checks += 1
+		for nm2 in ["PlayerGroupLabel", "GraphicsGroupLabel", "PresetLabel"]:
+			if (m.find_child(nm2, true, false) as Label) == null:
+				host._fail("settings section header '%s' missing" % nm2)
+				return
+			checks += 1
+		for nm2 in ["SensSliderValue", "FovSliderValue", "ViewDistSliderValue", "FogDensitySliderValue"]:
+			var rv := m.find_child(nm2, true, false) as Label
+			if rv == null or rv.text.is_empty():
+				host._fail("live readout '%s' missing/empty" % nm2)
+				return
+			checks += 1
+		# SettingsStore.DEFAULTS == the Balanced graphics cluster, so the
+		# pristine no-file state must self-highlight Balanced. (Machine
+		# state on hosts with a canonical cfg: check skipped there.)
+		if not FileAccess.file_exists(CANON_CFG):
+			var apn: String = m._active_preset_name()
+			if apn != "Balanced":
+				host._fail("_active_preset_name() on default state = '%s' (want Balanced)" % apn)
+				return
+			checks += 1
+
 		# restore the process seed for anything sharing this run
 		WorldConfig.set_world(WorldConfig.DEFAULT_SEED)
 

@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://c6mbgcap7d3k1"]
+
+[ext_resource type="Script" path="res://tests/backdrop_capture.gd" id="1_bgcapt"]
+
+[node name="BackdropCapture" type="Node3D"]
+script = ExtResource("1_bgcapt")

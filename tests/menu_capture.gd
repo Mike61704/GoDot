@@ -21,6 +21,7 @@ func _ready() -> void:
 	get_window().size = DisplayServer.screen_get_size()
 	get_window().position = Vector2i.ZERO
 	menu = preload("res://scenes/menu.tscn").instantiate()
+	menu.freeze_backdrop = true  # M6c: pin the drift pose -> byte-stable png
 	add_child(menu)  # deferred _ready lands on the next frame (M4 lesson)
 
 
@@ -50,8 +51,58 @@ func _process(_dt: float) -> void:
 			str(btn.global_position if btn != null else null)])
 		get_tree().quit(1)
 		return
-	DirAccess.make_dir_recursive_absolute("res://artifacts")
+	# M6c pixel contract (computed on the SAME Image that gets saved, so
+	# the gate and the evidence can never disagree): the photographic
+	# backdrop must paint (uniq > 800 — the pre-M6 flat-navy field was the
+	# era's tell), and the frame must be full-bleed (zero all-black rows
+	# or columns; the old pillarbox scare, now an assertion not folklore).
 	var img := get_viewport().get_texture().get_image()
+	img.convert(Image.FORMAT_RGBA8)
+	var w := img.get_width()
+	var h := img.get_height()
+	var data := img.get_data()
+	var uniq := {}
+	var black_rows := 0
+	var black_cols := 0
+	var y := 0
+	var x := 0
+	var idx := 0
+	while y < h:
+		var all_black := true
+		x = 0
+		while x < w:
+			idx = (y * w + x) * 4
+			var r: int = data[idx]
+			var g: int = data[idx + 1]
+			var b: int = data[idx + 2]
+			if r != 0 or g != 0 or b != 0:
+				all_black = false
+			if (x & 1) == 0 and (y & 1) == 0:
+				uniq[(r << 16) | (g << 8) | b] = true
+			x += 1
+		if all_black:
+			black_rows += 1
+		y += 1
+	x = 0
+	while x < w:
+		var all_black_c := true
+		y = 0
+		while y < h:
+			idx = (y * w + x) * 4
+			if data[idx] != 0 or data[idx + 1] != 0 or data[idx + 2] != 0:
+				all_black_c = false
+				break
+			y += 8
+		if all_black_c:
+			black_cols += 1
+		x += 1
+	print("MENU_METRICS uniq=%d black_rows=%d black_cols=%d size=%dx%d" % [
+		uniq.size(), black_rows, black_cols, w, h])
+	if uniq.size() <= 800 or black_rows > 0 or black_cols > 0:
+		print("CAPTURE_FAIL metrics: want uniq>800 and zero black rows/cols")
+		get_tree().quit(1)
+		return
+	DirAccess.make_dir_recursive_absolute("res://artifacts")
 	if img.save_png(OUT) != OK:
 		print("CAPTURE_FAIL save err path=", OUT)
 		get_tree().quit(1)

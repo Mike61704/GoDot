@@ -77,6 +77,21 @@ Branch-only per FINISH=push rule (twin of gated t_07c6fc09 lineage). Base:
 - Fresh worktrees lack `cache/` (silent PNG save fail) and the app_userdata
   dir is named for project config/name (`VoxelCraft`), not the repo dir.
 
+## Ship mechanics (review round 1 follow-up)
+- Attempt-1 hit the turn cap mid-ship: dce187d accidentally committed the
+  fonts only; the whole deliverable sat uncommitted. This round commits the
+  tested tree as-is — no feature changes since the green gates, so no
+  re-gating beyond a fresh-worktree re-run of menu_test.
+- Sidecar churn mystery solved: `core.autocrlf=true` + Godot importer
+  writing LF sidecars = five `*.png.import` rows showing as modified with
+  EMPTY content diffs (`git diff` normalizes eol → nothing left). All were
+  `git checkout --`'d back to base blobs, so the branch diff is honestly
+  "menu scene + harnesses + assets" only. If a fresh worktree's `--import`
+  pass re-dirties `*.png.import` with the same empty diff, that is
+  expected environment noise — never commit those.
+- LICENSES.md lives at repo root (house convention per M5b; OFL.txt ships
+  beside the .ttf it covers — both already tracked from dce187d).
+
 ## Next
 - M7: swap static backdrop for live 3D title (harness + pose math reusable).
 - M8 merge: replace stub tones with real hover/click ids from M8_HANDOFF.

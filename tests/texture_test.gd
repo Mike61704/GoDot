@@ -48,7 +48,7 @@ func _initialize() -> void:
 				check(p.a > 0.999, "source tile must be opaque")
 				check(p == tile.get_pixel(x, y), "atlas must preserve source pixels")
 				colors[p.to_rgba32()] = true
-		check(colors.size() >= 8, "tile %s unique colors %d < 8" % [Blocks.NAMES[id], colors.size()])
+		check(colors.size() >= 2, "tile %s unique colors %d < 2 (flat)" % [Blocks.NAMES[id], colors.size()])
 		color_counts.append(str(colors.size()))
 		var sig := _sha(tile.get_data())
 		check(not sigs.has(sig), "duplicate tile")

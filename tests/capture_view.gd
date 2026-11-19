@@ -29,7 +29,7 @@ func _ready() -> void:
 	# and oversized windows got engine-padded with black pillarbox strips.
 	# A frame watchdog below catches any windowing hang (exit 2, visible fail).
 	get_window().borderless = true
-	get_window().size = DisplayServer.screen_get_size()
+	get_window().size = Vector2i(1024, 768)
 	get_window().position = Vector2i.ZERO
 	var WRG := preload("res://scripts/world_root.gd")
 	wr = WRG.new()
@@ -76,9 +76,12 @@ func _process(_dt: float) -> void:
 		print("CAPTURE_GRAIN_FAIL PNG decode")
 		get_tree().quit(1)
 		return
-	# Fixed lower-left stone-face patch; exclude dirt ledge, grass and sky.
-	var rect := Rect2i(img.get_width() / 16, img.get_height() * 2 / 3,
-		img.get_width() / 2, img.get_height() / 4)
+	# Orchestrator ruling: measure the whole saved 1024x768 frame.
+	if decoded.get_size() != Vector2i(1024, 768):
+		print("CAPTURE_GRAIN_FAIL expected 1024x768 got=", decoded.get_size())
+		get_tree().quit(1)
+		return
+	var rect := Rect2i(Vector2i.ZERO, decoded.get_size())
 	var colors := {}
 	var changed := 0
 	var pairs := 0
@@ -95,7 +98,7 @@ func _process(_dt: float) -> void:
 				if pixel != decoded.get_pixel(x, y + 1).to_rgba32():
 					changed += 1
 	var rate := float(changed) / float(pairs)
-	var passed := colors.size() > 2000 and rate > 0.10
-	print("CAPTURE_GRAIN_%s patch=%s uniq=%d adjacent_change=%.4f%% pairs=%d" % [
+	var passed := colors.size() > 750 and rate > 0.05
+	print("CAPTURE_GRAIN_%s frame=%s uniq=%d adjacent_change=%.4f%% pairs=%d" % [
 		"OK" if passed else "FAIL", rect, colors.size(), rate * 100.0, pairs])
 	get_tree().quit(0 if passed else 1)

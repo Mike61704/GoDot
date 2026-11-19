@@ -28,5 +28,8 @@ ice_glacier.png, ice_icicles.png and coral_block_brain.png palette. This is not
 an original pack file. SHA-256: `204a5bc7e7de6b3fa1ca32201bbcf624112835cf6bf16740c3d1043ba560c876`.
 The unverified water.png is excluded from the atlas and from commits.
 
-The old >=60 tile-color rule was withdrawn by the orchestrator. Current floor:
->=8 colors, plus the independent on-screen face-patch probe.
+Per orchestrator ruling, the tile floor is non-flat only (>=2 unique colors).
+Authentic 4-5 color terrain tiles are retained, including grass top, stone and log.
+Terrain derivatives are authorized for visibly flat tiles but none are needed.
+The independent capture gate probes the whole 1024x768 frame: >750 unique
+colors AND >5% differing horizontal/vertical adjacent pixel pairs.

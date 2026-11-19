@@ -1,0 +1,40 @@
+Fresh verification worktree: C:\Users\Mike6\AppData\Local\hermes\cache\scratch\m5b-verify
+Implementation: f7cc8b1
+IMPORT_EXIT=0 (fresh worktree import)
+
+--- smoke ---
+SMOKE_OK godot=4.7.2-stable (official)
+
+--- worldgen_test ---
+WORLDGEN_OK cols=65536 seed=1337 gen_ms=318 total_ms=2150 heights=20..61
+
+--- mesher_test ---
+MESHER_OK tris=78888 naive=1177044 ratio=14.9x time=491ms water_tris=5572
+
+--- save_test ---
+SAVE_OK hash=8139541d252cdef26cb161b06fd96d53ea05566da2e523bd123ceceec59f7a57 bytes=302212 raw=4259840 ratio=14.10
+W4_SAVE_OK fails=0 seed=4242 rx=3 rz=-2
+
+--- walk_test ---
+WALK_OK dx=25.71 dy_stairs=2.50 jump_gap=3.75 land_x=22.37 min_y_in_pit=3.96 ticks=358
+
+--- integration_test ---
+WORLD_OK seed=1337 gen_ms=302.4 build_ms=2205.6 spawn=(77.50, 62.45, 64.50) cols=35 window=[3..9, 3..7]
+RAY_OK block=(93,60,66) normal=(0,1,0) dist=4.31
+PLACE_OK block=(93,61,66) flip_stone_flip_back
+BREAK_OK support_under_path=(89,60,65..66) n=2 cleared_in_rd_and_geometry
+REACH_OK dist=24.41 min_feet=60.00 break_delta=12.206 det_ab=0.0000000000 det_cd=0.0000482525 body_samples=1200 overlaps=0 ticks=1384
+
+--- texture_test ---
+FAIL: tile grass unique colors 4 < 8
+FAIL: tile dirt unique colors 5 < 8
+FAIL: tile stone unique colors 5 < 8
+FAIL: tile sand unique colors 4 < 8
+FAIL: tile log unique colors 4 < 8
+FAIL: tile leaf unique colors 5 < 8
+ATLAS_HASH raw=d7d7ed7138aa493fcb25cdde3b43ab5a183e46c744dc8d4ae0f57fdf5cd8c9ce png=7068dcab6f913c3a1a2a5e0efa417c13bcb78611162bd008a332420835af1fb8 unique_colors=4,5,5,4,8,4,5
+TEXTURE_FAILED fails=6
+
+--- capture ---
+CAPTURE_OK res://artifacts/terrain_capture.png size=1024x768 bytes=66997 sha256=cb0d856d37fea36f6309e46a885674c3f71b7bf27036c56516768023a056d73d
+CAPTURE_GRAIN_FAIL patch=[P: (64, 512), S: (512, 192)] uniq=139 adjacent_change=13.2243% pairs=195904

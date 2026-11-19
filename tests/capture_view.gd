@@ -76,9 +76,9 @@ func _process(_dt: float) -> void:
 		print("CAPTURE_GRAIN_FAIL PNG decode")
 		get_tree().quit(1)
 		return
-	# Fixed central face patch; exclude sky, frame edges and any HUD.
-	var rect := Rect2i(img.get_width() / 4, img.get_height() / 3,
-		img.get_width() / 2, img.get_height() / 2)
+	# Fixed lower-left stone-face patch; exclude dirt ledge, grass and sky.
+	var rect := Rect2i(img.get_width() / 16, img.get_height() * 2 / 3,
+		img.get_width() / 2, img.get_height() / 4)
 	var colors := {}
 	var changed := 0
 	var pairs := 0

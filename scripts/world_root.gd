@@ -1599,8 +1599,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# click after ESC-release re-arms capture (player.gd) and must not
 		# also punch a hole in the world behind the cursor. Intent flag is
 		# authoritative (headless dummy server never reports engine CAPTURED).
-		if OS.get_unix_time() > 0:  # M6e-TRACE: fires on EVERY click, both capture states
-			print("M6E_CLICK btn=%d captured=%s engine_cap=%s" % [event.button_index, str(player.captured()), str(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)])
+		# M6e-TRACE: fires on EVERY click, both capture states (MUST stay unconditional)
+		print("M6E_CLICK btn=%d captured=%s engine_cap=%s" % [event.button_index, str(player.captured()), str(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)])
 		if not player.captured():
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:

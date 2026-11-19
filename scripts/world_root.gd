@@ -1538,6 +1538,8 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 		rdata = rd  # M2: primary region only; coords are rd-local == world for (0,0)
 		if cell != Vector2i(int(rd["rx"]), int(rd["rz"])):
 			return
+	var _pre := get_block_world(x, y, z)  # M6e-EDIT-TELL: what the data says at the exact target, pre/post write
+	print("M6E_EDIT pre x=%d y=%d z=%d id=%d pre=%d" % [x, y, z, id, _pre])
 	var cols_local := apply_edit_static(rdata, x & 255, y, z & 255, id)
 	if streaming:
 		_rmeta[cell]["dirty"] = true
@@ -1556,6 +1558,8 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 		# few columns per edit). The stale in-flight task's own assembly is
 		# discarded by the stamp guard bumped above. Async re-queue kept only
 		# as the seam-priority nudge it always was.
+		if wk == Vector2i((cell.x * CHUNKS_SIDE) + (x >> 4), (cell.y * CHUNKS_SIDE) + (z >> 4)):
+			print("M6E_EDIT post x=%d y=%d z=%d id=%d post=%d" % [x, y, z, id, get_block_world(x, y, z)])
 		_build_or_rebuild(wk)
 		_ev(wk, "MOUNTNOW")
 	# cross-region seam: block faces poking through a shared plane change

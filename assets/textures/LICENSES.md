@@ -19,10 +19,14 @@ Matches below compare decoded RGBA pixels, so PNG encoding differences do not af
 | stone.png | https://opengameart.org/content/16x16-block-texture-set | blocks/stone_generic.png | CC0 1.0 Universal | `96d7bb177855d7b1157c559d75ac28fb626add4f20850b93c0d0304e0545faf7` | 5 |
 | water.png | UNVERIFIED | No matching archive member | Unknown; do not redistribute as CC0 | `ef9227696891dfeff86056292833b6bce9f0764c14b7424bce9cce137959c0bd` | 4 |
 
-## Blockers
+## Project derivative (separate from verified pack files)
 
-The staged water.png does not match any image in the archive; this pack contains no water texture. Its license cannot be inferred from the other files.
+`water_derived.png`: CC0 derivative (author: this project), based on
+16x16 block texture set by ARoachIFoundOnMyPillow (OpenGameArt source above).
+Original horizontal ripple pixel layout, using eight colors from the archive's
+ice_glacier.png, ice_icicles.png and coral_block_brain.png palette. This is not
+an original pack file. SHA-256: `204a5bc7e7de6b3fa1ca32201bbcf624112835cf6bf16740c3d1043ba560c876`.
+The unverified water.png is excluded from the atlas and from commits.
 
-All individual source images have at most 10 unique RGBA colors. The pack uses the Comfy52 palette. None can meet the mission requirement of at least 60 unique colors per tile unmodified. Downloading replacements from the same pack does not resolve this constraint. Upscaling with nearest sampling also does not add colors.
-
-The six verified tiles remain untracked along with the unverified water tile pending resolution. This audit does not authorize or claim a license for water.png.
+The old >=60 tile-color rule was withdrawn by the orchestrator. Current floor:
+>=8 colors, plus the independent on-screen face-patch probe.

@@ -99,7 +99,7 @@ static func _materials() -> void:
 		_opaque_mat.vertex_color_use_as_albedo = true
 		# M3a: palette x tint (COLOR channel) modulates the atlas tile.
 		_opaque_mat.albedo_texture = TexturesAtlas.texture()
-		_opaque_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		_opaque_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	if _water_mat == null:
 		_water_mat = StandardMaterial3D.new()
 		_water_mat.vertex_color_use_as_albedo = true
@@ -108,7 +108,7 @@ static func _materials() -> void:
 		# Alpha lives once, on the material; water vertex colors stay opaque.
 		_water_mat.albedo_color = Color(1, 1, 1, Blocks.PALETTE[Blocks.Id.WATER].a)
 		_water_mat.albedo_texture = TexturesAtlas.texture()
-		_water_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		_water_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 
 
 ## Sample rd-local block with the mesher's outside convention (see header):

@@ -70,4 +70,32 @@ func _process(_dt: float) -> void:
 	hc.update(bytes)
 	print("CAPTURE_OK ", OUT, " size=%dx%d bytes=%d sha256=%s" % [
 		img.get_width(), img.get_height(), bytes.size(), hc.finish().hex_encode()])
-	get_tree().quit()
+	# Decode the saved PNG, so the gate measures the committed evidence.
+	var decoded := Image.new()
+	if decoded.load_png_from_buffer(bytes) != OK:
+		print("CAPTURE_GRAIN_FAIL PNG decode")
+		get_tree().quit(1)
+		return
+	# Fixed central face patch; exclude sky, frame edges and any HUD.
+	var rect := Rect2i(img.get_width() / 4, img.get_height() / 3,
+		img.get_width() / 2, img.get_height() / 2)
+	var colors := {}
+	var changed := 0
+	var pairs := 0
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			var pixel := decoded.get_pixel(x, y).to_rgba32()
+			colors[pixel] = true
+			if x + 1 < rect.end.x:
+				pairs += 1
+				if pixel != decoded.get_pixel(x + 1, y).to_rgba32():
+					changed += 1
+			if y + 1 < rect.end.y:
+				pairs += 1
+				if pixel != decoded.get_pixel(x, y + 1).to_rgba32():
+					changed += 1
+	var rate := float(changed) / float(pairs)
+	var passed := colors.size() > 2000 and rate > 0.10
+	print("CAPTURE_GRAIN_%s patch=%s uniq=%d adjacent_change=%.4f%% pairs=%d" % [
+		"OK" if passed else "FAIL", rect, colors.size(), rate * 100.0, pairs])
+	get_tree().quit(0 if passed else 1)

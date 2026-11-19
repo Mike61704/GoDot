@@ -306,15 +306,11 @@ func _ready() -> void:
 			Mesher._materials()
 		_stream_tick(0.0)             # queue immediately + start first frame's work
 
-	var _win: Window = get_window()  # M6e-WIN-SENSOR: correlate resets with resize/maximize/DPI churn
-	print("M6E_WIN boot size=%s state=%d screen=%d" % [str(_win.size), _win.window_state, _win.current_screen])
+	var _win: Window = get_window()  # M6e-WIN-SENSOR: correlate resets with resize churn
+	print("M6E_WIN boot size=%s" % str(_win.size))
 	_win.size_changed.connect(func():
-		print("M6E_WIN size_changed t=%d size=%s state=%d" % [Time.get_ticks_msec(), str(_win.size), _win.window_state])
+		print("M6E_WIN size_changed t=%d size=%s" % [Time.get_ticks_msec(), str(_win.size)])
 	)
-	_win.window_state_changed.connect(func(st):
-		print("M6E_WIN state_changed t=%d state=%d size=%s" % [Time.get_ticks_msec(), st, str(_win.size)])
-	)
-
 func _physics_process(delta: float) -> void:
 	# M6e-CANARY: fingerprint region-0 block bytes; scream if ANY writer
 	# mutates them outside edit_block (which self-logs). Catches the

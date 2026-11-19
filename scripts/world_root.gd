@@ -164,6 +164,8 @@ var _cfg_seed := SEED
 var _save_base := ""
 var _last_src := ""                       # provenance of the last _load_or_gen_cell
 # M5a pool pipeline (only meaningful when streaming && threaded_streaming)
+var _canary_fp: String = ""  # M6e-CANARY state
+
 var _thr_resolved := false                # threaded_streaming resolved at _ready
 var _gen_inflight := {}                   # cell -> {"id": task_id, "slot": Dictionary}
 var _col_inflight: Array = []             # [{"id", "slot", "wk", "cell", "stamp"}]
@@ -313,6 +315,20 @@ func _ready() -> void:
 	)
 
 func _physics_process(delta: float) -> void:
+	# M6e-CANARY: fingerprint region-0 block bytes; scream if ANY writer
+	# mutates them outside edit_block (which self-logs). Catches the
+	# between-click clobberer that the tell caught red-handed on Mike's
+	# 15:25 session (post=0 confirmed, next click finds pre=2 again).
+	if streaming and not regions.is_empty() and OS.get_cmdline_user_args().has("--m6e-diag"):
+		var _c0: Dictionary = regions.get(Vector2i(0, 0), {})
+		if not _c0.is_empty():
+			var _bl: PackedByteArray = _c0["blocks"]
+			var _fp := _bl.md5_buffer(65536)
+			if _canary_fp == "":
+				_canary_fp = _fp
+			elif _fp != _canary_fp:
+				print("M6E_CANARY FLIPPED t=%d (region bytes mutated outside edit; if no M6E_EDIT printed at this tick, an unknown writer struck)" % Time.get_ticks_msec())
+				_canary_fp = _fp
 	if menu_return_pending:
 		_do_menu_return()  # M6: physics-tick driver too (headless gates tick physics first)
 	if streaming:

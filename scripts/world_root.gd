@@ -1599,6 +1599,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		# click after ESC-release re-arms capture (player.gd) and must not
 		# also punch a hole in the world behind the cursor. Intent flag is
 		# authoritative (headless dummy server never reports engine CAPTURED).
+		if OS.get_unix_time() > 0:  # M6e-TRACE: fires on EVERY click, both capture states
+			print("M6E_CLICK btn=%d captured=%s engine_cap=%s" % [event.button_index, str(player.captured()), str(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)])
 		if not player.captured():
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -1617,16 +1619,20 @@ func _apply_ray_edit(new_id: int) -> void:
 		set_ray_world(rd)  # legacy single-region sampling (worlds_ref stays empty)
 	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH)
 	if hit.is_empty():
+		print("M6E_CLICK RAY_MISS dist=%.1f origin=%s" % [REACH, str(cam.global_position)])
 		return
 	var b: Vector3i = hit["block"]
+	print("M6E_CLICK RAY_HIT b=%s n=%s d=%.2f" % [str(hit["block"]), str(hit.get("normal", Vector3i.ZERO)), float(hit.get("dist", -1.0))])
 	if new_id == Blocks.Id.AIR:
 		edit_block(b.x, b.y, b.z, Blocks.Id.AIR)
 	else:
 		var n: Vector3i = hit["normal"]
 		var t := b + n
 		if get_block_world(t.x, t.y, t.z) != Blocks.Id.AIR:
+			print("M6E_CLICK PLACE_BLOCKED occupied t=%s" % str(t))
 			return
 		if _intersects_player(t):
+			print("M6E_CLICK PLACE_BLOCKED capsule t=%s" % str(t))
 			return
 		edit_block(t.x, t.y, t.z, new_id)
 

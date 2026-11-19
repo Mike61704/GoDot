@@ -9,14 +9,12 @@ extends Node3D
 ## in tests/integration_test.gd.
 
 const FRAMES := 90
-# M3a2 retune (t_8fa5ff84): chosen by physics-ray probe tests/_stone_probe.gd
-# (STONEPROBE_OK eye=(198.50, 48.85, 42.50) yaw=4.7124 dist=1.62 nrm=(-1,0,0)
-# N.L=0.574): eye-level lit eroded stone bank 1.5 m ahead. Camera eye sits
-# +0.7 above STAND (body-center -> cam local 0.75 - 0.85 feet offset); pitch
-# -38 puts the ray-validated stone band (y ~47.2..49.6) mid-frame.
-const STAND := Vector3(198.5, 48.85, 42.5)
-const YAW_DEG := -90.0
-const PITCH_DEG := -38.0
+# M5b: use hud_capture's established D_wide7 bank pose. The former 1.6m
+# view was dominated by a dirt overhang; this shows the textured bank and
+# surrounding terrain together. Camera local offset is +0.75m.
+const STAND := Vector3(204.3, 50.45, 41.4)
+const YAW_DEG := -93.0
+const PITCH_DEG := -12.0
 const OUT := "res://artifacts/terrain_capture.png"
 
 var _n := 0

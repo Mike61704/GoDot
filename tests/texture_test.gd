@@ -154,6 +154,7 @@ func _initialize() -> void:
 	check(wwm.albedo_texture == TexturesAtlas.texture() and wwm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED,
 		"world_root water mirror broken")
 
+	print("ATLAS_HASH raw=%s png=%s unique_colors=%s" % [raw_a, png_sha, ",".join(color_counts)])
 	if _fails > 0:
 		print("TEXTURE_FAILED fails=%d" % _fails)
 		quit(1)

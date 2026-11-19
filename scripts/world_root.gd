@@ -1499,7 +1499,6 @@ func _rebuild_col(wk: Vector2i) -> void:
 	var cell: Vector2i = entry["cell"]
 	var geom := build_column_geometry(regions[cell], wk.x & 15, wk.y & 15, _nbrs_for(cell))
 	_msh_probe("REBUILD", wk, geom)
-	_relink_col(wk)
 	_update_col_entry(entry, geom)
 
 
@@ -1517,24 +1516,6 @@ func _msh_probe(tag: String, wk: Vector2i, geom: Dictionary) -> void:
 				vt = (gm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
 		print("M6E_DIAG %s wk=%s render_surfaces=%d render_verts=%d" % [
 			tag, str(wk), surf, vt])
-
-func _relink_col(wk: Vector2i) -> void:
-	# M6e-GPU-HANDOFF: swapping the mesh Resource on a live MeshInstance3D can
-	# be swallowed by the RenderingServer frame queue (surface caches key off
-	# the RID/parent link, not the property write). Re-parenting the instance
-	# forces instance_update: the server re-reads the NEW mesh next frame.
-	# Edits only (MOUNT already adds fresh; relinking boot mounts = churn).
-	if not _cols.has(wk):
-		return
-	var e: Dictionary = _cols[wk]
-	var mi: MeshInstance3D = e.get("mi")
-	if mi == null:
-		return
-	var par: Node = mi.get_parent()
-	if par == null:
-		return
-	par.remove_child(mi)
-	par.add_child(mi)
 
 func _update_col_entry(entry: Dictionary, geom: Dictionary) -> void:
 

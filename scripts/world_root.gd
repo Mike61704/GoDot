@@ -164,6 +164,7 @@ var _cfg_seed := SEED
 var _save_base := ""
 var _last_src := ""                       # provenance of the last _load_or_gen_cell
 # M5a pool pipeline (only meaningful when streaming && threaded_streaming)
+var _edit_counter: int = 0  # M6e-GLOBAL-EDIT-LAW: every player edit bumps; async apply must match
 var _canary_fp: String = ""  # M6e-CANARY state
 var _hot_pages: Dictionary = {}  # M6e-CANARY: region-0 4KB pages touched by edits
 
@@ -1276,6 +1277,9 @@ func _apply_col(e: Dictionary) -> void:
 	if int(e["stamp"]) != int(_col_stamp.get(wk, 0)):
 		_ev(wk, "DISCARD e=%d cur=%d" % [int(e["stamp"]), int(_col_stamp.get(wk, 0))])
 		return  # edited mid-build: the synchronous main rebuild already owns it
+	if int(e.get("ec", 0)) != _edit_counter:
+		_ev(wk, "DISCARD_GBL e=%d cur=%d" % [int(e.get("ec", 0)), _edit_counter])
+		return  # M6e-GLOBAL-EDIT-LAW: edits during build life -> stale snapshot cannot paint untouched cols either
 	var arrs: Dictionary = e["slot"].get("arrs", {})
 	if arrs.is_empty():
 		return
@@ -1350,7 +1354,7 @@ func _dispatch_work(t0: int) -> void:
 			_col_task.bind(slot2, regions[cell2], wk.x & 15, wk.y & 15, _nbrs_for(cell2)),
 			false, "voxel_col_%d_%d" % [wk.x, wk.y])
 		_col_inflight.append({"id": id2, "t": _st_n, "slot": slot2, "wk": wk, "cell": cell2,
-			"stamp": int(_col_stamp.get(wk, 0)), "disp_us": Time.get_ticks_usec()})
+			"stamp": int(_col_stamp.get(wk, 0)), "disp_us": Time.get_ticks_usec(), "ec": _edit_counter})
 		dispatched += 1
 	var _dp_c := Time.get_ticks_usec()
 	# M5a: with the pool live, dispatch is dispatch — no serial side-line
@@ -1566,6 +1570,7 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 	if streaming and cell == Vector2i(0, 0):  # M6e-CANARY: track edited 4KB pages
 		_hot_pages[((y & 255) + ((z & 255) << 6) + ((x & 255) << 14)) >> 12] = true
 	print("M6E_EDIT pre x=%d y=%d z=%d id=%d pre=%d" % [x, y, z, id, _pre])
+	_edit_counter += 1  # M6e-GLOBAL-EDIT-LAW (see _apply_col)
 	var cols_local := apply_edit_static(rdata, x & 255, y, z & 255, id)
 	if streaming:
 		_rmeta[cell]["dirty"] = true

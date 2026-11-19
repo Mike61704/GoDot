@@ -25,4 +25,5 @@ rem warm, so always run it — cheaper than a mystery crash after every update.
 echo (Re)importing assets...
 "%GODOT%" --headless --path "%~dp0.." --import
 
-echo ==== launch %date% %time% ==== & "%GODOT%" --path "%~dp0.." ++ --m6e-diag 1>> "%~dp0liveprobe.log" 2>&1
+if not defined GOLOT_LOG set "GOLOT_LOG=%~dp0liveprobe.log"
+"%GODOT%" --path "%~dp0.." ++ --m6e-diag 1>> "%GOLOT_LOG%" 2>&1

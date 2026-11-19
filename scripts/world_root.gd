@@ -304,7 +304,7 @@ func _ready() -> void:
 		_stream_tick(0.0)             # queue immediately + start first frame's work
 
 	var _win: Window = get_window()  # M6e-WIN-SENSOR: correlate resets with resize/maximize/DPI churn
-	print("M6E_WIN boot size=%s dpe=%.2f state=%d screen=%s" % [str(_win.size), _win.content_dpi_scale, _win.window_state, str(_win.current_screen)])
+	print("M6E_WIN boot size=%s state=%d screen=%d" % [str(_win.size), _win.window_state, _win.current_screen])
 	_win.size_changed.connect(func():
 		print("M6E_WIN size_changed t=%d size=%s state=%d" % [Time.get_ticks_msec(), str(_win.size), _win.window_state])
 	)

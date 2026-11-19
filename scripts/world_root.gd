@@ -1244,6 +1244,7 @@ func _apply_col(e: Dictionary) -> void:
 	if _cols.has(wk):
 		_update_col_entry(_cols[wk], geom)  # seam rebuild converged
 		return
+	_msh_probe("MOUNT", wk, geom)
 	_assemble_col(cell, wk, geom)
 
 
@@ -1452,11 +1453,24 @@ func _rebuild_col(wk: Vector2i) -> void:
 	var entry: Dictionary = _cols[wk]
 	var cell: Vector2i = entry["cell"]
 	var geom := build_column_geometry(regions[cell], wk.x & 15, wk.y & 15, _nbrs_for(cell))
+	_msh_probe("REBUILD", wk, geom)
 	_update_col_entry(entry, geom)
 
 
 
 
+
+func _msh_probe(tag: String, wk: Vector2i, geom: Dictionary) -> void:
+	if OS.get_cmdline_user_args().has("--m6e-diag"):
+		var gm: Mesh = geom.get("mesh")
+		var vt := -1
+		var surf := -1
+		if gm != null:
+			surf = gm.get_surface_count()
+			if surf > 0:
+				vt = (gm.surface_get_arrays(0)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size()
+		print("M6E_DIAG %s wk=%s render_surfaces=%d render_verts=%d" % [
+			tag, str(wk), surf, vt])
 
 func _update_col_entry(entry: Dictionary, geom: Dictionary) -> void:
 

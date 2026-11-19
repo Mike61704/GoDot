@@ -536,7 +536,7 @@ static func _mat_opaque() -> StandardMaterial3D:
 		# flat BLOCKS.PALETTE colors. Property SET ORDER is identical when ON,
 		# so the no-file material state (and capture pins) stay byte-identical.
 		_opa.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null
-		_opa.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		_opa.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	return _opa
 
 
@@ -547,7 +547,7 @@ static func _mat_water() -> StandardMaterial3D:
 		_wat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_wat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 		_wat.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null  # M6 flat
-		_wat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		_wat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	return _wat
 
 

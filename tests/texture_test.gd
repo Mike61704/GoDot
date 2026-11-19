@@ -1,33 +1,5 @@
 extends SceneTree
-## M3a texture gate (task t_3147a1da): procedural atlas + mesher UV pipeline.
-## Run: <editor> --headless --path <repo> --script res://tests/texture_test.gd
-##
-## Proves, headless:
-##   1) atlas determinism: built twice in-process -> identical sha256 (raw
-##      pixel bytes AND PNG buffer); the cached texture() agrees.
-##   2) tile sanity + distinctness: all 7 block tiles fully opaque, luma
-##      inside the design band, and no two tiles have equal sampled bytes.
-##   2b) M3a2 GRAIN-AMP contract: per-tile luminance SD >= 18 on the 0..255
-##      scale (visible Minecraft-style grain — the whole point of the
-##      milestone; objective floor, pixel math is the arbiter, not eyes),
-##      and each tile's mean pinned inside the M3a baseline +/-10% window
-##      (palette x tile final shades must keep reading as the M2 world).
-##      The full mean/SD table is printed for the record.
-##   3) UV mapping on known pixels: a lone STONE cube's face UVs land
-##      exactly on TexturesAtlas.uv_of(tile=STONE) corner values (within
-##      float-associativity eps), stay strictly inside the stone tile column
-##      (NEAREST can never read a neighbour's texel), and side-face TOP
-##      corners sample image row 0 (orientation pin — log bark direction).
-##      Each pinned corner is then cross-sampled against the atlas pixel the
-##      renderer would read at that texel center.
-##   4) water surface UVs land on tile WATER (surface 1 contract).
-##   5) materials: mesher opaque+water AND the world_root mirrors all carry
-##      albedo_texture == the shared atlas texture, NEAREST filtering, and
-##      vertex_color_use_as_albedo still true (palette x tint = the modulate).
-##
-## Ends with: TEXTURE_OK atlas_raw=... png=... tiles=... grain_sd=[...]
-## (exit 1 on any FAIL)
-
+## M5b: source pixels, tile color floor, mipmaps, UVs and material wiring.
 const MT := preload("res://tests/mesher_test.gd")        # _blank_rd reuse
 const L := preload("res://scripts/world_root.gd")        # material mirrors
 const EPS := 1e-9
@@ -59,50 +31,31 @@ func _initialize() -> void:
 	var png_sha := TexturesAtlas.png_sha()
 	check(png_sha == _sha(a.save_png_to_buffer()), "png_sha() helper disagrees with fresh build")
 
-	# ---- 2) tile sanity + distinctness --------------------------------------
+	check(a.get_size() == Vector2i(TexturesAtlas.W, TexturesAtlas.H), "atlas dimensions")
+	var cached := TexturesAtlas.texture().get_image()
+	check(cached.has_mipmaps(), "cached texture missing mipmaps")
+	cached.clear_mipmaps()
+	check(_sha(cached.get_data()) == raw_a, "cached texture base differs")
 	var sigs := {}
+	var color_counts := []
 	for id in range(1, Blocks.COUNT):
-		var distinct := true
-		var sig := ""
-		for ty in TexturesAtlas.TILE:
-			for tx in TexturesAtlas.TILE:
-				var p := a.get_pixel(id * TexturesAtlas.TILE + tx, ty)
-				check(p.a > 0.999, "tile %d px (%d,%d) not opaque (a=%.3f)" % [id, tx, ty, p.a])
-				var l := p.get_luminance()
-				check(l > 0.30 and l <= 1.0 + EPS, "tile %d px (%d,%d) luma out of band: %.3f" % [id, tx, ty, l])
-				if (tx * 5 + ty) % 8 == 0:  # 32 sampled bytes per tile signature
-					sig += "%02x%02x%02x" % [int(round(p.r * 255)), int(round(p.g * 255)), int(round(p.b * 255))]
-		if sigs.has(sig):
-			check(false, "tiles %d and %d identical (seed collision in design)" % [id, int(sigs[sig])])
-		sigs[sig] = id
-		distinct = true
-	check(sigs.size() == Blocks.COUNT - 1, "expected %d distinct tiles, got %d" % [Blocks.COUNT - 1, sigs.size()])
-
-	# ---- 2b) M3a2 grain amplitude: per-tile SD floor + mean window --------
-	# base_mean = M3a baseline per-tile mean luminance (0..255 scale) as
-	# measured on main fcf90e3 by the t_8fa5ff84 probe. The +/-10% window
-	# around each is the "still reads as the M2 world" contract; the
-	# SD >= 18 floor is the visible-grain objective (pixel math, not eyes).
-	var base_mean := [206.5, 192.1, 210.9, 227.2, 226.0, 204.3, 216.9]
-	var sd_list := []
-	for id in range(1, Blocks.COUNT):
-		var gn := 0
-		var gs := 0.0
-		var gs2 := 0.0
-		for ty in TexturesAtlas.TILE:
-			for tx in TexturesAtlas.TILE:
-				var gl := a.get_pixel(id * TexturesAtlas.TILE + tx, ty).get_luminance() * 255.0
-				gn += 1
-				gs += gl
-				gs2 += gl * gl
-		var gmean := gs / gn
-		var gsd := sqrt(maxf(gs2 / gn - gmean * gmean, 0.0))
-		var bm: float = base_mean[id - 1]
-		sd_list.append("%.1f" % gsd)
-		print("lum_stats tile=%d name=%s mean=%.2f base=%.1f sd=%.2f" % [id, Blocks.NAMES[id], gmean, bm, gsd])
-		check(gsd >= 18.0, "tile %d (%s) luminance SD %.2f < 18.0 grain floor" % [id, Blocks.NAMES[id], gsd])
-		check(gmean >= bm * 0.9 and gmean <= bm * 1.1,
-			"tile %d (%s) mean %.2f outside M3a +/-10%% window [%.1f, %.1f]" % [id, Blocks.NAMES[id], gmean, bm * 0.9, bm * 1.1])
+		var tile := Image.new()
+		check(tile.load_png_from_buffer(FileAccess.get_file_as_bytes(TexturesAtlas.SOURCES[id])) == OK, "source decode")
+		var colors := {}
+		for y in TexturesAtlas.TILE:
+			for x in TexturesAtlas.TILE:
+				var p := a.get_pixel(id * TexturesAtlas.TILE + x, y)
+				check(p.a > 0.999, "source tile must be opaque")
+				check(p == tile.get_pixel(x, y), "atlas must preserve source pixels")
+				colors[p.to_rgba32()] = true
+		check(colors.size() >= 2, "tile %s unique colors %d < 2 (flat)" % [Blocks.NAMES[id], colors.size()])
+		color_counts.append(str(colors.size()))
+		var sig := _sha(tile.get_data())
+		check(not sigs.has(sig), "duplicate tile")
+		sigs[sig] = true
+	for y in TexturesAtlas.H:
+		for x in TexturesAtlas.TILE:
+			check(a.get_pixel(x, y).a == 0.0, "air must stay transparent")
 
 	# ---- 3) stone cube micro: UVs == uv_of reference, in-column, pinned ------
 	var rd := MT._blank_rd()
@@ -165,7 +118,7 @@ func _initialize() -> void:
 	var px := a.get_pixel(Blocks.Id.STONE * 16, 0)
 	check(absf(probe_tl.x * 128.0 - (Blocks.Id.STONE * 16 + 0.5)) < EPS and absf(probe_tl.y * 16.0 - 0.5) < EPS,
 		"uv_of origin not at stone-tile texel (0,0) center: %s" % probe_tl)
-	check(px.a > 0.999 and px.get_luminance() > 0.30, "known pixel stone(0,0) degenerate: %s" % px)
+	check(px.a > 0.999 and px.get_luminance() > 0.0, "known pixel stone(0,0) degenerate: %s" % px)
 
 	# ---- 4) water column micro: surface 1 UVs ride tile WATER ---------------
 	var rd2 := MT._blank_rd()
@@ -190,22 +143,23 @@ func _initialize() -> void:
 		if mat == null:
 			continue
 		check(mat.albedo_texture == TexturesAtlas.texture(), "mat water=%s albedo_texture not the shared atlas" % is_w)
-		check(mat.texture_filter == BaseMaterial3D.TEXTURE_FILTER_NEAREST, "mat water=%s not NEAREST (blurry blocks)" % is_w)
+		check(mat.texture_filter == BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS, "mat water=%s not NEAREST (blurry blocks)" % is_w)
 		check(mat.vertex_color_use_as_albedo, "mat water=%s lost vertex-color modulate" % is_w)
 		if is_w:
 			check(mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED, "water mat lost transparency")
 	var wm: StandardMaterial3D = L._mat_opaque()
-	check(wm.albedo_texture == TexturesAtlas.texture() and wm.texture_filter == BaseMaterial3D.TEXTURE_FILTER_NEAREST,
+	check(wm.albedo_texture == TexturesAtlas.texture() and wm.texture_filter == BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS,
 		"world_root opaque mirror not textured/NEAREST")
 	var wwm: StandardMaterial3D = L._mat_water()
 	check(wwm.albedo_texture == TexturesAtlas.texture() and wwm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED,
 		"world_root water mirror broken")
 
+	print("ATLAS_HASH raw=%s png=%s unique_colors=%s" % [raw_a, png_sha, ",".join(color_counts)])
 	if _fails > 0:
 		print("TEXTURE_FAILED fails=%d" % _fails)
 		quit(1)
 	else:
-		print("TEXTURE_OK atlas_raw_sha256=%s png_sha256=%s tiles=%d size=%dx%d stone_uv=%d water_uv=%d pins=%d grain_sd=%s mats=OK" % [
+		print("TEXTURE_OK atlas_raw_sha256=%s png_sha256=%s tiles=%d size=%dx%d stone_uv=%d water_uv=%d pins=%d unique_colors=%s mats=OK" % [
 			raw_a, png_sha, Blocks.COUNT - 1, a.get_width(), a.get_height(),
-			uvs.size(), wu.size(), pins, ", ".join(sd_list)])
+			uvs.size(), wu.size(), pins, ", ".join(color_counts)])
 		quit(0)

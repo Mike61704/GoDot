@@ -9,14 +9,12 @@ extends Node3D
 ## in tests/integration_test.gd.
 
 const FRAMES := 90
-# M3a2 retune (t_8fa5ff84): chosen by physics-ray probe tests/_stone_probe.gd
-# (STONEPROBE_OK eye=(198.50, 48.85, 42.50) yaw=4.7124 dist=1.62 nrm=(-1,0,0)
-# N.L=0.574): eye-level lit eroded stone bank 1.5 m ahead. Camera eye sits
-# +0.7 above STAND (body-center -> cam local 0.75 - 0.85 feet offset); pitch
-# -38 puts the ray-validated stone band (y ~47.2..49.6) mid-frame.
-const STAND := Vector3(198.5, 48.85, 42.5)
-const YAW_DEG := -90.0
-const PITCH_DEG := -38.0
+# M5b: use hud_capture's established D_wide7 bank pose. The former 1.6m
+# view was dominated by a dirt overhang; this shows the textured bank and
+# surrounding terrain together. Camera local offset is +0.75m.
+const STAND := Vector3(204.3, 50.45, 41.4)
+const YAW_DEG := -93.0
+const PITCH_DEG := -12.0
 const OUT := "res://artifacts/terrain_capture.png"
 
 var _n := 0
@@ -29,7 +27,7 @@ func _ready() -> void:
 	# and oversized windows got engine-padded with black pillarbox strips.
 	# A frame watchdog below catches any windowing hang (exit 2, visible fail).
 	get_window().borderless = true
-	get_window().size = DisplayServer.screen_get_size()
+	get_window().size = Vector2i(1024, 768)
 	get_window().position = Vector2i.ZERO
 	var WRG := preload("res://scripts/world_root.gd")
 	wr = WRG.new()
@@ -70,4 +68,35 @@ func _process(_dt: float) -> void:
 	hc.update(bytes)
 	print("CAPTURE_OK ", OUT, " size=%dx%d bytes=%d sha256=%s" % [
 		img.get_width(), img.get_height(), bytes.size(), hc.finish().hex_encode()])
-	get_tree().quit()
+	# Decode the saved PNG, so the gate measures the committed evidence.
+	var decoded := Image.new()
+	if decoded.load_png_from_buffer(bytes) != OK:
+		print("CAPTURE_GRAIN_FAIL PNG decode")
+		get_tree().quit(1)
+		return
+	# Orchestrator ruling: measure the whole saved 1024x768 frame.
+	if decoded.get_size() != Vector2i(1024, 768):
+		print("CAPTURE_GRAIN_FAIL expected 1024x768 got=", decoded.get_size())
+		get_tree().quit(1)
+		return
+	var rect := Rect2i(Vector2i.ZERO, decoded.get_size())
+	var colors := {}
+	var changed := 0
+	var pairs := 0
+	for y in range(rect.position.y, rect.end.y):
+		for x in range(rect.position.x, rect.end.x):
+			var pixel := decoded.get_pixel(x, y).to_rgba32()
+			colors[pixel] = true
+			if x + 1 < rect.end.x:
+				pairs += 1
+				if pixel != decoded.get_pixel(x + 1, y).to_rgba32():
+					changed += 1
+			if y + 1 < rect.end.y:
+				pairs += 1
+				if pixel != decoded.get_pixel(x, y + 1).to_rgba32():
+					changed += 1
+	var rate := float(changed) / float(pairs)
+	var passed := colors.size() > 750 and rate > 0.05
+	print("CAPTURE_GRAIN_%s frame=%s uniq=%d adjacent_change=%.4f%% pairs=%d" % [
+		"OK" if passed else "FAIL", rect, colors.size(), rate * 100.0, pairs])
+	get_tree().quit(0 if passed else 1)

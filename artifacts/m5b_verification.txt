@@ -1,0 +1,397 @@
+Fresh worktree: C:\Users\Mike6\AppData\Local\hermes\cache\scratch\m5b-run3-verify
+Implementation: 76ee23b
+IMPORT_EXIT=0
+
+--- smoke ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+SMOKE_OK godot=4.7.2-stable (official)
+EXIT=0
+
+--- worldgen_test ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+COUNT air=1995721
+COUNT grass=49743
+COUNT dirt=137720
+COUNT stone=1780415
+COUNT sand=58308
+COUNT water=99691
+COUNT log=6222
+COUNT leaf=66484
+INFO top_solid(128,128)=60 surface=60
+CROSS-SECTION z=128 (x 0..255 step 4, y rows every 8, top=63)
+LEGEND . air  ~ water  # stone  d dirt  g grass  s sand  l log  * leaf
+y=63 |................................................................|
+y=55 |...............*.*..............................................|
+y=47 |...............d#d.*.....****gd###*.............................|
+y=39 |..............###.#dgl.gdd###.#####g.......................*....|
+y=31 |.....*..*.gdd#############.####.####d.......................l.d#|
+y=23 |...##d#d##############.###############dd.................d#.####|
+y=15 |#############.####.####################.##s~~~~~~~~~~~~~s#.###.#|
+y=07 |######.###.###.########..##.####..##############ssss~~~~#####..#|
+WORLDGEN_OK cols=65536 seed=1337 gen_ms=187 total_ms=1308 heights=20..61
+EXIT=0
+
+--- mesher_test ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+MICRO_DONE fails=0
+PATCH tris=78888 water_tris=5572 naive=1177044 nonair_voxels=98087 chunks=64 window=cx0-3,cz12-15,cy0-3
+MESHER_OK tris=78888 naive=1177044 ratio=14.9x time=281ms water_tris=5572
+EXIT=0
+
+--- save_test ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+FORMAT probe: gzip hdr=1f 8b mtime=00000000 roundtrip=true (Godot 4.7 emits real gzip with MTIME=0 => byte-deterministic)
+Godot_v4.7.2-stable_mono_win64_console.exe : ERROR: RegionIO.load_region: res://cache/bad_magic.gdr is not a GoDot
+region file (magic 'XDR1')
+At line:2 char:474
++ ... $test ---"; & $editor --headless --path $verify --script "res://tests ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (ERROR: RegionIO... (magic 'XDR1'):String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] load_region (res://scripts/region_io.gd:120)
+       [1] _initialize (res://tests/save_test.gd:103)
+ERROR: RegionIO.load_region: res://cache/bad_ver.gdr too short for header (0 B)
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] load_region (res://scripts/region_io.gd:117)
+       [1] _initialize (res://tests/save_test.gd:110)
+ERROR: RegionIO.load_region: res://cache/trunc.gdr truncated (payload lengths 279432+22740 exceed file)
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] load_region (res://scripts/region_io.gd:139)
+       [1] _initialize (res://tests/save_test.gd:115)
+ERROR: RegionIO.load_region: file not found: res://cache/nope_missing.gdr
+   at: push_error (core/variant/variant_utility.cpp:1023)
+   GDScript backtrace (most recent call first):
+       [0] load_region (res://scripts/region_io.gd:107)
+       [1] _initialize (res://tests/save_test.gd:117)
+SAVE_OK hash=8139541d252cdef26cb161b06fd96d53ea05566da2e523bd123ceceec59f7a57 bytes=302212 raw=4259840 ratio=14.10
+DETERMINISM file_sha=1d6068ccb1d7ed21e0cd9af21f5d2cedfebea15a17a1e9868f067efe99b770f0 identical_across_2_saves_and_regeneration=true
+PERF save_ms=63 load_ms=5 total_ms=905
+W4_SAVE_OK fails=0 seed=4242 rx=3 rz=-2
+EXIT=0
+
+--- walk_test ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+PHASE1 stairs done x=12.62 dy_stairs=2.501
+PHASE2 takeoff x=18.622 y=3.351
+PHASE3 landed x=22.372 gap=3.750 min_y_in_pit=3.956 air_ticks=45
+WALK_OK dx=25.71 dy_stairs=2.50 jump_gap=3.75 land_x=22.37 min_y_in_pit=3.96 ticks=358
+EXIT=0
+
+--- integration_test ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+WORLD_OK seed=1337 gen_ms=192.3 build_ms=1237.7 spawn=(77.50, 62.45, 64.50) cols=35 window=[3..9, 3..7]
+RUN_A cp300=(101.864, 61.851, 66.032)
+RUN_B det_ab=0.0000000000
+RAY_OK block=(93,60,66) normal=(0,1,0) dist=4.31
+PLACE_OK block=(93,61,66) flip_stone_flip_back
+BREAK_OK support_under_path=(89,60,65..66) n=2 cleared_in_rd_and_geometry
+RUN_C break_delta=12.206 cp300=(89.699, 60.850, 66.032)
+RUN_D det_cd=0.0000482525 per_cp: cp100=0.0000170598 cp150=0.0000482525 cp200=0.0000157284 cp300=0.0000157284
+REACH_OK dist=24.41 min_feet=60.00 break_delta=12.206 det_ab=0.0000000000 det_cd=0.0000482525 body_samples=1200 overlaps=0 ticks=1384
+EXIT=0
+
+--- texture_test ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+ATLAS_HASH raw=d7d7ed7138aa493fcb25cdde3b43ab5a183e46c744dc8d4ae0f57fdf5cd8c9ce png=7068dcab6f913c3a1a2a5e0efa417c13bcb78611162bd008a332420835af1fb8 unique_colors=4,5,5,4,8,4,5
+TEXTURE_OK atlas_raw_sha256=d7d7ed7138aa493fcb25cdde3b43ab5a183e46c744dc8d4ae0f57fdf5cd8c9ce png_sha256=7068dcab6f913c3a1a2a5e0efa417c13bcb78611162bd008a332420835af1fb8 tiles=7 size=128x16 stone_uv=24 water_uv=36 pins=24 unique_colors=4, 5, 5, 4, 8, 4, 5 mats=OK
+EXIT=0
+
+--- menu_test ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+MENU_BOOT_MS=7
+MENU_START seed=777 save_root=user://saves
+MENU_OK checks=28 boot_ms=7 mp_disabled=1 seed_default=1337 settings_roundtrip=EQ missing_file_empty=1 boot_budget=500 saves_listed=1 canon_cfg_untouched=0 textures_default_on=1
+EXIT=0
+
+--- persist_test run 1 ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+PERSIST_SAVE_OK cols=24 master=6936b53876544bb0f5b6f93312fc76bb7c62176f4ff0ef88ce5e604b66a0e7d2 gdr=res://artifacts/persist/r_1337_0.gdr
+EXIT=0
+
+--- persist_test run 2 ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+PERSIST_OK cols=24 mismatches=0 master=6936b53876544bb0f5b6f93312fc76bb7c62176f4ff0ef88ce5e604b66a0e7d2 (digs persisted, cross-process hash-identical)
+EXIT=0
+
+--- stream_test run 1 ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+EXIT=-1
+
+--- stream_test run 2 ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+WALK_CROSSED_OK x=267.75 y_min_feet=32.00 gen=12 disk=0 worst_frame_ms=331.9 worst_gen_ms=331.1 worst_task_ms=94.0
+STREAM_SEAM_OK plane_quads=149 expected=149 legacy=2707 doubles_removed=1279 water_cells=0
+STREAM_FLUSH_OK file=res://cache/stream_seed4242/seed_4242/r_1_0.gdr flushes=1 dirty=0 dig=(256,31,96) confirmed_on_disk
+STREAM_RELOAD_MATCH west3=regen==loaded master=5ef436b2033e434f15548977c411bd690f02e046f273279cc81e6a3eebe8a14c
+STREAM_RUN1_OK master=6ca944901959a7bfedbc3f8dfc5c0453abc73a64e81a59bde0bfaae342235043 gen=12 disk=0 flushes=1 worst_frame_ms=331.9 cols=1399
+EXIT=0
+
+--- play_test run 1 ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+MENU_RETURN_FLUSH flushes=1 seed=4242 dirty_left=0 regions=9
+INPUT_OK seed=4242 yaw_delta=+0.100000 pitch_delta=-0.900000 cam_track=OK walk_dist=1.00 walk_dir_dot=1.0000 dig=(255, 31, 99) grass->AIR esc_release=1 esc_menu_return=1 capture_intent=RELEASED(menu-return) engine_captured=0 (dummy headless server: 0 expected, real window: 1)
+HUD_OK fps=146.8 frames=99 regions_loaded=9 anchor=[0, 0] seed=4242 cols=211 dirty=0 worst_frame_ms=273.4 pos=(255.49, 32.43, 99.40) crosshair=1 debug=1 debug_text_chars=141 mouse_captured=0
+PLAY_FLUSH_OK seed=4242 file=res://cache/m4_play_seed/seed_4242/r_0_0.gdr flushes=1 dirty_after=0 (marker written; run-2 process must reload from disk)
+MENU_BOOT_MS=8
+EXIT=0
+
+--- play_test run 2 ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+PLAY_RELOAD_OK seed=4242 region(0,0)=disk dug1=(255, 31, 99) confirmed_AIR cross-process (next cell (256, 31, 99) is this run's LMB target)
+MENU_RETURN_FLUSH flushes=1 seed=4242 dirty_left=0 regions=9
+INPUT_OK seed=4242 yaw_delta=+0.100000 pitch_delta=-0.900000 cam_track=OK walk_dist=1.00 walk_dir_dot=1.0000 dig=(256, 31, 99) grass->AIR esc_release=1 esc_menu_return=1 capture_intent=RELEASED(menu-return) engine_captured=0 (dummy headless server: 0 expected, real window: 1)
+HUD_OK fps=171.6 frames=85 regions_loaded=9 anchor=[0, 0] seed=4242 cols=211 dirty=0 worst_frame_ms=274.2 pos=(255.49, 32.43, 99.40) crosshair=1 debug=1 debug_text_chars=141 mouse_captured=0
+PLAY_SAVE_OK seed=4242 file=res://cache/m4_play_seed/seed_4242/r_1_0.gdr flushes=1 dirty_after=0 reload_proved_in_this_process=PLAY_RELOAD_OK
+MENU_BOOT_MS=9
+EXIT=0
+
+--- stream_test run 2 retry ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+
+
+WALK_CROSSED_OK x=267.75 y_min_feet=32.00 gen=11 disk=1 worst_frame_ms=320.5 worst_gen_ms=319.9 worst_task_ms=119.6
+
+STREAM_SEAM_OK plane_quads=149 expected=149 legacy=2707 doubles_removed=1279 water_cells=0
+
+STREAM_FLUSH_OK file=res://cache/stream_seed4242/seed_4242/r_1_0.gdr flushes=1 dirty=0 dig=(256,31,96) confirmed_on_disk
+
+STREAM_RELOAD_MATCH west3=regen==loaded master=5ef436b2033e434f15548977c411bd690f02e046f273279cc81e6a3eebe8a14c
+
+STREAM_OK seed=4242 worst_frame_ms=329.7 worst_gen_ms=319.9 worst_task_ms=137.2 gen_regions=11 disk_regions=1 flushes=1 cols=1384 mismatches=0 master=6ca944901959a7bfedbc3f8dfc5c0453abc73a64e81a59bde0bfaae342235043
+
+
+EXIT=0
+
+--- final terrain capture (2dc6c50 pose) ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+Godot_v4.7.2-stable_mono_win64_console.exe : Failed to request display timeout override.
+At line:2 char:289
++ ... re_view.gd; & 'C:/Users/Mike6/Tools/Godot/Godot_v4.7.2-stable_mono_wi ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Failed to reque...meout override.:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+
+Vulkan 1.4.341 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5060 Ti
+
+CAPTURE_OK res://artifacts/terrain_capture.png size=1024x768 bytes=427692 sha256=fc164cb9207c39e1c5868dab3a33c963d5c254df37163bb1e64ed87cda0e0aa6
+CAPTURE_GRAIN_OK frame=[P: (0, 0), S: (1024, 768)] uniq=8604 adjacent_change=40.6694% pairs=1571072
+
+--- legacy windowed battery ---
+
+--- hud_capture ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+Failed to request display timeout override.
+
+Vulkan 1.4.341 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5060 Ti
+
+
+
+POSE_METRICS A_base16 uniq=933 change=4.98% score=0.498 aim_ok=true block=dirt
+
+POSE_METRICS B_wall3 uniq=1469 change=3.11% score=0.735 aim_ok=true block=stone
+
+POSE_METRICS C_bank5 uniq=4440 change=37.91% score=3.791 aim_ok=true block=stone
+
+POSE_METRICS D_wide7 uniq=4145 change=38.41% score=3.841 aim_ok=true block=stone
+
+POSE_PICK D_wide7 score=3.841
+
+CAPTURE_OK res://artifacts/hud_capture.png size=1024x768 bytes=416180 sha256=17989d866678c7bf427640d34de578d149bb0ee4f054127a57a182b5963a7371
+
+CAPTURE_HUD pose=D_wide7 fps=2103.3 regions=9 worst_frame_ms=246.2 highlight_cell=(204,51,41) block=stone crosshair_luma_delta=0.534 debug_chars=142 mouse_captured=true
+
+CAPTURE_GRAIN uniq=4149 change=38.40% threshold=uniq>2000 or change>10.0 PASS
+
+NOHUD_OK res://cache/hud_nohud.png bytes=363203 sha256=5408db259d8d83ad8376ffb4be72b80516d8e32d87cd6ddf7b027db5655c4e7c hud_off=true
+
+
+EXIT=0
+
+--- stream_capture ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+Failed to request display timeout override.
+
+Vulkan 1.4.341 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5060 Ti
+
+
+
+CAPTURE_OK res://artifacts/stream_capture.png size=1024x768 bytes=765352 sha256=30ce1d279898a7559a3385d6b9445128b8ecf94e68a51b255f983f7a150156b9 streamed=regions:9 cols:2304 gen:9 worst_frame_ms:356.5
+
+
+EXIT=0
+
+--- menu_capture ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+Failed to request display timeout override.
+
+Vulkan 1.4.341 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5060 Ti
+
+
+
+MENU_BOOT_MS=8
+
+CAPTURE_OK res://artifacts/menu_capture.png size=1024x768 bytes=18578 sha256=d9fbaae9bf0a531bf95414a87ed74d7bad44cad01d6df95b9af65a43f32ca246
+
+
+EXIT=0
+
+--- movie_walk ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+Failed to request display timeout override.
+
+Vulkan 1.4.341 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5060 Ti
+
+
+
+MOVIE_OK ticks=661 walk_frames=600 end_pos=(96.884, 61.851, 66.559)
+
+
+EXIT=0
+
+--- movie_m4 ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+Failed to request display timeout override.
+
+Vulkan 1.4.341 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5060 Ti
+
+
+
+MOVIE_M4_CHECK tick=360 settled=1 regions=9 cols=217
+
+MOVIE_OK ticks=1800 frames_target=900 end_pos=(77.553, 58.600, 64.447) seed=1337 settled=true stream=(regions=9 gen=9 disk=0 worst_frame_ms=250.7 worst_gen_ms=186.1)
+
+
+EXIT=0
+
+--- perf_test ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+Failed to request display timeout override.
+
+Vulkan 1.4.341 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5060 Ti
+
+
+
+PERF run=gen1 thr_resolved=true hold=true patch_col=true
+
+PERF_HOLD_RELEASE tick=3 hold_window_wall_ms=271.6 (patch column queryable: playability begins; the first RENDER frame is timed by boot_playable_ms below)
+
+PERF_BOOT hold_released_tick=9 boot_playable_ms=273.3 boot_render_frames=1 regions=1 cols=1
+
+PERF_RING t=42 gen=9 disk=0 (first full boot ring — F3 snapshot)
+
+PERF boot_playable_ms=273.3 worst_walk_frame_ms=18.5 steady_fps=306.0 frames=1530 walk_s=5.00 regions=9 gen=9 disk=0 cols=362 worst_task=107.1 worst_gen=528.2 work_total=2718 end=(102.42,61.85,64.50)
+
+OVERLAY_OK mid: tick=2 loading=true pct=1 | finish: loading=false hold=false (consistent=1)
+
+PERF_OK boot_playable_ms=273 worst_walk_frame_ms=18 steady_fps=306
+
+PERF_PHASE prequit_wall_ms=5259 (since driver _init)
+
+PERF_Z quit_enter t=309
+
+PERF_RUN1_FLUSHED regions=9
+
+PERF_Z pre_quit t=309 (drain protocol: quit when pool idle)
+
+PERF_DRAIN dt=1 col@1534 disp_t=300 done=true col@1535 disp_t=300 done=true col@1539 disp_t=301 done=true col@1542 disp_t=302 done=true col@1543 disp_t=302 done=true col@1548 disp_t=304 done=true col@1549 disp_t=304 done=true col@1553 disp_t=305 done=true col@1554 disp_t=305 done=true col@1555 disp_t=305 done=true col@1558 disp_t=306 done=true col@1561 disp_t=307 done=true col@1562 disp_t=307 done=true col@1563 disp_t=307 done=true col@1568 disp_t=309 done=true col@1569 disp_t=309 done=true
+
+PERF_Z quit t=309 drain_ticks=1 idle=true
+
+
+EXIT=0
+
+--- perf_test ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+Failed to request display timeout override.
+
+Vulkan 1.4.341 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5060 Ti
+
+
+
+PERF run=disk2 thr_resolved=true hold=true patch_col=true
+
+PERF_HOLD_RELEASE tick=3 hold_window_wall_ms=110.1 (patch column queryable: playability begins; the first RENDER frame is timed by boot_playable_ms below)
+
+PERF_RING t=4 gen=0 disk=9 (first full boot ring — F3 snapshot)
+
+PERF_BOOT hold_released_tick=9 boot_playable_ms=120.1 boot_render_frames=1 regions=9 cols=1
+
+PERF boot_playable_ms=120.1 worst_walk_frame_ms=16.9 steady_fps=265.5 frames=1327 walk_s=5.00 regions=9 gen=0 disk=9 cols=405 worst_task=113.5 worst_gen=0.0 work_total=2829 end=(102.42,61.85,64.50)
+
+OVERLAY_OK mid: tick=2 loading=true pct=1 | finish: loading=false hold=false (consistent=1)
+
+PERF_OK boot_playable_ms=120 worst_walk_frame_ms=16 steady_fps=265
+
+PERF_OK_DISK_PATH regions=9 gen=0 disk=9
+
+PERF_PHASE prequit_wall_ms=5086 (since driver _init)
+
+PERF_Z quit_enter t=309
+
+PERF_Z pre_quit t=309 (drain protocol: quit when pool idle)
+
+PERF_DRAIN dt=1 col@1572 disp_t=302 done=true col@1577 disp_t=303 done=true col@1584 disp_t=305 done=true col@1586 disp_t=305 done=true col@1588 disp_t=305 done=false col@1589 disp_t=305 done=false col@1592 disp_t=306 done=false col@1595 disp_t=307 done=false col@1596 disp_t=307 done=false col@1599 disp_t=308 done=false col@1600 disp_t=308 done=false col@1601 disp_t=308 done=false col@1604 disp_t=309 done=false col@1605 disp_t=309 done=false col@1606 disp_t=309 done=false col@1607 disp_t=309 done=false
+
+PERF_Z quit t=309 drain_ticks=7 idle=true
+
+
+EXIT=0
+
+--- early legacy captures ---
+
+--- mesher_render ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+Failed to request display timeout override.
+
+Vulkan 1.4.341 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5060 Ti
+
+
+
+CAPTURE_OK res://artifacts/mesher_capture.png size=1280x720
+
+
+EXIT=0
+
+--- capture_w3 ---
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+Failed to request display timeout override.
+
+Vulkan 1.4.341 - Forward+ - Using Device #0: NVIDIA - NVIDIA GeForce RTX 5060 Ti
+
+
+
+CAPTURE_OK res://artifacts/player_capture.png
+
+
+EXIT=0
+
+Final import after all resource captures: IMPORT_EXIT=0

@@ -1567,8 +1567,8 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 		if cell != Vector2i(int(rd["rx"]), int(rd["rz"])):
 			return
 	var _pre := get_block_world(x, y, z)  # M6e-EDIT-TELL: what the data says at the exact target, pre/post write
-		if streaming and cell == Vector2i(0, 0):  # M6e-CANARY: track edited 4KB pages
-			_hot_pages[((y & 255) + ((z & 255) << 6) + ((x & 255) << 14)) >> 12] = true
+	if streaming and cell == Vector2i(0, 0):  # M6e-CANARY: track edited 4KB pages
+		_hot_pages[((y & 255) + ((z & 255) << 6) + ((x & 255) << 14)) >> 12] = true
 	print("M6E_EDIT pre x=%d y=%d z=%d id=%d pre=%d" % [x, y, z, id, _pre])
 	var cols_local := apply_edit_static(rdata, x & 255, y, z & 255, id)
 	if streaming:

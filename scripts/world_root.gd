@@ -165,6 +165,7 @@ var _save_base := ""
 var _last_src := ""                       # provenance of the last _load_or_gen_cell
 # M5a pool pipeline (only meaningful when streaming && threaded_streaming)
 var _canary_fp: String = ""  # M6e-CANARY state
+var _hot_pages: Dictionary = {}  # M6e-CANARY: region-0 4KB pages touched by edits
 
 var _thr_resolved := false                # threaded_streaming resolved at _ready
 var _gen_inflight := {}                   # cell -> {"id": task_id, "slot": Dictionary}
@@ -323,7 +324,10 @@ func _physics_process(delta: float) -> void:
 		var _c0: Dictionary = regions.get(Vector2i(0, 0), {})
 		if not _c0.is_empty():
 			var _bl: PackedByteArray = _c0["blocks"]
-			var _fp := _bl.md5_buffer(65536)
+			var _fp := ""
+			for _pg in _hot_pages:
+				for _o in range(0, 4096, 64):
+					_fp += "%02x" % _bl[_pg + _o]
 			if _canary_fp == "":
 				_canary_fp = _fp
 			elif _fp != _canary_fp:
@@ -1563,6 +1567,8 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 		if cell != Vector2i(int(rd["rx"]), int(rd["rz"])):
 			return
 	var _pre := get_block_world(x, y, z)  # M6e-EDIT-TELL: what the data says at the exact target, pre/post write
+		if streaming and cell == Vector2i(0, 0):  # M6e-CANARY: track edited 4KB pages
+			_hot_pages[((y & 255) + ((z & 255) << 6) + ((x & 255) << 14)) >> 12] = true
 	print("M6E_EDIT pre x=%d y=%d z=%d id=%d pre=%d" % [x, y, z, id, _pre])
 	var cols_local := apply_edit_static(rdata, x & 255, y, z & 255, id)
 	if streaming:

@@ -422,7 +422,10 @@ func _m9_tick(delta: float) -> void:
 	if held and not ray.is_empty():
 		var cell: Vector3i = ray["block"]
 		var block_id := get_block_world(cell.x, cell.y, cell.z)
-		if block_id > 0 and block_id != Blocks.Id.WATER:
+		if block_id > 0 and block_id != Blocks.Id.WATER and cell.y > 0:
+			# MIKE DESIGN LAW (M9 sheet): everything breakable EXCEPT the
+			# y=0 floor shell — the world floor is one layer thick, so
+			# punching it opens a hole into unloaded void (fall forever).
 			if cell != _mine_cell or _mine_block_id == 0:
 				# M9-FIX (orchestrator): also re-target when _break_mine just
 				# cleared state but the hold now aims at a NEW face (mining a
@@ -1865,7 +1868,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not m9ray.is_empty():
 				var c9: Vector3i = m9ray["block"]
 				var bt9 := Blocks.break_time(get_block_world(c9.x, c9.y, c9.z))
-				if bt9 > 0.0:
+				# MIKE DESIGN LAW (M9): y=0 floor shell is UNBREAKABLE, via
+				# both the click-instant path and the hold-timer path.
+				if bt9 > 0.0 or c9.y == 0:
 					skip_instant = true
 			if not skip_instant:
 				_apply_ray_edit(Blocks.Id.AIR)

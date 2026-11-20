@@ -1,4 +1,4 @@
-## GHOST_TEST — streaming live-edit watcher (V0.8 defect hunt).
+## GHOST_TEST â€” streaming live-edit watcher (V0.8 defect hunt).
 ## Cloned from stream_test.gd (CI-keeper: physics walk x0->267, cross-border
 ## streaming proof) and extended: after crossing, digs the BORDER block
 ## (outside mesh window: only DATA+seam neighbor change, expect visual
@@ -14,7 +14,7 @@ extends SceneTree
 ## M3b gate: streaming + persistence + region-border seam proof.
 ## Run twice in fresh processes (artifacts/stream_hashes_run1.txt is the
 ## marker; res://cache/stream_seed4242 is wiped at run-1 start):
-##   run 1: seed 4242, spawn (254.5, 33.45, 99.5) — the dead-flat natural
+##   run 1: seed 4242, spawn (254.5, 33.45, 99.5) â€” the dead-flat natural
 ##          corridor z=99, x=254..269 straddles the region (0,0)/(1,0) border
 ##          at x=256 (probed; t=31). Fixed-dt walk crosses the border.
 ##          Region (1,0) must have been GENERATED ON DEMAND by the streamer;
@@ -59,7 +59,7 @@ var failed := false
 
 
 ## DirAccess 4.7 lost the recursive remove (rebuilt engine, see save_test
-## history with PackedByteArray) — do it by hand: files bottom-up, then dirs.
+## history with PackedByteArray) â€” do it by hand: files bottom-up, then dirs.
 static func _wipe_dir(path: String) -> void:
 	var da := DirAccess.open(path)
 	if da == null:
@@ -81,6 +81,7 @@ static func _wipe_dir(path: String) -> void:
 
 
 func _initialize() -> void:
+	print("BUILD_STAMP ghost_test revision=%s" % OS.get_environment("MIKE_BUILD_SHA"))
 	print("BUILD_V25_WATERSKIP")
 	DirAccess.make_dir_recursive_absolute("res://artifacts")
 	if DirAccess.open("res://cache/stream_seed4242") != null:
@@ -101,12 +102,22 @@ func _initialize() -> void:
 	wr.scripted_drive = true
 	root.add_child(wr)
 	# NOTE (M2 lesson): _ready is DEFERRED to frame 1 in --script runs, so
-	# wr.player / regions are not readable here — the driver gates on them.
+	# wr.player / regions are not readable here â€” the driver gates on them.
 	driver = RunDriver.new()
 	driver.wr = wr
 	driver.host = self
 	driver.is_run1 = is_run1
 	root.add_child(driver)
+	if OS.get_cmdline_user_args().has("--ghost-control"):
+		# Negative control: an actual collider deep inside known AIR, far above terrain.
+		var body := StaticBody3D.new()
+		var shape := CollisionShape3D.new()
+		var box := BoxShape3D.new()
+		box.size = Vector3(1, 0.02, 1)
+		shape.shape = box
+		body.add_child(shape)
+		body.position = Vector3(254.5, 50.72, 99.5)
+		root.add_child(body)
 
 
 func _fail(msg: String) -> void:
@@ -130,6 +141,7 @@ class RunDriver extends Node:
 	var DIG2 := Vector3i.ZERO
 	var _ghost_samples: PackedInt32Array = []
 	var crossed_logged := false
+	var boundary_logged := false
 
 	func _physics_process(delta: float) -> void:
 		if wr.player == null:
@@ -146,6 +158,11 @@ class RunDriver extends Node:
 				host._fail("anchor region not registered at boot")
 				return
 		tick += 1
+		if tick == 2 and OS.get_cmdline_user_args().has("--ghost-control"):
+			_check_body(Vector3(254.5, 50.0, 99.5))
+			if not host.failed:
+				host._fail("negative control was not detected")
+			return
 		if tick > MAX_TICKS:
 			host._fail("watchdog at tick %d phase %d" % [tick, phase])
 			return
@@ -268,10 +285,10 @@ class RunDriver extends Node:
 			return  # next to the fresh station dig; near-hole probe would false-fail
 		# M6e FINAL PROBE (rewritten whole 11:40; the incremental patches had
 		# silently stacked a water-blind, capsule-hitting, assignment-less ghost
-		# verdict — every 'GHOST COLLISION' seen so far was these bugs, not the
+		# verdict â€” every 'GHOST COLLISION' seen so far was these bugs, not the
 		# world). Rules: only data==AIR voxels are probed (water meshes carry legit
 		# shapes); the ray excludes the player capsule (it stands in air and IS
-		# layer 1 — the boot-hold has always excluded it for exactly this reason);
+		# layer 1 â€” the boot-hold has always excluded it for exactly this reason);
 		# the RAW hit dict is dumped so the culprit RID/position is on the record;
 		# data-solid overlap = hillside clip -> hop, not failure.
 		var ghost := false
@@ -294,25 +311,16 @@ class RunDriver extends Node:
 					rq.exclude = [wr.player.get_rid()]
 					var hits: Dictionary = wr.get_world_3d().direct_space_state.intersect_ray(rq)
 					if not hits.is_empty():
-						# M6e WATER EXCUSE (fix25, closes the ghost saga): the mesher
-						# legally emits faces+collision for WATER voxels (free-surface
-						# pass, 'wv'). WATER != AIR, so every data witness calls these
-						# voxels 'not solid' while real geometry sits there. A hit voxel
-						# whose cold-regen byte is WATER is not a ghost. Period.
-						var _hxi: int = int(floor(Vector3(hits.position).x))
-						var _hyi: int = int(floor(Vector3(hits.position).y)) - 1
-						var _hzi: int = int(floor(Vector3(hits.position).z))
-						var _hcell := Vector2i(_hxi >> 8, _hzi >> 8)
-						var _hrd: Dictionary = wr.regions.get(_hcell, {})
-						var _hb: PackedByteArray = _hrd.get("blocks", PackedByteArray())
-						var _hli: int = _hyi + ((_hzi & 255) << 14) + ((_hxi & 255) << 6)
-						var _hgen := WorldGen.generate_region(SEED, _hcell.x, _hcell.y)
-						var _hgb: PackedByteArray = _hgen.get("blocks", PackedByteArray())
-						var _cg: int = int(_hgb[_hli]) if _hgb.size() > _hli else -5
-						var _cl: int = int(_hb[_hli]) if _hb.size() > _hli else -6
-						if _cg == Blocks.Id.WATER or _cl == Blocks.Id.WATER:
-							print("GHOST_WATERSKIP hit=%s below=(%d,%d,%d) cold=%d live=%d (legal wv face)" % [
-								str(hits.position), _hxi, _hyi, _hzi, _cg, _cl])
+						# The query may cross a voxel boundary: a ray starting in AIR
+						# above an intact floor legitimately hits that floor. Attribute
+						# the face to its solid side; removed voxels still fail this check.
+						var inside: Vector3 = hits.position - hits.normal * 0.001
+						var owner_id := wr.get_block_world(floori(inside.x), floori(inside.y), floori(inside.z))
+						if Blocks.is_solid(owner_id) or owner_id == Blocks.Id.WATER:
+							if not boundary_logged:
+								print("GHOST_BOUNDARY_OK hit=%s owner=%s id=%d" % [hits.position, inside.floor(), owner_id])
+								boundary_logged = true
+							continue
 						ghost = true
 						ghost_at = Vector3(bx, by, bz)
 						ghost_col = hits.get("collider")
@@ -397,7 +405,7 @@ class RunDriver extends Node:
 			host._fail("run2: region (1,0) source=%s (expected disk reload)" % wr.region_source(1, 0))
 			return
 		if not is_run1 and WorldGen.block_at(wr.regions[Vector2i(1, 0)], 0, DIG_AT.y, DIG_AT.z & 255) != Blocks.Id.AIR:
-			host._fail("run2: dug border block not AIR in disk-loaded region — reload did not beat regen")
+			host._fail("run2: dug border block not AIR in disk-loaded region â€” reload did not beat regen")
 			return
 		# scripted border dig FIRST: region (1,0) goes dirty (interval flush +
 		# predelete do the disk write), and the neighbor (0,0) edge column
@@ -405,7 +413,7 @@ class RunDriver extends Node:
 		# Both runs therefore audit + hash the IDENTICAL post-dig state.
 		wr.edit_block(DIG_AT.x, DIG_AT.y, DIG_AT.z, Blocks.Id.AIR)
 		var feet: Vector3 = wr.player.global_position
-		# M6e FIX (fix18): dig the TOP SOLID voxel of a real neighbor column —
+		# M6e FIX (fix18): dig the TOP SOLID voxel of a real neighbor column â€”
 		# an earlier version dug feet.y-1 sampled mid-settle = midair voxel that
 		# removed nothing walkable but still dirtied the region hash, and if the
 		# player ever dipped under y=0 the data API reads void-AIR and the reload

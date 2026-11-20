@@ -47,27 +47,43 @@ func set_crack_stage(stage: int) -> void:
 	if stage <= 0:
 		_apply()
 		return
-	# Deterministic crack pattern: a set of radial-ish polylines from the
-	# center, count and length grow with stage. No RNG (fully deterministic
-	# from stage alone).
+	# M9-POLISH 2 (Mike 11-20 review): the worker's pattern was evenly-spread
+	# RADIAL spokes + perpendicular cross-branches = "spider web growing on
+	# the side". Replaced with jagged GROWING fissures: per-line direction +
+	# per-segment wobble come from a deterministic hash of the line index
+	# only (never the stage), so stage k+1 extends stage k's polylines along
+	# identical paths — cracks GROW outward like the vanilla break anim,
+	# not a whole new web every stage. Golden-angle spread kills the
+	# even-spoke symmetry tell.
 	var c := Vector2(TEX_SIZE * 0.5, TEX_SIZE * 0.5)
 	var lines := 3 + stage  # stage1 -> 4 lines, stage9 -> 12
-	var reach := float(TEX_SIZE * 0.5) * (0.30 + 0.70 * (float(stage) / 9.0))
+	var reach := float(TEX_SIZE * 0.5) * 0.82
+	var segs_total := 2 + stage  # segments drawn this stage (grows 3->11)
 	for i in lines:
-		# spread angles evenly with a stage-dependent offset so each stage
-		# adds visible new cracks rather than re-painting the same ones.
-		var ang := (TAU * float(i) / float(lines)) + float(stage) * 0.37  # M9-FIX: TWO_PI isn't a Godot global; TAU is
+		var ang := (float(i) * 2.39996) + _hash(i) * 0.0002  # golden angle + jitter
 		var dir := Vector2(cos(ang), sin(ang))
-		var p0 := c
-		var p1 := c + dir * reach
-		_draw_line(p0, p1, 0.55 + 0.05 * float(stage))
-		# a short branch off the midpoint for a fractured look
-		var mid := c + dir * reach * 0.5
-		var bang := Vector2(-sin(ang), cos(ang))
-		var branch_len := reach * (0.20 + 0.10 * float(stage))
-		_draw_line(mid, mid + bang * branch_len, 0.5)
-		_draw_line(mid, mid - bang * branch_len, 0.5)
+		var p := c
+		for s in segs_total:
+			var step_len := reach / 11.0  # constant step -> smooth growth
+			# deterministic perpendicular wobble per (line,segment)
+			var w := ((_hash(i * 31 + s) % 201) - 100) / 100.0
+			var perp := Vector2(-dir.y, dir.x)
+			var np := p + dir * step_len + perp * step_len * 0.65 * w
+			_draw_line(p, np, 0.62)
+			p = np
+			# one short offshoot on alternating segments, appears once the
+			# wobble has grown deep enough (stage-gated, path-stable)
+			if s > 0 and (i + s) % 3 == 0 and s <= segs_total - 2:
+				var bang := Vector2(cos(ang + 1.1 + _hash(i * 7 + s) * 0.0004), sin(ang + 1.1))
+				var bl := step_len * 1.4
+				_draw_line(p, p + bang * bl, 0.55)
 	_apply()
+
+
+static func _hash(n: int) -> int:
+	# cheap deterministic mixer (no RNG state; capture-reproducible by law)
+	var x := (n * 1103515245 + 12345) & 0x7fffffff
+	return (x >> 8) & 0xffff
 
 
 func _draw_line(a: Vector2, b: Vector2, alpha: float) -> void:

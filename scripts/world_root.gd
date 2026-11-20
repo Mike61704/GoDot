@@ -370,7 +370,10 @@ func _spawn_break_particles() -> void:
 	_particles.emitting = false
 	_particles.amount = 64            # max simultaneous chips (table max is 24)
 	_particles.lifetime = 0.6
-	_particles.one_shot = false
+	_particles.one_shot = true        # M9-polish 1: was false => a one-shot
+	# looping every lifetime — chips exploded, died at 0.6 s, then RE-EXPLODED
+	# from the same fixed seed forever = the "blob that animates indefinitely"
+	# Mike saw. restart() in _break_mine re-arms one burst per break; done.
 	_particles.explosiveness = 1.0    # emit all at once (burst on break)
 	_particles.use_fixed_seed = true
 	_particles.seed = 1109            # deterministic seed (capture-reproducible)
@@ -510,7 +513,11 @@ func _break_mine(cell: Vector3i, block_id: int) -> void:
 	_crack_stage = 0
 	if _crack != null:
 		_crack.set_crack_stage(0)
-		_crack.visible = false
+		_crack.visible = false  # M9-polish 3: success path never hid the
+		# decal — the stage-9 web stayed parked half a block in front of the
+		# collapsed face forever (ghost crack floating in the fresh hole).
+		# (M9-polish 1 = particles one_shot; M9-polish 2 = jagged crack
+		# pattern in crack_overlay.gd replacing the radial spider-web.)
 
 
 func _physics_process(delta: float) -> void:

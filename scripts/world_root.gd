@@ -150,6 +150,20 @@ var rd: Dictionary = {}                 # primary region (0,0) — M2 API kept
 var player: CharacterBody3D = null
 var build_ms := 0.0                     # legacy: sync window build time
 var _cols := {}                         # Vector2i world-chunk-col -> {mi, cs, node, cell}
+# M9 (t_b6f138cb): first-person arm + hold-to-mine + crack + particles.
+# Spawned ONLY on the interactive path (show_hud == true) so every
+# scripted/capture/movie harness keeps its exact pre-M9 pixels.
+var _arm_view: Node3D = null            # ArmView (camera child)
+var _crack: Node3D = null               # CrackOverlay (world-root child)
+var _particles: GPUParticles3D = null   # break chips (world-root child)
+var _swing := ArmSwing.new()            # swing state machine (headless-testable)
+var _mine_t := 0.0                      # seconds held on current target block
+var _mine_cell := Vector3i(-999999, -999999, -999999)  # block being mined
+var _mine_n := Vector3i.ZERO
+var _mine_block_id := 0                 # block id being mined
+var _crack_stage := 0                   # current crack overlay stage (0..9)
+var _lmb_prev := false                 # prev-frame LMB state (swing edge detect)
+var _chip_mat: StandardMaterial3D = null  # break-chip material (tinted per block)
 
 # streaming bookkeeping (only meaningful when streaming == true)
 var regions: Dictionary = {}            # Vector2i(rx, rz) -> RegionData
@@ -296,6 +310,12 @@ func _ready() -> void:
 		hud = GameHUD.new()
 		hud.setup(self, player)
 		add_child(hud)
+		# M9: first-person arm + hold-to-mine + crack overlay + break
+		# particles. Interactive path ONLY (show_hud), so every scripted
+		# capture/movie harness keeps its pre-M9 pixels exactly.
+		_spawn_arm_view()
+		_spawn_crack()
+		_spawn_break_particles()
 	if streaming:
 		if _thr_resolved:
 			# Warm every lazily-created material + the texture atlas on the MAIN
@@ -312,7 +332,184 @@ func _ready() -> void:
 	_win.size_changed.connect(func():
 		print("M6E_WIN size_changed t=%d size=%s" % [Time.get_ticks_msec(), str(_win.size)])
 	)
+
+# ---- M9 (t_b6f138cb): first-person arm + hold-to-mine + crack + particles ----
+#
+# All of this is spawned ONLY on the interactive path (show_hud == true) so
+# every scripted/capture/movie harness keeps its exact pre-M9 pixels. The
+# arm is a camera child (purely visual — no collision, no shadow); the crack
+# overlay and break-particles are world-root children so they live in world
+# space (they track the aimed block, not the camera).
+
+func _spawn_arm_view() -> void:
+	var cam := player.camera()
+	_arm_view = ArmView.new()
+	_arm_view.name = "ArmView"
+	# setup() BEFORE add_child (WorldRoot._ready pattern) so the mesh is
+	# built against live references before the node enters the tree.
+	_arm_view.setup()
+	cam.add_child(_arm_view)
+
+
+func _spawn_crack() -> void:
+	_crack = CrackOverlay.new()
+	_crack.name = "CrackOverlay"
+	add_child(_crack)
+
+
+func _spawn_break_particles() -> void:
+	# GPUParticles3D break chips. Count comes from the per-block table
+	# (Blocks.particle_count), colors from the block palette. Emitted
+	# on break; the gate asserts COUNT+colors, not exact positions, so a
+	# fixed seed is NOT required (spec: "deterministic-seed optional"). We
+	# still set use_fixed_seed for a reproducible capture frame.
+	_particles = GPUParticles3D.new()
+	_particles.name = "BreakParticles"
+	_particles.emitting = false
+	_particles.amount = 64            # max simultaneous chips (table max is 24)
+	_particles.lifetime = 0.6
+	_particles.one_shot = false
+	_particles.explosiveness = 1.0    # emit all at once (burst on break)
+	_particles.use_fixed_seed = true
+	_particles.seed = 1109            # deterministic seed (capture-reproducible)
+	# Motion lives in the process_material (GPUParticles3D has no direct
+	# direction/spread/velocity members — those are on the process material).
+	var pmat := ParticleProcessMaterial.new()
+	pmat.direction = Vector3(0, 1, 0)
+	pmat.spread = 60.0
+	pmat.initial_velocity_min = 1.5
+	pmat.initial_velocity_max = 3.0
+	pmat.gravity = Vector3(0, -9.8, 0)
+	pmat.scale_min = 0.15
+	pmat.scale_max = 0.25
+	_particles.process_material = pmat
+	# A small box mesh as the chip shape (mesh = the GPUParticles3D field).
+	var chip := BoxMesh.new()
+	chip.size = Vector3(1, 1, 1)
+	var chip_mat := StandardMaterial3D.new()
+	chip_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	chip_mat.albedo_color = Color.WHITE
+	chip_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	chip.material = chip_mat
+	_chip_mat = chip_mat
+	_particles.mesh = chip
+	add_child(_particles)
+
+# Advance the swing visual + hold-to-mine each physics step. Called from
+# _physics_process on the interactive path. `delta` is the physics step.
+func _m9_tick(delta: float) -> void:
+	if player == null:
+		return
+	# 1) Swing visual: host owns the clock; ArmSwing owns the state machine.
+	#    Trigger a swing on the LMB press edge (start of a mining hold or a
+	#    re-aim); then advance. hspeed = player horizontal speed (reused).
+	var lmb := Input.is_action_pressed("break_block")
+	if lmb and not _lmb_prev:
+		# LMB press edge: fire the swing (state machine handles cooldown).
+		_swing.begin_swing()
+		# # M8-HOOK: play swing whoosh sfx here (M8 sound id table)
+		# M8-HOOK: sfx swing-whoosh
+	if lmb:
+		_swing.tick(delta)
+	_lmb_prev = lmb
+	var hspeed := Vector2(player.velocity.x, player.velocity.z).length()
+	if _arm_view != null:
+		_arm_view.tick_swing(delta, hspeed, _swing.state() == "swing")
+	# 2) Hold-to-mine: accumulate while LMB is held and a block is aimed.
+	var held := Input.is_action_pressed("break_block")
+	var ray := _raycast_voxel()
+	if held and not ray.is_empty():
+		var cell: Vector3i = ray["block"]
+		var block_id := get_block_world(cell.x, cell.y, cell.z)
+		if block_id > 0 and block_id != Blocks.WATER:
+			if cell != _mine_cell:
+				# New target block: reset the mine timer + crack stage.
+				_mine_cell = cell
+				_mine_block_id = block_id
+				_mine_t = 0.0
+				_mine_n = ray["normal"]
+				_crack_stage = 0
+				_mine_retarget()
+			_mine_t += delta
+			# Update crack overlay stage from hold progress (centralized in
+			# Blocks.crack_stage — the gate's source of truth).
+			var bt := Blocks.break_time(block_id)
+			if bt > 0.0:
+				_mine_n = ray["normal"]
+				var new_stage := Blocks.crack_stage(_mine_t, bt)
+				new_stage = clampi(new_stage, 0, 9)
+				if new_stage != _crack_stage:
+					_crack_stage = new_stage
+					if _crack != null:
+						_crack.set_crack_stage(_crack_stage)
+						_crack.place_at(cell, _mine_n)
+						_crack.visible = true
+			# Completion: break the block when the timer crosses break_time.
+			if _mine_t >= bt and bt > 0.0:
+				_break_mine(cell, block_id)
+		else:
+			# Aim at a non-breakable block: no mining, clear overlay.
+			_mine_cancel()
+	else:
+		# LMB released OR no breakable block aimed: stop mining + clear.
+		if _mine_t > 0.0 or _crack_stage > 0:
+			_mine_cancel()
+
+
+## Called when the aimed breakable block changes mid-hold: reset timer +
+## move the crack overlay to the new face.
+func _mine_retarget() -> void:
+	if _crack != null and _mine_cell != Vector3i(-999999, -999999, -999999):
+		_crack.set_crack_stage(0)
+		_crack.place_at(_mine_cell, _mine_n)
+		_crack.visible = true
+
+
+## LMB released / no breakable block: clear timer + overlay (no break).
+func _mine_cancel() -> void:
+	_mine_t = 0.0
+	_mine_cell = Vector3i(-999999, -999999, -999999)
+	_mine_block_id = 0
+	_crack_stage = 0
+	if _crack != null:
+		_crack.set_crack_stage(0)
+		_crack.visible = false
+
+
+## A block's break_time was reached: break it + fire break particles.
+func _break_mine(cell: Vector3i, block_id: int) -> void:
+	var n := _mine_n
+	# Actually break the block via the existing edit path.
+	edit_block(cell, 0, n)
+	# Fire break-particles at the block center, colored from the palette.
+	if _particles != null:
+		var center := Vector3(float(cell.x) + 0.5, float(cell.y) + 0.5, float(cell.z) + 0.5)
+		_particles.global_position = center
+		# Color the chips from the block palette (deterministic per block id).
+		# Tint the shared chip material albedo so every emitted chip reads as
+		# the broken block's color (gate verifies COUNT + colors).
+		var col := Blocks.color(block_id)
+		if _chip_mat != null:
+			_chip_mat.albedo_color = col
+		_particles.restart()
+	# # M8-HOOK: play break sfx here (M8 sound id table)
+	# M8-HOOK: sfx break at (cell, block_id)
+	# Clear the mine state (block is gone).
+	_mine_t = 0.0
+	_mine_cell = Vector3i(-999999, -999999, -999999)
+	_mine_block_id = 0
+	_crack_stage = 0
+	if _crack != null:
+		_crack.set_crack_stage(0)
+		_crack.visible = false
+
+
 func _physics_process(delta: float) -> void:
+	# M9: first-person arm + hold-to-mine tick (interactive path only).
+	# Guarded: scripted/capture paths never spawn these, so this is a no-op
+	# there and their physics cadence is unchanged.
+	if show_hud and player != null:
+		_m9_tick(delta)
 	# M6e-CANARY: fingerprint region-0 block bytes; scream if ANY writer
 	# mutates them outside edit_block (which self-logs). Catches the
 	# between-click clobberer that the tell caught red-handed on Mike's
@@ -1913,3 +2110,48 @@ func _join_inflight(deadline_ms: int = 4000) -> void:
 	_gen_inflight.clear()
 	_col_inflight.clear()
 	
+
+## ---- M9 (t_b6f138cb): gate surface (headless arm_test.gd reads these) ----
+##
+## These read-only accessors let the headless gate assert the M9 state
+## machine, break_time table, crack-stage curve, and per-block particle
+## counts WITHOUT spawning a camera/particles (they are pure reads of
+## ArmSwing + Blocks, so they work even when show_hud is false).
+
+## Current swing state machine snapshot (ArmSwing).
+func m9_swing_state() -> Dictionary:
+	return _swing.state()
+
+## Current hold-to-mine snapshot (host clock + stage + target block).
+func m9_mine_state() -> Dictionary:
+	return {
+		"t": _mine_t,
+		"stage": _crack_stage,
+		"cell": _mine_cell,
+		"block_id": _mine_block_id,
+	}
+
+## Per-block break-chip particle counts, straight from the table
+## (Blocks.particle_count). The gate asserts these exact values.
+func m9_break_counts() -> Dictionary:
+	return {
+		"grass": Blocks.particle_count(Blocks.Id.GRASS),
+		"dirt": Blocks.particle_count(Blocks.Id.DIRT),
+		"stone": Blocks.particle_count(Blocks.Id.STONE),
+		"sand": Blocks.particle_count(Blocks.Id.SAND),
+		"log": Blocks.particle_count(Blocks.Id.LOG),
+		"leaf": Blocks.particle_count(Blocks.Id.LEAF),
+		"water": Blocks.particle_count(Blocks.Id.WATER),
+	}
+
+## Break_time table, straight from Blocks (the single M10 multiplier hook).
+func m9_break_times() -> Dictionary:
+	return {
+		"grass": Blocks.break_time(Blocks.Id.GRASS),
+		"dirt": Blocks.break_time(Blocks.Id.DIRT),
+		"stone": Blocks.break_time(Blocks.Id.STONE),
+		"sand": Blocks.break_time(Blocks.Id.SAND),
+		"log": Blocks.break_time(Blocks.Id.LOG),
+		"leaf": Blocks.break_time(Blocks.Id.LEAF),
+		"water": Blocks.break_time(Blocks.Id.WATER),
+	}

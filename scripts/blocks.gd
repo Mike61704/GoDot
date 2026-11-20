@@ -35,6 +35,35 @@ const PALETTE: Array[Color] = [
 # ASCII symbols for debug dumps (tests, dev HUD).
 const CHARS: String = ".gd#s~l*"
 
+## M9 (t_b6f138cb): hold-to-mine break times in SECONDS, per block class.
+## Flat constants table = the single source of truth the gate hashes.
+## M10 tool-speed hook: break_time() is the ONE place mining reads these —
+## a tool multiplier divides the return value (see docs/M9_HANDOFF.md).
+## Water is n/a (not breakable) and returns -1.
+const BREAK_TIME: Dictionary = {
+	"grass": 0.5,
+	"dirt": 0.5,
+	"stone": 1.2,
+	"sand": 0.5,
+	"wood": 0.9,
+	"leaf": 0.2,
+	"water": -1.0,
+}
+
+## M9: break-chip particle count per block id (gate: spawn count == table).
+const PARTICLE_COUNT: Dictionary = {
+	"grass": 24,
+	"dirt": 24,
+	"stone": 20,
+	"sand": 24,
+	"wood": 20,
+	"leaf": 16,
+	"water": 0,
+}
+
+## M9: crack overlay stages (deterministic 10-stage pattern).
+const CRACK_STAGES := 10
+
 static func color(id: int) -> Color:
 	return PALETTE[id] if id >= 0 and id < COUNT else Color.MAGENTA
 
@@ -51,3 +80,46 @@ static func is_solid(id: int) -> bool:
 
 static func is_fluid(id: int) -> bool:
 	return id == Id.WATER
+
+## M9: seconds of continuous hold needed to break block id.
+## -1 = not breakable (water/air). Single lookup for the M10 multiplier.
+static func break_time(id: int) -> float:
+	match id:
+		Id.GRASS: return 0.5
+		Id.DIRT: return 0.5
+		Id.STONE: return 1.2
+		Id.SAND: return 0.5
+		Id.LOG: return 0.9
+		Id.LEAF: return 0.2
+		_: return -1.0
+
+static func break_time_name(id: int) -> String:
+	match id:
+		Id.GRASS: return "grass"
+		Id.DIRT: return "dirt"
+		Id.STONE: return "stone"
+		Id.SAND: return "sand"
+		Id.LOG: return "wood"
+		Id.LEAF: return "leaf"
+		_: return "water"
+
+## M9: break-chip particle count for block id (0 = none).
+static func particle_count(id: int) -> int:
+	match id:
+		Id.GRASS: return 24
+		Id.DIRT: return 24
+		Id.STONE: return 20
+		Id.SAND: return 24
+		Id.LOG: return 20
+		Id.LEAF: return 16
+		_: return 0
+
+## M9: crack stage 0..9 from hold elapsed t and break_time bt.
+## Deterministic: same (t, bt) -> same stage, always.
+## stage = floor(clamp(t/bt, 0, 1) * 10), clamped to [0, 9].
+## bt <= 0 (non-breakable) always returns 0.
+static func crack_stage(t: float, bt: float) -> int:
+	if bt <= 0.0:
+		return 0
+	var p := clampf(t / bt, 0.0, 1.0)
+	return clampi(int(floorf(p * 10.0)), 0, 9)

@@ -37,6 +37,11 @@ var _want_captured := true
 
 @onready var _camera: Camera3D = $Camera3D
 
+## M9: public accessor for the view-model arm (WorldRoot parents the arm
+## to the camera). Returns the Camera3D, or null before _ready.
+func camera() -> Camera3D:
+	return _camera
+
 
 func _ready() -> void:
 	if not external_drive:

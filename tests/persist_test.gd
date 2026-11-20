@@ -16,6 +16,7 @@ const GDR := "res://artifacts/persist/r_1337_0.gdr"
 
 
 func _initialize() -> void:
+	print("BUILD_STAMP persist_test revision=%s" % OS.get_environment("MIKE_BUILD_SHA"))
 	DirAccess.make_dir_recursive_absolute("res://artifacts/persist")
 	var is_run1 := not FileAccess.file_exists(F1)
 	var rd: Dictionary

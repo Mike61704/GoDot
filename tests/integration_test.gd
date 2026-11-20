@@ -20,6 +20,7 @@ const PLAYER_SCENE := preload("res://scenes/player.tscn")
 
 
 func _initialize() -> void:
+	print("BUILD_STAMP integration_test revision=%s" % OS.get_environment("MIKE_BUILD_SHA"))
 	var t0 := Time.get_ticks_usec()
 	var rd := WorldGen.generate_region(WRG.SEED, 0, 0)
 	var gen_ms := (Time.get_ticks_usec() - t0) / 1000.0

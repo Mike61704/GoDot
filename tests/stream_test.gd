@@ -69,6 +69,7 @@ static func _wipe_dir(path: String) -> void:
 
 
 func _initialize() -> void:
+	print("BUILD_STAMP stream_test revision=%s" % OS.get_environment("MIKE_BUILD_SHA"))
 	DirAccess.make_dir_recursive_absolute("res://artifacts")
 	if not FileAccess.file_exists(F1):
 		_wipe_dir(SAVE_DIR)  # run 1 starts from clean files

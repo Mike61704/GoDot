@@ -41,6 +41,7 @@ func _initialize() -> void:
 	root.add_child(wr)
 	_world = wr
 	_check_swing_state_machine()
+	_check_swing_hold_cycle()
 	_check_break_time_table()
 	_check_crack_stage_deterministic()
 	_check_particle_counts()
@@ -127,6 +128,48 @@ func _check_swing_state_machine() -> void:
 # ---------------------------------------------------------------------------
 # 2. break_time table exact values.
 # ---------------------------------------------------------------------------
+## M9-polish 4 (Mike 11-20): held LMB must keep the fist punching —
+## cooldown flows back into SWING while held, ~3 swings across a 1.2 s
+## stone block, and release lands the machine in idle and STAYS idle.
+func _check_swing_hold_cycle() -> void:
+	var swing = ArmSwing.new()
+	swing.set_held(true)
+	swing.begin_swing()
+	var edges := 0
+	var saw_second_swing := false
+	var was_idle := false
+	for i in 120:  # 2.0 s of held punching
+		var done: bool = swing.tick(1.0 / 60.0)
+		if done:
+			edges += 1
+		if swing.state() == "idle":
+			was_idle = true
+		if i > 40 and swing.state() == "swing":
+			saw_second_swing = true
+	# expect ~3 completed swings in 2 s (cycle 0.55 s); anti-freeze:
+	# must NOT have gone idle while held, must have re-entered swing
+	if edges < 3 or edges > 4:
+		_bad("hold cycle: expected 3-4 swing completions in 2 s, got %d" % edges)
+	else:
+		_ok("hold cycle: %d swings in 2 s (cadence 0.55 s)" % edges)
+	if was_idle:
+		_bad("hold cycle: went idle while still held (arm froze mid-mine)")
+	else:
+		_ok("hold cycle: never idles while held")
+	if saw_second_swing:
+		_ok("hold cycle: cooldown re-enters swing")
+	else:
+		_bad("hold cycle: no second swing while held")
+	# release: after the in-flight phase completes it must settle to idle
+	swing.set_held(false)
+	for i in 60:
+		swing.tick(1.0 / 60.0)
+	if swing.state() == "idle":
+		_ok("release settles to idle")
+	else:
+		_bad("release did not settle: " + str(swing.state()))
+
+
 func _check_break_time_table() -> void:
 	# Expected per spec: dirt/sand 0.5, wood/log 0.9, stone 1.2, leaves 0.2,
 	# grass (dirt-family) 0.5, water n/a (-1).

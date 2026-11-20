@@ -412,6 +412,10 @@ func _m9_tick(delta: float) -> void:
 	#    M9-FIX (orchestrator 11-20): begin_swing fires from _unhandled_input
 	#    (the handler is the only place that sees the true press edge vs the
 	#    capture flip). Here we only ADVANCE the machine every physics step.
+	# M9-polish 4: resync held EVERY tick (single source: _lmb_held AND
+	# captured()) so an ESC-lost-capture or focus loss can never leave the
+	# fist punching on its own in an uncaptured menu.
+	_swing.set_held(_lmb_held and player.captured())
 	_swing.tick(delta)
 	var hspeed := Vector2(player.velocity.x, player.velocity.z).length()
 	if _arm_view != null:
@@ -1854,6 +1858,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if player.captured():
 			if event.button_index == MOUSE_BUTTON_LEFT:
 				_lmb_held = true
+				_swing.set_held(true)
 			elif event.button_index == MOUSE_BUTTON_RIGHT:
 				_rmb_held = true
 		if not player.captured():
@@ -1894,6 +1899,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# forever, turning every later aim() into a look-drag.
 		if event.button_index == MOUSE_BUTTON_LEFT or (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
 			_lmb_held = false
+			_swing.set_held(false)
 		elif event.button_index == MOUSE_BUTTON_RIGHT or (event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
 			_rmb_held = false
 

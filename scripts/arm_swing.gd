@@ -26,12 +26,21 @@ const COOLDOWN_DURATION := 0.2
 
 var _t := 0.0          # seconds elapsed in the current phase
 var _phase := "idle"
+var _held := false     # M9-polish 4 (Mike 11-20): while held, cooldown
+# flows straight back into SWING — the fist punches continuously during a
+# hold-to-mine instead of freezing mid-air. Cycle = 0.55 s -> stone (1.2 s)
+# gets ~3 swings from first punch to pop, exactly the requested cadence.
 
 func state() -> String:
 	return _phase
 
 func is_swinging() -> bool:
 	return _phase == "swing"
+
+## Host declares whether LMB is currently held (press/release edges +
+## capture gate). Pure timing: the machine never reads Input itself.
+func set_held(h: bool) -> void:
+	_held = h
 
 ## Start a swing. Returns true iff it actually started (was idle).
 func begin_swing() -> bool:
@@ -52,8 +61,12 @@ func tick(delta: float) -> bool:
 				return true
 		"cooldown":
 			if _t >= COOLDOWN_DURATION:
-				_phase = "idle"
-				_t = 0.0
+				if _held:
+					_phase = "swing"   # keep punching (M9-polish 4)
+					_t = 0.0
+				else:
+					_phase = "idle"
+					_t = 0.0
 	return false
 
 ## Gate-surface snapshot (WorldRoot.m9_swing_state).

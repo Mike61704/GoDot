@@ -1346,7 +1346,7 @@ func _dispatch_work(t0: int) -> void:
 	var dispatched := 0
 	while not _col_q.is_empty() and _col_inflight.size() < col_worker_cap and dispatched < 64:
 		var wk := _pop_nearest_col()
-		var cell2 := Vector2i(wk.x >> 8, wk.y >> 8)
+		var cell2 := Vector2i(wk.x >> 4, wk.y >> 4)  # M6e-FIX: wk is a 16-block CHUNK-column key; >>8 (M5a) computed a bogus region cell -> every far column 'unloaded' + died silently (1280 skips/boot)
 		if not regions.has(cell2):
 			continue  # region unloaded; the queue entry simply dies here
 		var slot2 := {}

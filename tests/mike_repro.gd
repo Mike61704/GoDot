@@ -43,14 +43,22 @@ func click(pos: Vector2) -> void:
 	button(pos, false)
 	await frames(2)
 
-## M9: hold-to-mine replaced click-break. Clicks at crosshair still fire
-## (press = swing + arm), but a break needs a real hold: 90 frames = 1.5s
-## covers stone's 1.2s break_time with margin.
-func hold_click(pos: Vector2) -> void:
+## M9-FIX v4: a human stops holding the instant the block pops; the fixed
+## 90-frame hold tunneled into the NEXT block (correct game behavior, wrong
+## probe: it broke 3 blocks per "single" break and starved later stages).
+## Poll target cell -> AIR, release immediately, settle 4 frames.
+func hold_until_broken(pos: Vector2, target: Vector3i) -> void:
 	button(pos, true)
-	await frames(90)
+	var gone := false
+	for i in 25:  # 25 x 6 frames = 150 frames = 2.5 s ceiling (> stone 1.2 s)
+		for j in 6:
+			await physics_frame
+		if wr.get_block_world(target.x, target.y, target.z) == int(Blocks.Id.AIR):
+			gone = true
+			break
 	button(pos, false)
 	await frames(4)
+	print("MIKE_HOLD target=%s gone=%s" % [str(target), str(gone)])
 
 func gui_click(name_: String) -> void:
 	var b := current_scene.find_child(name_, true, false) as Button
@@ -163,7 +171,7 @@ func _run() -> void:
 		await capture("%d_native_before" % (i + 1))
 		var before := await capture("%d_before" % (i + 1), true)
 		var ec: int = wr._edit_counter
-		await hold_click(Vector2(640, 400))
+		await hold_until_broken(Vector2(640, 400), b)
 		await frames(3)
 		await capture("%d_native_after" % (i + 1))
 		var after := await capture("%d_after" % (i + 1), true)

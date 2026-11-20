@@ -1837,12 +1837,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		# authoritative (headless dummy server never reports engine CAPTURED).
 		# M6e-TRACE: fires on EVERY click, both capture states (MUST stay unconditional)
 		print("M6E_CLICK btn=%d captured=%s engine_cap=%s" % [event.button_index, str(player.captured()), str(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)])
-		# M9-FIX (orchestrator 11-20): feed the real mouse-button state to
-		# _m9_tick ONLY for clicks taken while captured. project.godot has no
-		# "break_block" action (worker's is_action_pressed poll was dead code)
-		# and player flips capture BEFORE this handler runs (Controls get
-		# input first) — so the M4 "first click only re-arms, never edits"
-		# law now lives in this captured() gate, not below it.
+		# M9-FIX v3 (orchestrator 11-20): feed real mouse state to _m9_tick.
+		# player.captured() is the INTENT flag: false after ESC until the
+		# first click re-arms it (player.gd) — so gating held-flags on it IS
+		# the M4 first-click law (re-arm click never arms held-mining).
 		if player.captured():
 			if event.button_index == MOUSE_BUTTON_LEFT:
 				_lmb_held = true
@@ -1851,12 +1849,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if not player.captured():
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			# Swing fires HERE (not on _m9_tick's edge): capture flips on
-			# this very press, so the physics-tick edge detector can never
-			# see it. State machine still enforces cooldown.
+			# Swing fires HERE (not on _m9_tick's edge): physics-tick edges
+			# miss the press frame. State machine still enforces cooldown.
 			_swing.begin_swing()
 			# M8-HOOK: sfx swing-whoosh
-			# M9: hold-to-mine replaced click-break for breakable blocks.
 			# If the aimed voxel has a break_time, _m9_tick owns the break
 			# (timer+crack+particles). Non-breakable targets (air/bedrock-
 			# class) keep the legacy instant path so place/clear flows and

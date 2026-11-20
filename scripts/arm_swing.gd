@@ -1,43 +1,61 @@
 class_name ArmSwing
+extends RefCounted
 ## M9 (t_b6f138cb): first-person arm swing state machine.
 ##
-## Deterministic on a tick clock: the host accumulates the physics delta
-## into a monotone clock and passes it to tick() every physics step, so
-## headless (fixed 60 Hz physics) and windowed runs take the same
-## transitions for the same call sequence.
+## Contract (shared by tests/arm_test.gd AND WorldRoot._m9_tick — both were
+## written against THIS shape; the worker's first draft diverged, orchestrator
+## unified them 11-20 14:58):
 ##
-##   IDLE --try_start_swing()--> SWING --after SWING_DURATION tick--> IDLE
+##   IDLE --begin_swing()--> SWING(0.35s) --auto--> COOLDOWN(0.2s) --auto--> IDLE
 ##
-## try_start_swing() during SWING returns false (cooldown honored): no
-## re-trigger until the swing finishes and the machine is IDLE again.
-## The visual punch (transform tween) is owned by the host (player.gd);
-## this class only tracks the state + timing so gates can assert the
-## machine without a rendered camera.
+## * state() -> String: "idle" | "swing" | "cooldown" (gate asserts on these).
+## * begin_swing(): starts a swing only from IDLE. During SWING and COOLDOWN
+##   it is ignored (swing pacing / anti spam-fire).
+## * tick(delta): advance the machine by one physics step's delta. Returns
+##   true exactly on the tick that SWING -> COOLDOWN happens (completion edge
+##   for effects). The host feeds raw deltas; the machine integrates its own
+##   clock, so headless (fixed 60Hz) and windowed runs match for identical
+##   call sequences.
+## * snapshot(): Dictionary for the WorldRoot gate surface (m9_swing_state).
+##
+## Visual punch (transform tween) is owned by ArmView; this class is pure
+## state + timing so headless gates can assert without a camera.
 
 const SWING_DURATION := 0.35
-const IDLE := 0
-const SWING := 1
+const COOLDOWN_DURATION := 0.2
 
-var state := IDLE
-var _end := 0.0
+var _t := 0.0          # seconds elapsed in the current phase
+var _phase := "idle"
 
-## Returns true iff a swing actually STARTED (IDLE -> SWING).
-func try_start_swing(now: float) -> bool:
-	if state == SWING:
-		return false
-	state = SWING
-	_end = now + SWING_DURATION
-	return true
-
-## Advance the machine; returns true iff a transition to IDLE happened
-## THIS tick (host can use the true edge for completion effects).
-func tick(now: float) -> bool:
-	if state != SWING:
-		return false
-	if now >= _end:
-		state = IDLE
-		return true
-	return false
+func state() -> String:
+	return _phase
 
 func is_swinging() -> bool:
-	return state == SWING
+	return _phase == "swing"
+
+## Start a swing. Returns true iff it actually started (was idle).
+func begin_swing() -> bool:
+	if _phase != "idle":
+		return false
+	_phase = "swing"
+	_t = 0.0
+	return true
+
+## Advance one physics step. True only on the swing-completion edge.
+func tick(delta: float) -> bool:
+	_t += delta
+	match _phase:
+		"swing":
+			if _t >= SWING_DURATION:
+				_phase = "cooldown"
+				_t = 0.0
+				return true
+		"cooldown":
+			if _t >= COOLDOWN_DURATION:
+				_phase = "idle"
+				_t = 0.0
+	return false
+
+## Gate-surface snapshot (WorldRoot.m9_swing_state).
+func snapshot() -> Dictionary:
+	return {"state": _phase, "t": _t, "swing_dur": SWING_DURATION, "cooldown_dur": COOLDOWN_DURATION}

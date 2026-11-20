@@ -163,6 +163,8 @@ var _mine_n := Vector3i.ZERO
 var _mine_block_id := 0                 # block id being mined
 var _crack_stage := 0                   # current crack overlay stage (0..9)
 var _lmb_prev := false                 # prev-frame LMB state (swing edge detect)
+var _lmb_held := false                 # real LMB state, fed by _unhandled_input (no "break_block" action exists)
+var _rmb_held := false                 # real RMB state, same source (place = instant on press; swing on either edge)
 var _chip_mat: StandardMaterial3D = null  # break-chip material (tinted per block)
 
 # streaming bookkeeping (only meaningful when streaming == true)
@@ -342,7 +344,7 @@ func _ready() -> void:
 # space (they track the aimed block, not the camera).
 
 func _spawn_arm_view() -> void:
-	var cam := player.camera()
+	var cam := player.get_node("Camera3D") as Camera3D
 	_arm_view = ArmView.new()
 	_arm_view.name = "ArmView"
 	# setup() BEFORE add_child (WorldRoot._ready pattern) so the mesh is
@@ -392,7 +394,10 @@ func _spawn_break_particles() -> void:
 	chip_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	chip.material = chip_mat
 	_chip_mat = chip_mat
-	_particles.mesh = chip
+	# M9-FIX (orchestrator 11-20): GPUParticles3D has NO .mesh member — the
+	# drawn shape is draw_pass_1 (typed Mesh, NOT MeshInstance3D: the
+	# *_INSTANCE members take nodes, the draw_pass_* members take meshes).
+	_particles.draw_pass_1 = chip
 	add_child(_particles)
 
 # Advance the swing visual + hold-to-mine each physics step. Called from
@@ -401,29 +406,29 @@ func _m9_tick(delta: float) -> void:
 	if player == null:
 		return
 	# 1) Swing visual: host owns the clock; ArmSwing owns the state machine.
-	#    Trigger a swing on the LMB press edge (start of a mining hold or a
-	#    re-aim); then advance. hspeed = player horizontal speed (reused).
-	var lmb := Input.is_action_pressed("break_block")
-	if lmb and not _lmb_prev:
-		# LMB press edge: fire the swing (state machine handles cooldown).
-		_swing.begin_swing()
-		# # M8-HOOK: play swing whoosh sfx here (M8 sound id table)
-		# M8-HOOK: sfx swing-whoosh
-	if lmb:
-		_swing.tick(delta)
-	_lmb_prev = lmb
+	#    M9-FIX (orchestrator 11-20): begin_swing fires from _unhandled_input
+	#    (the handler is the only place that sees the true press edge vs the
+	#    capture flip). Here we only ADVANCE the machine every physics step.
+	_swing.tick(delta)
 	var hspeed := Vector2(player.velocity.x, player.velocity.z).length()
 	if _arm_view != null:
-		_arm_view.tick_swing(delta, hspeed, _swing.state() == "swing")
+		_arm_view.tick_swing(delta, hspeed, _swing.is_swinging())
 	# 2) Hold-to-mine: accumulate while LMB is held and a block is aimed.
-	var held := Input.is_action_pressed("break_block")
-	var ray := _raycast_voxel()
+	var held := _lmb_held
+	var cam9 := player.get_node("Camera3D") as Camera3D
+	var ray: Dictionary = {}
+	if cam9 != null:
+		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH)
 	if held and not ray.is_empty():
 		var cell: Vector3i = ray["block"]
 		var block_id := get_block_world(cell.x, cell.y, cell.z)
-		if block_id > 0 and block_id != Blocks.WATER:
-			if cell != _mine_cell:
-				# New target block: reset the mine timer + crack stage.
+		if block_id > 0 and block_id != Blocks.Id.WATER:
+			if cell != _mine_cell or _mine_block_id == 0:
+				# M9-FIX (orchestrator): also re-target when _break_mine just
+				# cleared state but the hold now aims at a NEW face (mining a
+				# wall inward). Without the id check, re-target only worked
+				# when the crosshair cell changed, not when the same cell
+				# became a fresh block face after collapse.
 				_mine_cell = cell
 				_mine_block_id = block_id
 				_mine_t = 0.0
@@ -480,7 +485,8 @@ func _mine_cancel() -> void:
 func _break_mine(cell: Vector3i, block_id: int) -> void:
 	var n := _mine_n
 	# Actually break the block via the existing edit path.
-	edit_block(cell, 0, n)
+	# M9-FIX (orchestrator): edit_block's real signature is (x, y, z, id).
+	edit_block(cell.x, cell.y, cell.z, Blocks.Id.AIR)
 	# Fire break-particles at the block center, colored from the palette.
 	if _particles != null:
 		var center := Vector3(float(cell.x) + 0.5, float(cell.y) + 0.5, float(cell.z) + 0.5)
@@ -1831,14 +1837,57 @@ func _unhandled_input(event: InputEvent) -> void:
 		# authoritative (headless dummy server never reports engine CAPTURED).
 		# M6e-TRACE: fires on EVERY click, both capture states (MUST stay unconditional)
 		print("M6E_CLICK btn=%d captured=%s engine_cap=%s" % [event.button_index, str(player.captured()), str(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)])
+		# M9-FIX (orchestrator 11-20): feed the real mouse-button state to
+		# _m9_tick ONLY for clicks taken while captured. project.godot has no
+		# "break_block" action (worker's is_action_pressed poll was dead code)
+		# and player flips capture BEFORE this handler runs (Controls get
+		# input first) — so the M4 "first click only re-arms, never edits"
+		# law now lives in this captured() gate, not below it.
+		if player.captured():
+			if event.button_index == MOUSE_BUTTON_LEFT:
+				_lmb_held = true
+			elif event.button_index == MOUSE_BUTTON_RIGHT:
+				_rmb_held = true
 		if not player.captured():
 			return
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			_apply_ray_edit(Blocks.Id.AIR)
+			# Swing fires HERE (not on _m9_tick's edge): capture flips on
+			# this very press, so the physics-tick edge detector can never
+			# see it. State machine still enforces cooldown.
+			_swing.begin_swing()
+			# M8-HOOK: sfx swing-whoosh
+			# M9: hold-to-mine replaced click-break for breakable blocks.
+			# If the aimed voxel has a break_time, _m9_tick owns the break
+			# (timer+crack+particles). Non-breakable targets (air/bedrock-
+			# class) keep the legacy instant path so place/clear flows and
+			# every harness click-gate stay intact.
+			var m9ray: Dictionary = {}
+			var cam9 := player.get_node("Camera3D") as Camera3D
+			if cam9 != null:
+				m9ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH)
+			var skip_instant := false
+			if not m9ray.is_empty():
+				var c9: Vector3i = m9ray["block"]
+				var bt9 := Blocks.break_time(get_block_world(c9.x, c9.y, c9.z))
+				if bt9 > 0.0:
+					skip_instant = true
+			if not skip_instant:
+				_apply_ray_edit(Blocks.Id.AIR)
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			_apply_ray_edit(PLACE_BLOCK)
 			get_viewport().set_input_as_handled()
+	elif event is InputEventMouseButton and not event.pressed:
+		# M9-FIX: release edges feed _m9_tick's held flags + clear mining.
+		# REAL-ENGINE LAW (proven by mike_repro 11-20): release events carry
+		# button_index==0 and report the released button via button_mask
+		# (MOUSE_BUTTON_MASK_LEFT = 1). button_index only identifies the
+		# button for pressed events — ignoring this left _lmb_held stuck on
+		# forever, turning every later aim() into a look-drag.
+		if event.button_index == MOUSE_BUTTON_LEFT or (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			_lmb_held = false
+		elif event.button_index == MOUSE_BUTTON_RIGHT or (event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
+			_rmb_held = false
 
 
 func _eye_pos() -> Vector3:
@@ -2120,7 +2169,7 @@ func _join_inflight(deadline_ms: int = 4000) -> void:
 
 ## Current swing state machine snapshot (ArmSwing).
 func m9_swing_state() -> Dictionary:
-	return _swing.state()
+	return _swing.snapshot()
 
 ## Current hold-to-mine snapshot (host clock + stage + target block).
 func m9_mine_state() -> Dictionary:

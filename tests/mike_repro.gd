@@ -24,6 +24,12 @@ func frames(n: int) -> void:
 
 func button(pos: Vector2, down: bool) -> void:
 	var e := InputEventMouseButton.new()
+	# ENGINE-PROVEN (mike_repro fix v2, 11-20 15:25): a button_index=NONE
+	# release makes the Input singleton ERROR (mouse_button_to_mask) and
+	# starves the menu click chain — "menu did not start world". The
+	# pre-M9 form below ran this harness green for days: releases carry
+	# the real button_index + button_mask = still-held set (0). The game's
+	# release handler accepts both this and the OS mask-only form.
 	e.button_index = MOUSE_BUTTON_LEFT
 	e.pressed = down
 	e.position = pos
@@ -36,6 +42,15 @@ func click(pos: Vector2) -> void:
 	await frames(1)
 	button(pos, false)
 	await frames(2)
+
+## M9: hold-to-mine replaced click-break. Clicks at crosshair still fire
+## (press = swing + arm), but a break needs a real hold: 90 frames = 1.5s
+## covers stone's 1.2s break_time with margin.
+func hold_click(pos: Vector2) -> void:
+	button(pos, true)
+	await frames(90)
+	button(pos, false)
+	await frames(4)
 
 func gui_click(name_: String) -> void:
 	var b := current_scene.find_child(name_, true, false) as Button
@@ -148,7 +163,7 @@ func _run() -> void:
 		await capture("%d_native_before" % (i + 1))
 		var before := await capture("%d_before" % (i + 1), true)
 		var ec: int = wr._edit_counter
-		await click(Vector2(640, 400))
+		await hold_click(Vector2(640, 400))
 		await frames(3)
 		await capture("%d_native_after" % (i + 1))
 		var after := await capture("%d_after" % (i + 1), true)

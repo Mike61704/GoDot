@@ -98,6 +98,7 @@ func tick_swing(delta: float, hspeed: float, swinging: bool) -> void:
 	_bob_t += delta
 	_swing_t = 0.0 if not swinging else _swing_t + delta
 	_swinging = swinging
+	_last_hspeed = hspeed  # M9-FIX: was in _apply_transform scope (undeclared there)
 	_apply_transform()
 
 
@@ -119,7 +120,6 @@ func _apply_transform() -> void:
 		rot_off.x = -0.55 * k   # pitch forward (swing down toward target)
 		rot_off.z = 0.25 * k    # roll (across)
 		off += Vector3(-0.04 * k, -0.05 * k, -0.10 * k)
-	_last_hspeed = hspeed
 	_arm_root.position = _base_pos + off
 	_arm_root.rotation = _base_rot + rot_off
 

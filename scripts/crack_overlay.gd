@@ -56,7 +56,7 @@ func set_crack_stage(stage: int) -> void:
 	for i in lines:
 		# spread angles evenly with a stage-dependent offset so each stage
 		# adds visible new cracks rather than re-painting the same ones.
-		var ang := (TWO_PI * float(i) / float(lines)) + float(stage) * 0.37
+		var ang := (TAU * float(i) / float(lines)) + float(stage) * 0.37  # M9-FIX: TWO_PI isn't a Godot global; TAU is
 		var dir := Vector2(cos(ang), sin(ang))
 		var p0 := c
 		var p1 := c + dir * reach

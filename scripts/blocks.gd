@@ -45,7 +45,7 @@ const BREAK_TIME: Dictionary = {
 	"dirt": 0.5,
 	"stone": 1.2,
 	"sand": 0.5,
-	"wood": 0.9,
+	"log": 0.9,
 	"leaf": 0.2,
 	"water": -1.0,
 }
@@ -56,7 +56,7 @@ const PARTICLE_COUNT: Dictionary = {
 	"dirt": 24,
 	"stone": 20,
 	"sand": 24,
-	"wood": 20,
+	"log": 20,
 	"leaf": 16,
 	"water": 0,
 }

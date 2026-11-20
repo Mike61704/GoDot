@@ -38,6 +38,9 @@ Run-Test 'mike_repro' 'mike_fixed' $true @('--stage=verified', '--late')
 Prepare-Test 'ghost_test'
 Run-Test 'ghost_test' 'ghost' $true
 Run-Test 'ghost_test' 'ghost_negative' $true @('--ghost-control') 1
+# M9: headless arm/crack/particle table gate (orchestrator-wired 11-20).
+Prepare-Test 'arm_test'
+Run-Test 'arm_test' 'arm' $false
 foreach ($name in @('persist', 'stream', 'integration')) {
     Prepare-Test "${name}_test"
     $marker = "artifacts/${name}_hashes_run1.txt"

@@ -1,0 +1,421 @@
+class_name PlayerInventory
+extends Node
+## M10 (t_3fe67ef6): Player inventory autoload.
+##
+## 9 hotbar slots + 27 grid slots + 4 armor slots (layout only, empty).
+## Stack model: each slot = { "id": int, "count": int } or {} (empty).
+## Max stack = 64. Creative mode: G toggles; creative place/instant-break
+## does NOT decrement inventory (documented: "creative no-decrement").
+##
+## SAVE: inventory persists as a NEW top-level JSON block in player.save.
+## The regions format (GDR1) is UNTOUCHED — this is a separate file.
+##
+## Drop table (deterministic, same splitmix family as worldgen):
+##   breaking block_id B at cell C:
+##     default: drop = B itself, count 1
+##     LEAF:    20% chance -> SAPLING (id=8), else nothing
+##     GRASS:   drops DIRT (id=2)
+##     STONE:   drops COBBLE (id=1) [note: later milestone may refine]
+##     WATER / BEDROCK: no drop
+##
+## The deterministic roll uses the SAME _mix() hash family as WorldGen:
+##   drop_roll = WorldGen._mix2(block_id, cell) -> int in [0, 100)
+##   LEAF: roll < 20 -> SAPLING, else no drop
+##
+## API:
+##   add(id: int, count: int = 1) -> void   (stack-merge up to 64)
+##   remove(id: int, count: int = 1) -> bool
+##   can_place(id: int) -> bool
+##   consume_place(id: int) -> void
+##   selected_id() -> int  (0 = air / empty)
+##   select_slot(i: int) -> void
+##   save_data() -> Dictionary
+##   load_data(d: Dictionary) -> void
+##   set_creative(on: bool) -> void
+##   is_creative() -> bool
+
+const MAX_STACK := 64
+const HOTBAR_SIZE := 9
+const GRID_SIZE := 27
+const ARMOR_SIZE := 4
+const TOTAL_SLOTS := HOTBAR_SIZE + GRID_SIZE + ARMOR_SIZE
+
+# Item id for sapling (new in M10). Not a block id — Blocks.COUNT stays 7.
+const ID_SAPLING := 8
+
+var _slots: Array[Dictionary] = []
+var _selected := 0  # hotbar index 0..8
+var _creative := false
+
+
+func _ready() -> void:
+	_slots.clear()
+	for i in TOTAL_SLOTS:
+		_slots.append({})
+	_selected = 0
+	_creative = false
+
+
+## Stack-merge: add `count` of item `id`, filling existing stacks first,
+## then empty slots. Returns the count actually added (may be less if
+## inventory is full).
+func add(id: int, count: int = 1) -> int:
+	if id <= 0 or count <= 0:
+		return 0
+	var remaining := count
+	# First pass: merge into existing stacks of the same id.
+	for s in _slots:
+		if remaining <= 0:
+			break
+		if s.has("id") and int(s["id"]) == id:
+			var space := MAX_STACK - int(s["count"])
+			var take := mini(space, remaining)
+			s["count"] = int(s["count"]) + take
+			remaining -= take
+	# Second pass: fill empty slots.
+	for s in _slots:
+		if remaining <= 0:
+			break
+		if s.is_empty():
+			var take := mini(MAX_STACK, remaining)
+			s["id"] = id
+			s["count"] = take
+			remaining -= take
+	return count - remaining
+
+
+## Remove `count` of item `id` from inventory (highest stacks first).
+## Returns true if all `count` were removed.
+func remove(id: int, count: int = 1) -> bool:
+	if id <= 0 or count <= 0:
+		return true
+	var remaining := count
+	for s in _slots:
+		if remaining <= 0:
+			break
+		if s.has("id") and int(s["id"]) == id:
+			var take := mini(int(s["count"]), remaining)
+			s["count"] = int(s["count"]) - take
+			remaining -= take
+			if int(s["count"]) <= 0:
+				s.clear()
+	return remaining <= 0
+
+
+## True if the inventory has at least `count` of item `id`.
+func has(id: int, count: int = 1) -> bool:
+	if id <= 0 or count <= 0:
+		return true
+	var total := 0
+	for s in _slots:
+		if s.has("id") and int(s["id"]) == id:
+			total += int(s["count"])
+	return total >= count
+
+
+## Total count of item `id` across all slots.
+func count_of(id: int) -> int:
+	if id <= 0:
+		return 0
+	var total := 0
+	for s in _slots:
+		if s.has("id") and int(s["id"]) == id:
+			total += int(s["count"])
+	return total
+
+
+## Place one unit of `id` from inventory (creative: no decrement).
+## Returns true if placement succeeded (item available or creative).
+func consume_place(id: int) -> bool:
+	if _creative:
+		return true
+	if id <= 0:
+		return false
+	return remove(id, 1)
+
+
+## The item id in the selected hotbar slot (0 = empty).
+func selected_id() -> int:
+	if _selected < 0 or _selected >= HOTBAR_SIZE:
+		return 0
+	var s: Dictionary = _slots[_selected]
+	if s.has("id"):
+		return int(s["id"])
+	return 0
+
+
+## The count in the selected hotbar slot.
+func selected_count() -> int:
+	if _selected < 0 or _selected >= HOTBAR_SIZE:
+		return 0
+	var s: Dictionary = _slots[_selected]
+	return int(s.get("count", 0))
+
+
+## Select hotbar slot 0..8.
+func select_slot(i: int) -> void:
+	_selected = clampi(i, 0, HOTBAR_SIZE - 1)
+
+
+## Currently selected hotbar index.
+func selected_index() -> int:
+	return _selected
+
+
+## Set creative mode.
+func set_creative(on: bool) -> void:
+	_creative = on
+
+
+func is_creative() -> bool:
+	return _creative
+
+
+## Slot contents for HUD rendering: array of {"id": int, "count": int}
+## for the 9 hotbar slots (index = hotbar position).
+func hotbar_display() -> Array:
+	var out: Array = []
+	for i in HOTBAR_SIZE:
+		var s: Dictionary = _slots[i]
+		out.append({"id": int(s.get("id", 0)), "count": int(s.get("count", 0))})
+	return out
+
+
+## Grid slot contents (27 slots), for the inventory panel.
+func grid_display() -> Array:
+	var out: Array = []
+	for i in range(HOTBAR_SIZE, HOTBAR_SIZE + GRID_SIZE):
+		var s: Dictionary = _slots[i]
+		out.append({"id": int(s.get("id", 0)), "count": int(s.get("count", 0))})
+	return out
+
+
+## Armor slot contents (4 slots, layout only — always empty in M10).
+func armor_display() -> Array:
+	var out: Array = []
+	for i in range(HOTBAR_SIZE + GRID_SIZE, TOTAL_SLOTS):
+		var s: Dictionary = _slots[i]
+		out.append({"id": int(s.get("id", 0)), "count": int(s.get("count", 0))})
+	return out
+
+
+## Serialize for save. Returns a Dictionary suitable for JSON encoding.
+## Format: { "v": 1, "sel": <int>, "creative": <bool>,
+##           "slots": [{"id": <int>, "n": <int>}, ...] }
+## Empty slots are omitted from the slots array (compact).
+func save_data() -> Dictionary:
+	var slots_out: Array = []
+	for i in TOTAL_SLOTS:
+		var s: Dictionary = _slots[i]
+		if not s.is_empty():
+			slots_out.append({
+				"i": i,
+				"id": int(s["id"]),
+				"n": int(s["count"]),
+			})
+	return {
+		"v": 1,
+		"sel": _selected,
+		"creative": _creative,
+		"slots": slots_out,
+	}
+
+
+## =====================================================================
+## DROP TABLE (M10 spec):
+##   breaking block B at cell C:
+##     LEAF:    20% -> SAPLING (id=8), else nothing
+##     GRASS:   -> DIRT (id=2)
+##     STONE:   -> STONE (id=1) [note: cobble variant later]
+##     WATER:   -> nothing
+##     BEDROCK: -> nothing
+##     default: -> itself, count 1
+##
+## Deterministic roll: same splitmix family as WorldGen._mix().
+## roll = (_mix(block_id, cell) & 0x7fffffff) % 100  -> [0, 100)
+## LEAF: roll < 20 -> SAPLING, else no drop.
+## =====================================================================
+
+## The splitmix _mix() from WorldGen (same constants, int64 wrap defined).
+static func _mix(n: int) -> int:
+	n = (n ^ (n >> 30)) * -4658895288449192103  # 0xBF58476D1CE4E5B9
+	n = (n ^ (n >> 27)) * -7723592293110705685  # 0x94D049BB133111EB
+	return n ^ (n >> 31)
+
+
+## Deterministic drop roll for (block_id, cell) -> int in [0, 100).
+## Same splitmix family as WorldGen: _mix(block_id, cell).
+## Negative coords mix fine (int64 wraps).
+static func drop_roll(block_id: int, cell: Vector3i) -> int:
+	var n := block_id
+	n = _mix(n ^ (int(cell.x) * 73856093) ^ (int(cell.y) * 19349663) ^ (int(cell.z) * 83492791))
+	return (n & 0x7fffffff) % 100
+
+
+## Resolve the drop for breaking `block_id` at `cell`.
+## Returns [item_id, count] or [0, 0] for no drop.
+##   LEAF:    drop_roll < 20 -> [SAPLING, 1], else [0, 0]
+##   GRASS:   -> [DIRT, 1]
+##   STONE:   -> [STONE, 1]
+##   WATER / BEDROCK: -> [0, 0]
+##   default: -> [block_id, 1]
+static func resolve_drop(block_id: int, cell: Vector3i) -> Array:
+	match block_id:
+		Blocks.Id.WATER, Blocks.Id.BEDROCK:
+			return [0, 0]
+		Blocks.Id.GRASS:
+			return [Blocks.Id.DIRT, 1]
+		Blocks.Id.STONE:
+			return [block_id, 1]  # stone -> stone (cobble note later)
+		Blocks.Id.LEAF:
+			var roll := drop_roll(block_id, cell)
+			if roll < 20:
+				return [ID_SAPLING, 1]
+			return [0, 0]
+		_:
+			if block_id > 0:
+				return [block_id, 1]
+			return [0, 0]
+
+
+## =====================================================================
+## PLAYER SAVE (M10: new top-level JSON block, regions UNTOUCHED)
+## =====================================================================
+## File: user://player_save.json
+## Format: { "v": 1, "inventory": <save_data()> }
+## The regions format (GDR1) is UNTOUCHED — this is a separate file.
+## The PERSIST master 6936b538 = region data only, so it should survive.
+## =====================================================================
+
+const PLAYER_SAVE_PATH := "user://player_save.json"
+
+
+## Save the inventory to disk. Returns OK / Error.
+func save_to_disk() -> int:
+	var data := {
+		"v": 1,
+		"inventory": save_data(),
+	}
+	var json := JSON.stringify(data)
+	var f := FileAccess.open(PLAYER_SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		push_error("PlayerInventory.save_to_disk: cannot open %s (err %s)" % [PLAYER_SAVE_PATH, FileAccess.get_open_error()])
+		return FileAccess.get_open_error()
+	f.store_string(json)
+	f = null
+	return OK
+
+
+## Load the inventory from disk. No file -> empty inventory (silent).
+## Corrupt/missing JSON -> empty inventory (silent).
+func load_from_disk() -> void:
+	if not FileAccess.file_exists(PLAYER_SAVE_PATH):
+		load_data({})
+		return
+	var f := FileAccess.open(PLAYER_SAVE_PATH, FileAccess.READ)
+	if f == null:
+		load_data({})
+		return
+	var raw := f.get_as_text()
+	f = null
+	var json := JSON.new()
+	if json.parse(raw) != OK:
+		push_error("PlayerInventory.load_from_disk: JSON parse error: %s" % json.get_error_message())
+		load_data({})
+		return
+	var data: Variant = json.data
+	if not (data is Dictionary):
+		load_data({})
+		return
+	var d: Dictionary = data
+	if int(d.get("v", 0)) != 1:
+		load_data({})
+		return
+	load_data(d.get("inventory", {}))
+
+
+## =====================================================================
+## DROP TABLE (M10 spec)
+## =====================================================================
+##   breaking block B at cell C:
+##     LEAF:    20% -> SAPLING (id=8), else nothing
+##     GRASS:   -> DIRT (id=2)
+##     STONE:   -> STONE (id=1) [note: cobble variant later]
+##     WATER:   -> nothing
+##     BEDROCK: -> nothing
+##     default: -> itself, count 1
+##
+## Deterministic roll: same splitmix family as WorldGen._mix().
+## roll = (_mix(block_id, cell) & 0x7fffffff) % 100  -> [0, 100)
+## LEAF: roll < 20 -> SAPLING, else no drop.
+## =====================================================================
+
+## The splitmix _mix() from WorldGen (same constants, int64 wrap defined).
+static func _mix(n: int) -> int:
+	n = (n ^ (n >> 30)) * -4658895288449192103  # 0xBF58476D1CE4E5B9
+	n = (n ^ (n >> 27)) * -7723592293110705685  # 0x94D049BB133111EB
+	return n ^ (n >> 31)
+
+
+## Deterministic drop roll for (block_id, cell) -> int in [0, 100).
+## Same splitmix family as WorldGen: _mix(block_id, cell).
+## Negative coords mix fine (int64 wraps).
+static func drop_roll(block_id: int, cell: Vector3i) -> int:
+	var n := block_id
+	n = _mix(n ^ (int(cell.x) * 73856093) ^ (int(cell.y) * 19349663) ^ (int(cell.z) * 83492791))
+	return (n & 0x7fffffff) % 100
+
+
+## Resolve the drop for breaking `block_id` at `cell`.
+## Returns [item_id, count] or [0, 0] for no drop.
+##   LEAF:    drop_roll < 20 -> [SAPLING, 1], else [0, 0]
+##   GRASS:   -> [DIRT, 1]
+##   STONE:   -> [STONE, 1]
+##   WATER / BEDROCK: -> [0, 0]
+##   default: -> [block_id, 1]
+static func resolve_drop(block_id: int, cell: Vector3i) -> Array:
+	match block_id:
+		Blocks.Id.WATER, Blocks.Id.BEDROCK:
+			return [0, 0]
+		Blocks.Id.GRASS:
+			return [Blocks.Id.DIRT, 1]
+		Blocks.Id.STONE:
+			return [block_id, 1]  # stone -> stone (cobble note later)
+		Blocks.Id.LEAF:
+			var roll := drop_roll(block_id, cell)
+			if roll < 20:
+				return [ID_SAPLING, 1]
+			return [0, 0]
+		_:
+			if block_id > 0:
+				return [block_id, 1]
+			return [0, 0]
+
+
+## Load from a save dictionary. Missing/invalid data -> empty inventory.
+func load_data(d: Dictionary) -> void:
+	_slots.clear()
+	for i in TOTAL_SLOTS:
+		_slots.append({})
+	_selected = 0
+	_creative = false
+	if d.is_empty():
+		return
+	# v=1 is the only supported version
+	if int(d.get("v", 0)) != 1:
+		return
+	_selected = clampi(int(d.get("sel", 0)), 0, HOTBAR_SIZE - 1)
+	_creative = bool(d.get("creative", false))
+	var slots: Array = d.get("slots", [])
+	for entry in slots:
+		if not (entry is Dictionary):
+			continue
+		var idx := int(entry.get("i", -1))
+		var id := int(entry.get("id", 0))
+		var n := int(entry.get("n", 0))
+		if idx < 0 or idx >= TOTAL_SLOTS:
+			continue
+		if id <= 0 or n <= 0:
+			continue
+		_slots[idx]["id"] = id
+		_slots[idx]["count"] = mini(n, MAX_STACK)

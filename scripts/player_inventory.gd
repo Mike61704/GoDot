@@ -1,0 +1,325 @@
+class_name PlayerInventory
+extends Node
+## M10 (t_3fe67ef6): player inventory — 9 hotbar + 27 grid + 4 armor
+## (layout only, empty). Orchestrator hand-finish 11-20 20:1x: logic from
+## the killed lane worker's WIP (4h, NEVER pushed; engine bugs: duplicated
+## static-function copy = parse error, Blocks.Id.BEDROCK = nonexistent
+## member, FileAccess var assigned null = typed-assign error; original
+## preserved at artifacts/m10_worker_wip_player_inventory.gd.orig).
+##
+## Stack model: slot = { "id": int, "count": int } or {} (empty). Max 64.
+## Creative: G toggles (world_root owns the key); creative ops never
+## decrement (documented M10 rule). Item ids == block ids (0 = none
+## sentinel) EXCEPT ID_SAPLING = 8 (item-only, no world block yet).
+##
+## SAVE: NEW separate file user://player_save.json { "v":1, "inventory":
+## {...} }. GDR1 regions format UNTOUCHED; PERSIST master 6936b538
+## (region bytes) provably survives — gate proves it. Missing/corrupt
+## file = fresh empty inventory (dev-friendly, documented).
+##
+## API surface pinned by tests/inventory_test.gd:
+##   add(id, count=1) -> int_added   remove(id, count=1) -> bool_all
+##   has(id, count=1) -> bool        count_of(id) -> int
+##   consume_place(id) -> bool       selected_id()/selected_count() -> int
+##   select_slot(i)/cycle_slot(dir)/selected_index()
+##   hotbar_display()/grid_display()/armor_display() -> Array[{id,count}]
+##   save_data()/load_data(d)  save_to_disk()/load_from_disk() -> bool
+##   set_creative(b)/is_creative()   mark_dirty()/take_dirty()
+##   static resolve_drop(block_id, cell) -> [item_id, count]
+##   static drop_roll(block_id, cell) -> int in [0,100)
+##   static item_name(id) -> String
+
+const MAX_STACK := 64
+const HOTBAR_SIZE := 9
+const GRID_SIZE := 27
+const ARMOR_SIZE := 4
+const TOTAL_SLOTS := HOTBAR_SIZE + GRID_SIZE + ARMOR_SIZE
+
+## Sapling: M10 item-only id (tree-farming hook for M11). NOT a block —
+## Blocks.Id stops at LEAF=7, Blocks.COUNT stays 8 (atlas/geometry pins
+## untouched). Blocks.color(8) reads a new SAPLING palette branch.
+const ID_SAPLING := 8
+
+const PLAYER_SAVE_PATH := "user://player_save.json"
+
+var _slots: Array[Dictionary] = []
+var _selected := 0
+var _creative := false
+var _dirty := false
+
+
+func _ready() -> void:
+	_reset_slots()
+
+
+## Raw new() (headless gates/probes) never gets _ready — hosts that build
+## an inventory WITHOUT add_child must call this first (else OOB on _slots).
+func ensure_ready() -> void:
+	if _slots.is_empty():
+		_reset_slots()
+
+
+func _reset_slots() -> void:
+	_slots.clear()
+	for i in TOTAL_SLOTS:
+		_slots.append({})
+	_selected = 0
+
+
+## Add `count` of `id`; merge into partial stacks first, then empties.
+## Returns the number actually added (0 if inv full / id invalid).
+func add(id: int, count: int = 1) -> int:
+	if id <= 0 or count <= 0:
+		return 0
+	var remaining := count
+	for s in _slots:
+		if remaining <= 0:
+			break
+		if int(s.get("id", 0)) == id:
+			var take := mini(MAX_STACK - int(s["count"]), remaining)
+			if take > 0:
+				s["count"] = int(s["count"]) + take
+				remaining -= take
+	for s in _slots:
+		if remaining <= 0:
+			break
+		if s.is_empty():
+			var take := mini(MAX_STACK, remaining)
+			s["id"] = id
+			s["count"] = take
+			remaining -= take
+	var added := count - remaining
+	if added > 0:
+		_dirty = true
+	return added
+
+
+## Remove `count` of `id` across slots. ALL-OR-NOTHING (place path must
+## never half-consume on failure): true iff the full amount was present
+## and removed.
+func remove(id: int, count: int = 1) -> bool:
+	if id <= 0 or count <= 0:
+		return true
+	if not has(id, count):
+		return false
+	var remaining := count
+	for s in _slots:
+		if remaining <= 0:
+			break
+		if int(s.get("id", 0)) == id:
+			var take := mini(int(s["count"]), remaining)
+			s["count"] = int(s["count"]) - take
+			remaining -= take
+			if int(s["count"]) <= 0:
+				s.clear()
+	_dirty = true
+	return true
+
+
+func has(id: int, count: int = 1) -> bool:
+	return count_of(id) >= count
+
+
+func count_of(id: int) -> int:
+	if id <= 0:
+		return 0
+	var total := 0
+	for s in _slots:
+		if int(s.get("id", 0)) == id:
+			total += int(s["count"])
+	return total
+
+
+## Consume 1 of `id` for a place op. Creative => succeeds, no decrement.
+## Sapling is item-only in M10 (no world block, no grow yet): false.
+func consume_place(id: int) -> bool:
+	if id == ID_SAPLING:
+		return false
+	if _creative:
+		return true
+	if id <= 0:
+		return false
+	return remove(id, 1)
+
+
+func selected_id() -> int:
+	if _selected < 0 or _selected >= HOTBAR_SIZE:
+		return 0
+	return int(_slots[_selected].get("id", 0))
+
+
+func selected_count() -> int:
+	if _selected < 0 or _selected >= HOTBAR_SIZE:
+		return 0
+	return int(_slots[_selected].get("count", 0))
+
+
+func select_slot(i: int) -> void:
+	var n := clampi(i, 0, HOTBAR_SIZE - 1)
+	if n != _selected:
+		_selected = n
+		_dirty = true
+
+
+func selected_index() -> int:
+	return _selected
+
+
+## Wheel cycle (M10: mouse wheel up/down = prev/next hotbar slot, wraps).
+func cycle_slot(dir: int) -> void:
+	select_slot((_selected + dir + HOTBAR_SIZE) % HOTBAR_SIZE)
+
+
+func set_creative(on: bool) -> void:
+	if on != _creative:
+		_creative = on
+		_dirty = true
+
+
+func is_creative() -> bool:
+	return _creative
+
+
+func hotbar_display() -> Array:
+	var out: Array = []
+	for i in HOTBAR_SIZE:
+		out.append({"id": int(_slots[i].get("id", 0)), "count": int(_slots[i].get("count", 0))})
+	return out
+
+
+func grid_display() -> Array:
+	var out: Array = []
+	for i in range(HOTBAR_SIZE, HOTBAR_SIZE + GRID_SIZE):
+		out.append({"id": int(_slots[i].get("id", 0)), "count": int(_slots[i].get("count", 0))})
+	return out
+
+
+func armor_display() -> Array:
+	var out: Array = []
+	for i in range(HOTBAR_SIZE + GRID_SIZE, TOTAL_SLOTS):
+		out.append({"id": int(_slots[i].get("id", 0)), "count": int(_slots[i].get("count", 0))})
+	return out
+
+
+## Item display name (HUD label + gate surface).
+static func item_name(id: int) -> String:
+	if id == ID_SAPLING:
+		return "sapling"
+	if id > 0 and id < Blocks.COUNT:
+		return Blocks.NAMES[id]
+	return "?"
+
+
+# ---------------------------------------------------------------------------
+# DROP TABLE (M10 card spec; gate asserts this table EXACTLY):
+#   WATER -> none | LEAF -> 20% SAPLING else none (deterministic)
+#   GRASS -> DIRT | default (DIRT/STONE/SAND/LOG...) -> itself x1
+#   (y==0 floor shell never breaks = M9 law, so it can never drop.)
+# Roll reuses WorldGen._hash2 VERBATIM (spec: "same hash family as
+# worldgen") — block_id rides the seed slot, y joins x. Literally the
+# same constants: zero drift risk. Stateless => identical across
+# processes (gate: 2-proc same-vector test).
+#
+# GDScript LITERAL LAW (proven 11-20 20:28, cost 20 min): hex literals
+# >= 2^63 DO NOT EXIST for int64 — the engine errors "Cannot represent
+# 0x9E37... as a 64-bit signed integer" every call and the operand
+# silently degrades to garbage. Splitmix constants MUST be written as
+# their signed decimal forms (as WorldGen itself does).
+# ---------------------------------------------------------------------------
+static func drop_roll(block_id: int, cell: Vector3i) -> int:
+	var h := WorldGen._hash2(block_id, cell.x + 61 * cell.y, cell.z)
+	return ((h >> 8) % 100)
+
+
+## Returns [item_id, count]; [0, 0] = no drop.
+static func resolve_drop(block_id: int, cell: Vector3i) -> Array:
+	match block_id:
+		Blocks.Id.WATER:
+			return [0, 0]
+		Blocks.Id.LEAF:
+			if drop_roll(block_id, cell) < 20:
+				return [ID_SAPLING, 1]
+			return [0, 0]
+		Blocks.Id.GRASS:
+			return [Blocks.Id.DIRT, 1]
+		_:
+			if block_id > 0:
+				return [block_id, 1]
+			return [0, 0]
+
+
+# ---------------------------------------------------------------------------
+# SAVE (separate JSON; region format untouched)
+# ---------------------------------------------------------------------------
+func save_data() -> Dictionary:
+	var slots_out: Array = []
+	for i in TOTAL_SLOTS:
+		var s: Dictionary = _slots[i]
+		if not s.is_empty():
+			slots_out.append({"i": i, "id": int(s["id"]), "n": int(s["count"])})
+	return {"v": 1, "sel": _selected, "creative": _creative, "slots": slots_out}
+
+
+func load_data(d: Dictionary) -> void:
+	_reset_slots()
+	_creative = false
+	if d.is_empty():
+		return
+	if int(d.get("v", 0)) != 1:
+		return  # unknown version: fresh start (documented policy)
+	_selected = clampi(int(d.get("sel", 0)), 0, HOTBAR_SIZE - 1)
+	_creative = bool(d.get("creative", false))
+	for entry in d.get("slots", []):
+		if not (entry is Dictionary):
+			continue
+		var idx := int(entry.get("i", -1))
+		var id := int(entry.get("id", 0))
+		var n := int(entry.get("n", 0))
+		if idx < 0 or idx >= TOTAL_SLOTS or id <= 0 or n <= 0:
+			continue
+		_slots[idx]["id"] = id
+		_slots[idx]["count"] = mini(n, MAX_STACK)
+
+
+## Dirty-flush plumbing (world_root autosaves inventory alongside the
+## 20 s region flush cadence + on world teardown).
+func mark_dirty() -> void:
+	_dirty = true
+
+
+func take_dirty() -> bool:
+	var d := _dirty
+	_dirty = false
+	return d
+
+
+func save_to_disk() -> bool:
+	var f := FileAccess.open(PLAYER_SAVE_PATH, FileAccess.WRITE)
+	if f == null:
+		push_error("PlayerInventory: cannot open %s (err %d)" % [PLAYER_SAVE_PATH, FileAccess.get_open_error()])
+		return false
+	f.store_string(JSON.stringify({"v": 1, "inventory": save_data()}))
+	f.close()
+	return true
+
+
+## Missing/corrupt file -> fresh empty inventory. True iff a v1 payload
+## was actually loaded.
+func load_from_disk() -> bool:
+	if not FileAccess.file_exists(PLAYER_SAVE_PATH):
+		load_data({})
+		_dirty = false
+		return false
+	var f := FileAccess.open(PLAYER_SAVE_PATH, FileAccess.READ)
+	if f == null:
+		load_data({})
+		return false
+	var raw := f.get_as_text()
+	f.close()
+	var j := JSON.new()
+	if j.parse(raw) != OK or not (j.data is Dictionary):
+		load_data({})
+		return false
+	load_data(j.data)
+	_dirty = false
+	return true

@@ -1,4 +1,6 @@
 class_name Blocks
+extends RefCounted  # M9-FIX house style: static table holder = plain class,
+## never autoload, never scene node (project.godot autoload law).
 ## Single source of truth for block ids, palette and physical flags (AGENTS.md).
 ## Every other system (worldgen, mesher, save, renderer) must reference these
 ## ids via Blocks.* — never hardcode integers.
@@ -65,6 +67,12 @@ const PARTICLE_COUNT: Dictionary = {
 const CRACK_STAGES := 10
 
 static func color(id: int) -> Color:
+	# M10: ID_SAPLING=8 is item-only (PlayerInventory.ID_SAPLING) — NOT a
+	# world block (Blocks.COUNT stays 8, atlas/geometry pins untouched).
+	# Palette entry lives HERE so PALETTE remains the single color source
+	# for drops + HUD swatches. Green re-use of leaf tone (honest art).
+	if id == 8:
+		return Color(0.13, 0.40, 0.13)  # sapling = leaf-green family
 	return PALETTE[id] if id >= 0 and id < COUNT else Color.MAGENTA
 
 static func char_of(id: int) -> String:

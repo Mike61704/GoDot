@@ -142,10 +142,9 @@ func count_of(id: int) -> int:
 
 
 ## Consume 1 of `id` for a place op. Creative => succeeds, no decrement.
-## Sapling is item-only in M10 (no world block, no grow yet): false.
+## M10 hotfix 11-21 (Mike): sapling is now a REAL block (Blocks.Id.SAPLING) —
+## normal place semantics: creative consumes nothing, survival consumes one.
 func consume_place(id: int) -> bool:
-	if id == ID_SAPLING:
-		return false
 	if _creative:
 		return true
 	if id <= 0:

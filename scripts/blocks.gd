@@ -14,12 +14,17 @@ enum Id {
 	WATER,
 	LOG,
 	LEAF,
+	SAPLING,  # M10 hotfix 11-21 (Mike): was item-only id 8 ("2 green blocks
+	          # in slot 2, can't use") — promoted to a real placeable block.
+	          # Worldgen NEVER emits it (1..7 only) => region bytes + persist/
+	          # stream geometry masters for seeded worlds stay byte-identical;
+	          # only new player-placed cells carry the extra byte value.
 }
 
-const COUNT := 8
+const COUNT := 9
 
 const NAMES: PackedStringArray = [
-	"air", "grass", "dirt", "stone", "sand", "water", "log", "leaf",
+	"air", "grass", "dirt", "stone", "sand", "water", "log", "leaf", "sapling",
 ]
 
 # Indexed by Id. RGB + alpha (water is semi-transparent for the mesher later).
@@ -32,10 +37,11 @@ const PALETTE: Array[Color] = [
 	Color(0.20, 0.42, 0.78, 0.65), # water
 	Color(0.34, 0.24, 0.13),    # log
 	Color(0.13, 0.40, 0.13),    # leaf
+	Color(0.20, 0.55, 0.22),    # sapling (brighter than leaf: young growth)
 ]
 
 # ASCII symbols for debug dumps (tests, dev HUD).
-const CHARS: String = ".gd#s~l*"
+const CHARS: String = ".gd#s~l*t"
 
 ## M9 (t_b6f138cb): hold-to-mine break times in SECONDS, per block class.
 ## Flat constants table = the single source of truth the gate hashes.
@@ -50,6 +56,7 @@ const BREAK_TIME: Dictionary = {
 	"log": 0.9,
 	"leaf": 0.2,
 	"water": -1.0,
+	"sapling": 0.1,
 }
 
 ## M9: break-chip particle count per block id (gate: spawn count == table).
@@ -61,18 +68,17 @@ const PARTICLE_COUNT: Dictionary = {
 	"log": 20,
 	"leaf": 16,
 	"water": 0,
+	"sapling": 10,
 }
 
 ## M9: crack overlay stages (deterministic 10-stage pattern).
 const CRACK_STAGES := 10
 
 static func color(id: int) -> Color:
-	# M10: ID_SAPLING=8 is item-only (PlayerInventory.ID_SAPLING) — NOT a
-	# world block (Blocks.COUNT stays 8, atlas/geometry pins untouched).
-	# Palette entry lives HERE so PALETTE remains the single color source
-	# for drops + HUD swatches. Green re-use of leaf tone (honest art).
-	if id == 8:
-		return Color(0.13, 0.40, 0.13)  # sapling = leaf-green family
+	# M10 hotfix 11-21: sapling became a REAL block (Id.SAPLING=8, COUNT=9) —
+	# its palette entry joined PALETTE so this stays the single color source
+	# for world mesher, drops and HUD swatches (the item-only special-case
+	# branch is gone: PALETTE is the law).
 	return PALETTE[id] if id >= 0 and id < COUNT else Color.MAGENTA
 
 static func char_of(id: int) -> String:
@@ -99,6 +105,7 @@ static func break_time(id: int) -> float:
 		Id.SAND: return 0.5
 		Id.LOG: return 0.9
 		Id.LEAF: return 0.2
+		Id.SAPLING: return 0.1
 		_: return -1.0
 
 static func break_time_name(id: int) -> String:

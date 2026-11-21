@@ -66,15 +66,22 @@ func _initialize() -> void:
 	var norms: PackedVector3Array = arr[ArrayMesh.ARRAY_NORMAL]
 	var uvs: PackedVector2Array = arr[ArrayMesh.ARRAY_TEX_UV]
 	check(uvs.size() == verts.size() and uvs.size() == 24, "stone cube uv count %d want 24" % uvs.size())
-	# expected corner set for tile id == Blocks.Id.STONE (3). All atlas coords
-	# are exact dyadic rationals (/128, /16 of half-integers), so the inlined
-	# mesher math and uv_of() agree BIT-EXACTLY — dictionary keys hold.
-	var corners := {}
+	# expected corner set for tile id == Blocks.Id.STONE (3). Atlas coords are
+	# dyadic ONLY while W is a power of two; COUNT=9 => W=144 (M10 sapling
+	# hotfix) and /144 rounds, so mesher math vs uv_of() can differ by ~1 ulp.
+	# Compare with EPS (float32 ulp at ~0.5 is ~6e-8; EPS=1e-6 is ~16 ulps —
+	# still 5 orders tighter than any real tile-column bug).
+	var corners: Array[Vector2] = []
 	for ul in [0.0, 1.0]:
 		for vl in [0.0, 1.0]:
-			corners[TexturesAtlas.uv_of(Blocks.Id.STONE, ul, vl)] = true
-	var t0 := float(Blocks.Id.STONE * 16 + 0.5) / 128.0
-	var t1 := float(Blocks.Id.STONE * 16 + 15.5) / 128.0
+			corners.append(TexturesAtlas.uv_of(Blocks.Id.STONE, ul, vl))
+	var _corner_hit := func(uv: Vector2) -> bool:
+		for c in corners:
+			if absf(uv.x - c.x) < 1e-6 and absf(uv.y - c.y) < 1e-6:
+				return true
+		return false
+	var t0 := float(Blocks.Id.STONE * 16 + 0.5) / float(TexturesAtlas.W)
+	var t1 := float(Blocks.Id.STONE * 16 + 15.5) / float(TexturesAtlas.W)
 	# voxel vertical extent for the orientation pin (verts are chunk-local ints)
 	var ymin := 1e20
 	var ymax := -1e20
@@ -87,11 +94,11 @@ func _initialize() -> void:
 	var side_top_row0 := 0
 	var side_bot_row15 := 0
 	for i in uvs.size():
-		check(corners.has(uvs[i]), "uv[%d]=%s not a tile-3 corner value" % [i, uvs[i]])
-		if uvs[i].x >= t0 - EPS and uvs[i].x <= t1 + EPS:
+		check(_corner_hit.call(uvs[i]), "uv[%d]=%s not a tile-3 corner value" % [i, uvs[i]])
+		if uvs[i].x >= t0 - 1e-6 and uvs[i].x <= t1 + 1e-6:  # f32 ulp on /144 (real bugs are >=1/144)
 			in_col += 1
 		# NEAREST sample point: texel column must land inside the stone tile
-		var col := int(floor(uvs[i].x * 128.0))
+		var col := int(floor(uvs[i].x * float(TexturesAtlas.W) + 1e-4))
 		check(col >= Blocks.Id.STONE * 16 and col < Blocks.Id.STONE * 16 + 16,
 			"uv[%d] texel column %d escapes stone tile" % [i, col])
 		# cross-sample the atlas pixel the renderer reads at this corner
@@ -116,7 +123,7 @@ func _initialize() -> void:
 	# known-pixel equality: corner texel of the stone tile == atlas at that texel
 	var probe_tl := TexturesAtlas.uv_of(Blocks.Id.STONE, 0.0, 0.0)
 	var px := a.get_pixel(Blocks.Id.STONE * 16, 0)
-	check(absf(probe_tl.x * 128.0 - (Blocks.Id.STONE * 16 + 0.5)) < EPS and absf(probe_tl.y * 16.0 - 0.5) < EPS,
+	check(absf(probe_tl.x * float(TexturesAtlas.W) - (Blocks.Id.STONE * 16 + 0.5)) < 1e-3 and absf(probe_tl.y * 16.0 - 0.5) < EPS,
 		"uv_of origin not at stone-tile texel (0,0) center: %s" % probe_tl)
 	check(px.a > 0.999 and px.get_luminance() > 0.0, "known pixel stone(0,0) degenerate: %s" % px)
 
@@ -131,7 +138,7 @@ func _initialize() -> void:
 	var wv: PackedVector3Array = m2.surface_get_arrays(1)[ArrayMesh.ARRAY_VERTEX]
 	check(wu.size() == wv.size() and wu.size() > 0, "water uv size %d vs verts %d" % [wu.size(), wv.size()])
 	for i in wu.size():
-		var col2 := int(floor(wu[i].x * 128.0))
+		var col2 := int(floor(wu[i].x * float(TexturesAtlas.W) + 1e-4))
 		check(col2 >= Blocks.Id.WATER * 16 and col2 < Blocks.Id.WATER * 16 + 16,
 			"water uv[%d] texel column %d outside water tile" % [i, col2])
 

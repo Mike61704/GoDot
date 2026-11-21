@@ -2125,9 +2125,11 @@ func _apply_ray_edit(new_id: int) -> void:
 			print("M6E_CLICK PLACE_BLOCKED capsule t=%s" % str(t))
 			return
 		# M10 GATE (root-cause fix, not undo-band-aid): only world blocks
-		# may hit edit_block — item-only ids (sapling=8) never enter/exit
-		# the voxel grid, and the pre-place check also means a denied place
-		# can never spawn the undo's ghost drop entity.
+		# may hit edit_block — invalid ids (empty hand=0, creative sentinel
+		# -999) never enter the voxel grid (M10 hotfix 11-21: sapling=8 is a
+		# real block now, COUNT=9, so it passes this gate and places), and
+		# the pre-place check also means a denied place can never spawn the
+		# undo's ghost drop entity.
 		if _inventory != null and (new_id <= 0 or new_id >= Blocks.COUNT):
 			print("M10_PLACE denied id=%d (item-only / empty hand)" % new_id)
 			return

@@ -13,6 +13,7 @@ const SOURCES := {
 	Blocks.Id.WATER: "res://assets/textures/water_derived.png",
 	Blocks.Id.LOG: "res://assets/textures/log.png",
 	Blocks.Id.LEAF: "res://assets/textures/leaves.png",
+	Blocks.Id.SAPLING: "res://assets/textures/sapling.png",
 }
 static var _tex: ImageTexture = null
 

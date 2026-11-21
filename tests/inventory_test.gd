@@ -87,8 +87,10 @@ func _initialize() -> void:
 	_chk(inv.consume_place(Blocks.Id.STONE), "survival place ok")
 	_chk(inv.count_of(Blocks.Id.STONE) == 4, "survival decremented")
 	inv.add(PlayerInventory.ID_SAPLING, 3)
-	_chk(inv.consume_place(PlayerInventory.ID_SAPLING) == false, "sapling not placeable (has items)")
-	_chk(inv.count_of(PlayerInventory.ID_SAPLING) == 3, "sapling untouched by place")
+	# M10 hotfix 11-21: sapling promoted to a real block (Blocks.Id.SAPLING) —
+	# survival place consumes exactly like any block (Mike: "can't use" fixed).
+	_chk(inv.consume_place(PlayerInventory.ID_SAPLING) == true, "sapling place consumes")
+	_chk(inv.count_of(PlayerInventory.ID_SAPLING) == 2, "sapling decremented by place")
 	inv.set_creative(true)
 	_chk(inv.consume_place(Blocks.Id.LOG) == true, "creative place of UNHELD item succeeds")
 	_chk(inv.count_of(Blocks.Id.LOG) == 0, "creative NEVER decrements")

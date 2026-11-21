@@ -33,3 +33,13 @@ Authentic 4-5 color terrain tiles are retained, including grass top, stone and l
 Terrain derivatives are authorized for visibly flat tiles but none are needed.
 The independent capture gate probes the whole 1024x768 frame: >750 unique
 colors AND >5% differing horizontal/vertical adjacent pixel pairs.
+
+## Project original: sapling.png (M10 hotfix 11-21)
+
+`sapling.png`: 16x16 original pixel-art sprite, author: this project, released
+under CC0 1.0 Universal (standalone original; palette numbers derived from the
+project-owned color constants in scripts/blocks.gd, not from pack pixels).
+SHA-256: `4c548e36b656150b8daca8eee5f335e72a05e7c6f546ed5fa6f4643748ef0be1`.
+Tile is fully OPAQUE per the house atlas law (texture_test pins alpha>0.999
+for every pixel); the leafy backdrop is part of the art, transparency is not
+supported in the atlas column strip.

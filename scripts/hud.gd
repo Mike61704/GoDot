@@ -32,6 +32,16 @@ var _load_panel: ColorRect = null
 var _load_label: Label = null
 var _loading := false
 var _load_pct := 0
+# ---- M10 (t_3fe67ef6): hotbar + inventory panel (built in code, house
+# style; panel hidden at boot => pinned captures structurally untouched).
+var _inv: PlayerInventory = null
+var _hot_root: Control = null
+var _hot_slots: Array[Dictionary] = []     # {bg:ColorRect, sw:ColorRect, lbl:Label, sel:ColorRect}
+var _panel: ColorRect = null
+var _panel_slots: Array[Dictionary] = []   # same shape, indices 0..35 (0..8 hotbar mirror)
+var _inv_open := false
+var _held_stack: Dictionary = {}  # the "cursor stack" while panel is open
+var _drag_slot := -1  # slot under an active LMB drag (release handling)
 
 ## Call BEFORE add_child (WorldRoot._ready pattern, like player.external_drive).
 func setup(w: WorldRoot, p) -> void:
@@ -106,10 +116,297 @@ func _ready() -> void:
 		world.add_child(_highlight)
 
 
+## M10: WorldRoot calls this right after setup()/add_child() when (and
+## only when) an inventory exists — gates never attach one, so all M10
+# widgets are structurally absent from every pinned path.
+func attach_inventory(inv: PlayerInventory) -> void:
+	_inv = inv
+	_build_hotbar()
+	_build_panel()
+	_refresh_hotbar()
+
+
+func _slot_widget(parent: Control, pos: Vector2, size: float) -> Dictionary:
+	var bg := ColorRect.new()
+	bg.position = pos
+	bg.size = Vector2(size, size)
+	bg.color = Color(0.08, 0.08, 0.10, 0.72)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(bg)
+	var sw := ColorRect.new()  # item swatch (palette color; atlas art = M11)
+	sw.position = pos + Vector2(size * 0.18, size * 0.18)
+	sw.size = Vector2(size * 0.64, size * 0.64)
+	sw.color = Color(0, 0, 0, 0)
+	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(sw)
+	var lbl := Label.new()  # stack count (hide at 1, MC style)
+	lbl.position = pos + Vector2(0, size * 0.55)
+	lbl.size = Vector2(size, size * 0.4)
+	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	lbl.add_theme_font_size_override("font_size", 12)
+	lbl.add_theme_color_override("font_color", Color(1, 1, 1, 0.95))
+	lbl.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	lbl.add_theme_constant_override("outline_size", 3)
+	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(lbl)
+	var sel := ColorRect.new()  # selection frame (flat bars, house pattern)
+	sel.position = pos - Vector2(2, 2)
+	sel.size = Vector2(size + 4, 2)
+	sel.color = Color(1, 1, 1, 0.95)
+	sel.visible = false
+	sel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(sel)
+	var sel2 := ColorRect.new()
+	sel2.position = pos + Vector2(2, size - 2)
+	sel2.size = Vector2(size, 2)
+	sel2.color = sel.color
+	sel2.visible = false
+	sel2.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	parent.add_child(sel2)
+	return {"bg": bg, "bg2": sel2, "sw": sw, "lbl": lbl, "sel": sel}
+
+
+func _build_hotbar() -> void:
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_hot_root = Control.new()
+	_hot_root.name = "Hotbar"
+	_hot_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(_hot_root)
+	const SLOT := 48.0
+	const GAP := 4.0
+	var total := SLOT * 9 + GAP * 8
+	var x0 := (vp.x - total) / 2.0
+	var y0 := vp.y - SLOT - 12.0
+	for i in 9:
+		_hot_slots.append(_slot_widget(_hot_root, Vector2(x0 + i * (SLOT + GAP), y0), SLOT))
+
+
+func _build_panel() -> void:
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	const SLOT := 44.0
+	const GAP := 4.0
+	var pw := SLOT * 9 + GAP * 10
+	var ph := SLOT * 4 + GAP * 5 + 34.0  # 4 rows (hotbar mirror + 27-grid + armor) + title + spacer
+	_panel = ColorRect.new()
+	_panel.name = "InvPanel"
+	_panel.color = Color(0.05, 0.05, 0.07, 0.88)
+	_panel.position = Vector2((vp.x - pw) / 2.0, (vp.y - ph) / 2.0)
+	_panel.size = Vector2(pw, ph)
+	_panel.visible = false
+	_panel.mouse_filter = Control.MOUSE_FILTER_STOP  # swallow clicks while open
+	_panel.z_index = 5
+	add_child(_panel)
+	var title := Label.new()
+	title.text = "Inventory  (E close | click: move stack, RMB: split | G creative, 1-9/wheel: select)"
+	title.position = Vector2(10, 6)
+	title.size = Vector2(pw - 20, 22)
+	title.add_theme_font_size_override("font_size", 13)
+	title.add_theme_color_override("font_color", Color(0.9, 0.9, 0.95))
+	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(title)
+	for r in 4:
+		for c in 9:
+			# Row map (panel rows top->bottom): 0-2 = main grid (inv slots
+			# 9..35), 3 = hotbar mirror (inv slots 0..8).
+			var idx := r * 9 + c + 9 if r < 3 else c
+			var p := Vector2(GAP + c * (SLOT + GAP), 34.0 + GAP + r * (SLOT + GAP))
+			var w := _slot_widget(_panel, p, SLOT)
+			w["map"] = idx  # panel slot -> inventory slot index
+			_panel_slots.append(w)
+	# armor row (4 slots, static, non-interactive M10 layout-only per spec)
+	var albl := Label.new()
+	albl.text = "armor"
+	albl.position = Vector2(10, ph - 26.0)
+	albl.add_theme_font_size_override("font_size", 11)
+	albl.add_theme_color_override("font_color", Color(0.6, 0.6, 0.65))
+	albl.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(albl)
+	for a in 4:
+		var w2 := _slot_widget(_panel, Vector2(60.0 + a * (SLOT + GAP), ph - 30.0 - SLOT * 0.1), SLOT)
+		w2["map"] = -1  # sentinel: armor slots not clickable this milestone
+		_panel_slots.append(w2)
+
+
+func _inv_paint_slot(w: Dictionary, entry: Dictionary, selected: bool) -> void:
+	var id := int(entry.get("id", 0))
+	var n := int(entry.get("count", 0))
+	if id > 0 and n > 0:
+		(w["sw"] as ColorRect).color = Blocks.color(id)
+		(w["lbl"] as Label).text = str(n) if n > 1 else ""
+	else:
+		(w["sw"] as ColorRect).color = Color(0, 0, 0, 0)
+		(w["lbl"] as Label).text = ""
+	(w["sel"] as ColorRect).visible = selected
+	(w["bg2"] as ColorRect).visible = selected
+
+
+func _refresh_hotbar() -> void:
+	if _inv == null or _hot_slots.is_empty():
+		return
+	var disp := _inv.hotbar_display()
+	var sel := _inv.selected_index()
+	for i in 9:
+		_inv_paint_slot(_hot_slots[i], disp[i], i == sel)
+
+
+func _refresh_panel() -> void:
+	if _inv == null or _panel_slots.is_empty():
+		return
+	var grid := _inv.grid_display()      # 27 entries, inv slots 9..35
+	var hot := _inv.hotbar_display()     # 9 entries, inv slots 0..8
+	var armor := _inv.armor_display()
+	for r in 4:
+		for c in 9:
+			var w: Dictionary = _panel_slots[r * 9 + c]
+			var entry: Dictionary = grid[r * 9 + c] if r < 3 else hot[c]
+			_inv_paint_slot(w, entry, r == 3 and c == _inv.selected_index())
+	for a in 4:
+		var w2: Dictionary = _panel_slots[36 + a]
+		_inv_paint_slot(w2, armor[a] if a < armor.size() else {}, false)
+
+
+func is_inventory_open() -> bool:
+	return _inv_open
+
+
 func _unhandled_input(ev: InputEvent) -> void:
 	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_F3:
 		toggle_debug()
 		get_viewport().set_input_as_handled()
+		return
+	# ---- M10: E toggles the inventory panel; ESC closes it (swallowed so
+	# the player's ESC release-capture chain never sees it while open);
+	# while the panel is open every LMB/RMB click (press AND release — the
+	# engine sends both as separate events) is routed to slot ops and
+	# marked handled, so world_root's mine/place handlers never fire and
+	# _lmb_held can never stick true from a swallowed press.
+	if _inv == null:
+		print("HUDPATH inv-null")
+		return
+	if ev is InputEventKey and ev.pressed and not ev.echo:
+		print("HUDPATH keypress kc=%d" % int(ev.keycode))
+		if ev.keycode == KEY_E:
+			print("HUDPATH E-branch -> toggle")
+			_toggle_inv()
+			get_viewport().set_input_as_handled()
+			return
+		if ev.keycode == KEY_ESCAPE and _inv_open:
+			_close_inv()
+			get_viewport().set_input_as_handled()
+			return
+	# NOTE: panel click-manip does NOT live here — see _input() below.
+
+
+## Panel/hotbar click-manip lives in _input (FIRING ORDER + SWALLOW):
+## _panel is MOUSE_FILTER_STOP, so clicks landing on it never reach
+## _unhandled_input (world mine/place can't fire while the panel is up —
+## the swallow is the FEATURE). Children are IGNORE, so we receive the
+## events here via the panel's own gui_input; the bottom HOTBAR STRIP
+## (MC lets you manipulate it while the panel is open) is hit-tested in
+## _input directly and marked handled.
+func _input(ev: InputEvent) -> void:
+	## NO dedup guard here anymore (full-stack forensics 11-21 00:25-00:41):
+	## parse_input_event delivers EXACTLY ONE copy per pass (_input once,
+	# _unhandled_input once) — every "ghost duplicate" this guard was
+	# built for was the guard colliding with the OTHER pass's stamp on
+	# the same real event in the same frame. A _dedup shared across both
+	# passes devours its own events; the engine never doubles.
+
+	if _inv_open and ev is InputEventMouseButton and (ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT):
+		var btn := 0 if ev.button_index == MOUSE_BUTTON_LEFT else 1
+		if ev.pressed:
+			var slot := -1
+			if _panel.get_global_rect().has_point(ev.position):
+				slot = _panel_slot_at(ev.position)
+			else:
+				slot = _hotbar_slot_at(ev.position)
+			if slot >= 0:
+				_drag_slot = slot
+				_held_stack = _inv.op_slot(slot, _held_stack, btn)
+				_refresh_panel()
+				_refresh_hotbar()
+				get_viewport().set_input_as_handled()
+		elif ev.button_index == MOUSE_BUTTON_LEFT and _drag_slot >= 0:
+			_drag_slot = -1  # release after an LMB drag: cursor stays on pointer (MC behavior)
+			get_viewport().set_input_as_handled()
+
+
+## Bottom hotbar strip hit-test (panel-open only calls this): the strip's
+## slots duplicate hotbar indices 0..8 (MC-legal to click while open).
+func _hotbar_slot_at(gp: Vector2) -> int:
+	if _hot_root == null:
+		return -1
+	var local := gp - _hot_root.global_position
+	for i in _hot_slots.size():
+		var bg: ColorRect = _hot_slots[i]["bg"]
+		if Rect2(bg.position, bg.size).has_point(local):
+			return i
+	return -1
+
+
+## Test-facing: units riding the cursor stack (0 when empty). Public on
+## purpose — the M10 smoke asserts the pick actually LEFT the strip.
+func held_total() -> int:
+	return int(_held_stack.get("count", 0)) if not _held_stack.is_empty() else 0
+
+
+func _toggle_inv() -> void:
+	print("HUDPATH toggle start open_state=%s panel=%s" % [str(_inv_open), str(_panel != null)])
+	if _inv_open:
+		_close_inv()
+	else:
+		_inv_open = true
+		_panel.visible = true
+		_held_stack = {}
+		_refresh_panel()
+		if player != null and player.has_method("release_capture"):
+			player.release_capture()  # free the cursor; next world click re-arms (M4 law)
+		print("M10_INV open")
+
+
+func _close_inv() -> void:
+	_inv_open = false
+	_panel.visible = false
+	if not _held_stack.is_empty():
+		# Held cursor stack on close: merge into the FIRST partial same-item
+		# stack if one exists, else swap into the first empty slot (single
+		# op_slot call — held is a local copy, sweeping every slot would
+		# duplicate it: caught in review). Inventory full => the stack
+		# vanishes (documented M10 simplification, no ground refund yet).
+		var disp: Array = _inv.hotbar_display() + _inv.grid_display() + _inv.armor_display()
+		var empty_i := -1
+		var merge_i := -1
+		for i in disp.size():
+			var e: Dictionary = disp[i]
+			if e.is_empty():
+				if empty_i < 0:
+					empty_i = i
+			elif int(e.get("id", 0)) == int(_held_stack.get("id", 0)) and int(e.get("count", 0)) < PlayerInventory.MAX_STACK:
+				if merge_i < 0:
+					merge_i = i
+		if merge_i >= 0:
+			_inv.op_slot(merge_i, _held_stack, 0)
+		elif empty_i >= 0:
+			_inv.op_slot(empty_i, _held_stack, 0)
+		else:
+			print("M10_INV lost held stack id=%d n=%d (inv full)" % [int(_held_stack.get("id", 0)), int(_held_stack.get("count", 0))])
+	_held_stack = {}
+	_inv.mark_dirty()
+	_refresh_hotbar()
+	print("M10_INV close")
+
+
+## Panel-local coords -> inventory slot index (-1 = no slot / armor /
+## outside). Uses the slot widgets' own bg geometry: robust to resize.
+func _panel_slot_at(gp: Vector2) -> int:
+	var local := gp - _panel.global_position
+	for i in 36:  # clickable rows only (36..39 = armor, map=-1)
+		var w: Dictionary = _panel_slots[i]
+		var bg: ColorRect = w["bg"]
+		if Rect2(bg.position, bg.size).has_point(local):
+			return int(w["map"])
+	return -1
 
 
 func toggle_debug() -> void:
@@ -138,6 +435,12 @@ func _process(delta: float) -> void:
 		_fps = inst if _fps <= 0.0 else _fps * 0.9 + inst * 0.1
 	_update_highlight()
 	_update_loading()
+	# M10: hotbar refresh rides the debug cadence (6 frames) — cheap
+	# dictionary diffing, worst case a dozen property writes.
+	if _inv != null and _frames % DEBUG_UPDATE_EVERY == 0:
+		_refresh_hotbar()
+		if _inv_open:
+			_refresh_panel()
 	if _debug_on and _label != null and _frames % DEBUG_UPDATE_EVERY == 0:
 		_label.text = _debug_text()
 

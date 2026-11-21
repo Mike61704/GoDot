@@ -42,6 +42,17 @@ const ID_SAPLING := 8
 
 const PLAYER_SAVE_PATH := "user://player_save.json"
 
+## Optional per-instance override (set by WorldRoot right after boot).
+## Gates redirect WorldConfig.save_root to res://cache/mike_<stage>/ —
+## the inventory file follows that SAME redirect so battery runs never
+## clobber Mike's production user://player_save.json (the first M10
+## battery run would have; found 11-20 21:33 while wiring mike_repro).
+var save_path_override := ""
+
+
+func _path() -> String:
+	return save_path_override if save_path_override != "" else PLAYER_SAVE_PATH
+
 var _slots: Array[Dictionary] = []
 var _selected := 0
 var _creative := false
@@ -170,6 +181,79 @@ func cycle_slot(dir: int) -> void:
 	select_slot((_selected + dir + HOTBAR_SIZE) % HOTBAR_SIZE)
 
 
+## Click-manipulation primitive for the inventory panel (HUD holds the
+## "cursor stack"; this applies one click to slot `i`):
+##   button 0 (LMB): empty held -> pick whole stack up; held empty ->
+##     deposit whole held; same item -> merge up to MAX_STACK, remainder
+##     stays held; different item -> swap held<->slot.
+##   button 1 (RMB): held empty -> pick half (ceil) up; held else -> drop
+##     exactly 1 into slot (merge respecting stack cap).
+## Returns the NEW held stack (caller stores it; may be {}). Invalid slot
+## index returns held unchanged.
+func op_slot(i: int, held: Dictionary, button: int) -> Dictionary:
+	if i < 0 or i >= TOTAL_SLOTS or not (held is Dictionary):
+		return held
+	var s: Dictionary = _slots[i]
+	var hid := int(held.get("id", 0))
+	var hn := int(held.get("count", 0))
+	if hid > 0 and hn > MAX_STACK:
+		return held  # nonsense cursor: no-op
+	if button == 1:
+		if hid <= 0:
+			if s.is_empty():
+				return held
+			var half := ceili(int(s["count"]) / 2.0)
+			var out := {"id": int(s["id"]), "count": half}
+			s["count"] = int(s["count"]) - half
+			if int(s["count"]) <= 0:
+				s.clear()
+			_dirty = true
+			return out
+		else:
+			if s.is_empty():
+				s["id"] = hid
+				s["count"] = 1
+				hn -= 1
+			elif hid == int(s["id"]) and int(s["count"]) < MAX_STACK:
+				s["count"] = int(s["count"]) + 1
+				hn -= 1
+			else:
+				return held  # different item or full stack: denied
+			if hn <= 0:
+				return {}
+			_dirty = true
+			return {"id": hid, "count": hn}
+	# --- LMB ---
+	if hid <= 0:
+		if s.is_empty():
+			return held
+		var out := {"id": int(s["id"]), "count": int(s["count"])}
+		s.clear()
+		_dirty = true
+		return out
+	if s.is_empty():
+		s["id"] = hid
+		s["count"] = hn
+		_dirty = true
+		return {}
+	if hid == int(s["id"]):
+		var room := MAX_STACK - int(s["count"])
+		if room > 0:
+			var mv := mini(room, hn)
+			s["count"] = int(s["count"]) + mv
+			hn -= mv
+			_dirty = true
+			if hn <= 0:
+				return {}
+			return {"id": hid, "count": hn}
+		return held  # same item, slot already full: nothing to merge
+	var old := {"id": int(s["id"]), "count": int(s["count"])}
+	s["id"] = hid
+	s["count"] = hn
+	_dirty = true
+	return old
+
+
 func set_creative(on: bool) -> void:
 	if on != _creative:
 		_creative = on
@@ -293,10 +377,16 @@ func take_dirty() -> bool:
 	return d
 
 
-func save_to_disk() -> bool:
-	var f := FileAccess.open(PLAYER_SAVE_PATH, FileAccess.WRITE)
+func save_to_disk(path: String = "") -> bool:
+	path = path if path != "" else _path()
+	# RegionIO house pattern: the FIRST flush creates the save dir (gate
+	# caches res://cache/mike_<stage>/ may not exist yet at autosave tick;
+	# production user:// always does — make_dir_parent is a silent no-op
+	# then). Without it the deferred-load run threw err 7 writing.
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())  # (make_dir_parent_absolute DOES NOT EXIST in 4.7.2; probed)
+	var f := FileAccess.open(path, FileAccess.WRITE)
 	if f == null:
-		push_error("PlayerInventory: cannot open %s (err %d)" % [PLAYER_SAVE_PATH, FileAccess.get_open_error()])
+		push_error("PlayerInventory: cannot open %s (err %d)" % [path, FileAccess.get_open_error()])
 		return false
 	f.store_string(JSON.stringify({"v": 1, "inventory": save_data()}))
 	f.close()
@@ -304,13 +394,18 @@ func save_to_disk() -> bool:
 
 
 ## Missing/corrupt file -> fresh empty inventory. True iff a v1 payload
-## was actually loaded.
-func load_from_disk() -> bool:
-	if not FileAccess.file_exists(PLAYER_SAVE_PATH):
+## was actually loaded. `path` is overridable so GATES stay hermetic —
+## a gate writing the default PLAYER_SAVE_PATH clobbers Mike's real
+## player_save.json (bit the first gate run 11-20 21:10: --user-dir is
+## IGNORED on this Windows build, the write landed in the production
+## app_userdata dir despite the flag).
+func load_from_disk(path: String = "") -> bool:
+	path = path if path != "" else _path()
+	if not FileAccess.file_exists(path):
 		load_data({})
 		_dirty = false
 		return false
-	var f := FileAccess.open(PLAYER_SAVE_PATH, FileAccess.READ)
+	var f := FileAccess.open(path, FileAccess.READ)
 	if f == null:
 		load_data({})
 		return false
@@ -320,6 +415,23 @@ func load_from_disk() -> bool:
 	if j.parse(raw) != OK or not (j.data is Dictionary):
 		load_data({})
 		return false
-	load_data(j.data)
+	# Envelope: save_to_disk writes {"v":1,"inventory":<save_data>} — the
+	# PAYLOAD lives under "inventory". Handing the OUTER dict to load_data
+	# was a REAL GAME BUG (found by this gate 11-20 21:28): version check
+	# read the outer "v" fine, then "slots"/"sel" came up empty => every
+	# quit-and-rejoin silently WIPED the inventory. inv_probe missed it
+	# because it round-tripped bare save_data/load_data, never the file
+	# wrappers. Law: gates must exercise the WRAPPER, not just the core.
+	var payload: Variant = j.data.get("inventory", {})
+	if not (payload is Dictionary):
+		load_data({})
+		print("INVLOADENV payload-not-dict type=%s raw_len=%d" % [str(typeof(j.data)), raw.length()])
+		return false
+	print("INVLOADENV slots=%d v=%s sel=%s" % [
+		(payload as Dictionary).get("slots", []).size(),
+		str((payload as Dictionary).get("v", "?")),
+		str((payload as Dictionary).get("sel", "?"))])
+	load_data(payload)
+	print("INVLOADPOST dirt=%d nonempty=%d" % [count_of(2), save_data()["slots"].size()])
 	_dirty = false
 	return true

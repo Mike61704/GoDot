@@ -166,6 +166,16 @@ func captured() -> bool:
 	return _want_captured
 
 
+## M10: programmatic release for the inventory panel (HUD calls this on
+## E-open; identical semantics to ESC step 1 — intent flag drops, cursor
+## frees, the next in-world LMB re-arms through the proven M4 branch).
+func release_capture() -> void:
+	if external_drive:
+		return  # scripted drivers own the flag; never ambush pins
+	_want_captured = false
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+
+
 ## True only when the ENGINE also reports captured — real windows; the
 ## headless gate prints this as informational (dummy server: false).
 func captured_engine() -> bool:

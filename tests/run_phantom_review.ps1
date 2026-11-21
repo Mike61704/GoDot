@@ -41,6 +41,16 @@ Run-Test 'ghost_test' 'ghost_negative' $true @('--ghost-control') 1
 # M9: headless arm/crack/particle table gate (orchestrator-wired 11-20).
 Prepare-Test 'arm_test'
 Run-Test 'arm_test' 'arm' $false
+# M10: inventory/drops contract (t_3fe67ef6), run TWICE in fresh procs;
+# the INV_DROP deterministic-roll line must match byte-for-byte — that
+# diff IS the cross-process determinism proof, a bare RC check is not.
+Prepare-Test 'inventory_test'
+Run-Test 'inventory_test' 'inv_1' $false
+Run-Test 'inventory_test' 'inv_2' $false
+$a = (Get-Content 'artifacts/verify_inv_1.log' | Select-String 'INV_DROP').Line
+$b = (Get-Content 'artifacts/verify_inv_2.log' | Select-String 'INV_DROP').Line
+if ($a -ne $b -or -not $a) { throw "M10 determinism diff: run1=[$a] run2=[$b]" }
+"INV_DETERMINISM identical across 2 procs ($($a.Length) chars)" | Tee-Object -FilePath $statusPath -Append
 foreach ($name in @('persist', 'stream', 'integration')) {
     Prepare-Test "${name}_test"
     $marker = "artifacts/${name}_hashes_run1.txt"

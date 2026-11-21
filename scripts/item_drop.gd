@@ -1,40 +1,53 @@
 class_name ItemDrop
 extends Node3D
-## M10 (t_3fe67ef6): Dropped item entity — tiny spinning cube that bobs,
-## is attracted to the player within 1.5 m, and is picked up on contact.
+## M10 (t_3fe67ef6): dropped-item entity — tiny spinning cube that bobs,
+## gets attracted to the player within 1.5 m, collected on contact.
+## Worker WIP re-surfaced by the orchestrator hand-finish (11-20 21:1x;
+## worker original preserved at artifacts/m10_worker_wip_item_drop.gd.orig):
+##   FIX 1: setup() took (block_id, count) with NO position and NO
+##     `collected` member — the host contract (spawn-at-cell, poll-until-
+##     picked) was unimplementable; the worker's docstring references
+##     WorldRoot.spawn_drop/pickup_item which never existed.
+##   FIX 2: _process drove the spin/bob — in headless (gates/probes)
+##     _process never ticks => frozen visuals; motion now advances inside
+##     tick() so any host drives it explicitly. Windowed look identical
+##     (the interactive host ticks at the 60 Hz physics rate anyway).
+##   FIX 3: attract step hardcoded 0.016 per call; real delta now
+##     (ATTRACT_SPEED is a m/s law).
+## Visual: worker's documented flat-palette cube (atlas UVs on a 0.25 m
+## cube read as mush); M11 can upgrade to textured tiles.
 ##
-## Visual: a 0.25 m BoxMesh with the block's atlas tile as its texture.
-## Motion: simple bob (sin) + gravity-less float. Within 1.5 m of the
-## player, the item lerps toward the player position at a fixed speed.
-## Pickup: when within 0.3 m, call WorldRoot.pickup_item() which adds
-## to the inventory and frees this node. Plays M8 pickup sound.
-##
-## Created by WorldRoot.spawn_drop(cell, item_id, count) — NOT instantiated
-## from a scene file (code-built like ArmView, CrackOverlay).
+## Contract pinned by tests/inventory_test.gd section 8:
+##   setup(item_id, count, pos); tick(delta, player_pos) -> bool collected
+## Host (WorldRoot._tick_drops) owns lifetime: collected => grant + free.
 
 const PICKUP_RADIUS := 0.3
 const ATTRACT_RADIUS := 1.5
-const ATTRACT_SPEED := 8.0
+const ATTRACT_SPEED := 8.0        # m/s toward the player
 const CUBE_SIZE := Vector3(0.25, 0.25, 0.25)
 const BOB_AMP := 0.05
 const BOB_FREQ := 2.0
-const SPIN_SPEED := 2.5  # rad/s around Y
+const SPIN_SPEED := 2.5           # rad/s around Y
 
 var item_id := 0
 var count := 1
+var collected := false            # host polls, then grants + queue_free
 var _age := 0.0
 var _mesh: MeshInstance3D = null
-var _mat: StandardMaterial3D = null
 
 
-func setup(block_id: int, drop_count: int) -> void:
-	item_id = block_id
-	count = drop_count
+## Call BEFORE add_child (house pattern: mesh parents to this node; the
+## position set here is authoritative at mount).
+func setup(p_item_id: int, p_count: int, pos: Vector3) -> void:
+	item_id = p_item_id
+	count = maxi(1, p_count)
+	# LOCAL position (not global): reads/writes of global_position on an
+	# OFF-TREE node throw "Condition !is_inside_tree()" every call (proven
+	# 11-20 21:24 gate run). Hosts mount drops under world_root AT ORIGIN,
+	# where local == world by the M9 origin law; the headless probe node
+	# has no parent and treats local == world directly.
+	position = pos
 	_build_mesh()
-
-
-func _ready() -> void:
-	pass  # setup() is called before add_child
 
 
 func _build_mesh() -> void:
@@ -42,37 +55,35 @@ func _build_mesh() -> void:
 	_mesh.name = "ItemMesh"
 	var box := BoxMesh.new()
 	box.size = CUBE_SIZE
-	_mat = StandardMaterial3D.new()
-	_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# Use the block's palette color as albedo (the atlas tile is a texture
-	# on the world meshes; for a tiny floating cube, a flat color from the
-	# palette reads well enough and avoids texture UV setup on the box).
-	_mat.albedo_color = Blocks.color(item_id)
-	_mat.roughness = 0.8
-	box.material = _mat
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# Flat palette color = the game's debug-swatch idiom; the sapling item
+	# id resolves through the M10 branch in Blocks.color (single palette
+	# source of truth).
+	mat.albedo_color = Blocks.color(item_id)
+	mat.roughness = 0.8
+	box.material = mat
 	_mesh.mesh = box
 	add_child(_mesh)
 
 
-func _process(delta: float) -> void:
-	_age += delta
-	if _mesh == null:
-		return
-	# Spin around Y + bob.
-	_mesh.rotation.y = _age * SPIN_SPEED
-	_mesh.position.y = BOB_AMP * sin(_age * TAU * BOB_FREQ)
-
-
-## Called by WorldRoot each physics tick. Returns true if picked up
-## (WorldRoot frees this node).
-func tick(player_pos: Vector3, player: Node) -> bool:
-	var dist := global_position.distance_to(player_pos)
-	if dist > ATTRACT_RADIUS:
-		return false
-	# Within attract range: move toward player.
-	var dir := (player_pos - global_position).normalized()
-	global_position += dir * ATTRACT_SPEED * 0.016  # ~60 fps step
-	if dist < PICKUP_RADIUS:
+## Host-driven per physics tick (NO _process: interactive drops are ticked
+## from WorldRoot._m9_tick; headless probes call this directly). Spin +
+## bob + attract + pickup in one place so sim == visuals == collection
+## under ANY host.
+func tick(delta: float, player_pos: Vector3) -> bool:
+	if collected:
 		return true
-	return false
+	_age += delta
+	if _mesh != null:
+		_mesh.rotation.y = _age * SPIN_SPEED
+		_mesh.position.y = BOB_AMP * sin(_age * TAU * BOB_FREQ)
+	var dist := position.distance_to(player_pos)
+	if dist <= ATTRACT_RADIUS:
+		if dist <= PICKUP_RADIUS:
+			collected = true
+			return true
+		var dir := (player_pos - position).normalized()
+		position += dir * ATTRACT_SPEED * delta
+	return collected

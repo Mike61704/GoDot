@@ -163,6 +163,15 @@ var _mine_n := Vector3i.ZERO
 var _mine_block_id := 0                 # block id being mined
 var _crack_stage := 0                   # current crack overlay stage (0..9)
 var _lmb_prev := false                 # prev-frame LMB state (swing edge detect)
+# M10 (t_3fe67ef6): inventory + world item drops. INTERACTIVE-ONLY like
+# the M9 arm (created inside show_hud branch) — every scripted/pin
+# harness runs show_hud=false, so _inventory stays null, no drops spawn,
+# no entities exist: pre-M10 pixels and matrices are structurally
+# untouched (M9 gating law, zero re-pinning).
+var _inventory: PlayerInventory = null
+var _drops: Array[ItemDrop] = []
+var _inv_autosave_t := 0.0
+var _inv_loaded := false  # one-shot deferred disk read (first _m9_tick)
 var _lmb_held := false                 # real LMB state, fed by _unhandled_input (no "break_block" action exists)
 var _rmb_held := false                 # real RMB state, same source (place = instant on press; swing on either edge)
 var _chip_mat: StandardMaterial3D = null  # break-chip material (tinted per block)
@@ -312,6 +321,20 @@ func _ready() -> void:
 		hud = GameHUD.new()
 		hud.setup(self, player)
 		add_child(hud)
+		# M10: inventory (interactive path ONLY — same gating law as the
+		# M9 arm: gates run show_hud=false, _inventory stays null, drops
+		# never spawn, pins are structurally untouched). Load BEFORE the
+		# first frame so the hotbar fills from player_save.json at boot.
+		_inventory = PlayerInventory.new()
+		add_child(_inventory)  # _ready fires here (tree) = slots init
+		# LOAD IS DEFERRED to the first _m9_tick: the menu sets save_root
+		# AFTER boot_frame (house pattern for seed-scoped saves), so a boot
+		# -time read would follow the WRONG root on menu re-joins and wipe
+		# the hotbar. _inv_loaded gate below does the one-shot read once the
+		# base is authoritative. Boot prints pending for the log ledger.
+		print("M10_INV_BOOT loaded=pending creative=%s" % str(_inventory.is_creative()))
+		if hud.has_method("attach_inventory"):
+			hud.attach_inventory(_inventory)
 		# M9: first-person arm + hold-to-mine + crack overlay + break
 		# particles. Interactive path ONLY (show_hud), so every scripted
 		# capture/movie harness keeps its pre-M9 pixels exactly.
@@ -357,6 +380,56 @@ func _spawn_crack() -> void:
 	_crack = CrackOverlay.new()
 	_crack.name = "CrackOverlay"
 	add_child(_crack)
+
+
+# ---- M10: world item drops --------------------------------------------------
+## Break -> drop entity (edit_block hook is the single trigger). Table lives
+## in PlayerInventory.resolve_drop (pinned by inventory_test). Water/leaf-roll
+## yield [0,0] = nothing spawns. Entities are interactive-path only: _ticks
+## run inside _m9_tick so pin harnesses never see them.
+func _spawn_block_drop(cell: Vector3i, broken_id: int) -> void:
+	if _inventory == null:
+		return
+	var d := PlayerInventory.resolve_drop(broken_id, cell)
+	var item_id := int(d[0])
+	if item_id <= 0:
+		return
+	var drop := ItemDrop.new()
+	add_child(drop)
+	# y+0.55: spawns just above the (now empty) cell center so the bob
+	# floor sits inside the former block's space, never buried in stone.
+	drop.setup(item_id, int(d[1]), Vector3(float(cell.x) + 0.5, float(cell.y) + 0.55, float(cell.z) + 0.5))
+	_drops.append(drop)
+	print("M10_DROP item=%d n=%d at (%d,%d,%d)" % [item_id, int(d[1]), cell.x, cell.y, cell.z])
+
+
+func _tick_drops(_delta: float) -> void:
+	if _drops.is_empty() or _inventory == null or player == null:
+		return
+	var pp: Vector3 = player.global_position
+	var i := _drops.size() - 1
+	while i >= 0:
+		var d := _drops[i]
+		if not is_instance_valid(d):
+			_drops.remove_at(i)
+			i -= 1
+			continue
+		d.tick(0.016, pp)  # fixed physics-step delta (deterministic feel)
+		if d.collected:
+			_inventory.add(d.item_id, d.count)
+			_inventory.mark_dirty()
+			print("M10_PICKUP item=%d n=%d total=%d" % [d.item_id, d.count, _inventory.count_of(d.item_id)])
+			_drops.remove_at(i)
+			d.queue_free()
+		i -= 1
+
+
+## Inventory JSON autosave (piggybacks the proven 20 s region-flush
+## cadence; only writes when dirty — zero disk churn otherwise).
+func _inventory_save_if_dirty() -> void:
+	if _inventory != null and _inventory.take_dirty():
+		_inventory.save_to_disk()
+		print("M10_INV_SAVE slots=%d" % _inventory.save_data()["slots"].size())
 
 
 func _spawn_break_particles() -> void:
@@ -408,6 +481,21 @@ func _spawn_break_particles() -> void:
 func _m9_tick(delta: float) -> void:
 	if player == null:
 		return
+	# M10 one-shot deferred load (see boot comment): by the first tick the
+	# menu redirect (if any) has landed and _save_base is final, so the
+	# inventory file follows the SAME root as the GDR1 regions — gates stay
+	# hermetic in res://cache/mike_<stage>/, production stays on
+	# user://player_save.json.
+	if _inventory != null and not _inv_loaded:
+		_inv_loaded = true
+		if _save_base != WorldConfig.DEFAULT_SAVE_ROOT:
+			_inventory.save_path_override = _save_base.path_join("player_save.json")
+		var inv_loaded := _inventory.load_from_disk()
+		print("M10_INV_LOAD loaded=%s creative=%s dirt=%d path=%s" % [str(inv_loaded), str(_inventory.is_creative()), _inventory.count_of(Blocks.Id.DIRT), _inventory._path()])
+	# M10: world drops bob/attract/pickup (interactive-only; _drops empty
+	# for gates). Kept in the same guarded tick as the arm = zero physics
+	# cadence disturbance for scripted paths.
+	_tick_drops(delta)
 	# 1) Swing visual: host owns the clock; ArmSwing owns the state machine.
 	#    M9-FIX (orchestrator 11-20): begin_swing fires from _unhandled_input
 	#    (the handler is the only place that sees the true press edge vs the
@@ -422,10 +510,30 @@ func _m9_tick(delta: float) -> void:
 		_arm_view.tick_swing(delta, hspeed, _swing.is_swinging())
 	# 2) Hold-to-mine: accumulate while LMB is held and a block is aimed.
 	var held := _lmb_held
+	# M10: creative = NO hold-timer; every physics frame with LMB held
+	# instantly breaks the aimed block (Minecraft creative feel, spec's
+	# G-toggle rule). Held-gate still requires captured() (M4 first-click
+	# law stays intact).
+	var creative := _inventory != null and _inventory.is_creative()
+	if creative:
+		held = held and player.captured()
 	var cam9 := player.get_node("Camera3D") as Camera3D
 	var ray: Dictionary = {}
 	if cam9 != null:
 		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH)
+	if creative and held and not ray.is_empty():
+		var cc: Vector3i = ray["block"]
+		var cid := get_block_world(cc.x, cc.y, cc.z)
+		# y=0 floor-shell law + no self-clobber: only edit real targets.
+		if cid > 0 and cc.y > 0:
+			# Re-target cancel first: the block vanished under the crosshair
+			# but the hold continues onto the NEXT block (mole behaviour).
+			_mine_t = 0.0
+			_mine_cell = cc
+			_mine_block_id = cid
+			_break_mine(cc, cid)
+			_mine_cell = Vector3i(-999999, -999999, -999999)
+		return
 	if held and not ray.is_empty():
 		var cell: Vector3i = ray["block"]
 		var block_id := get_block_world(cell.x, cell.y, cell.z)
@@ -1247,6 +1355,7 @@ func _stream_tick(delta: float) -> void:
 		var _f0 := Time.get_ticks_usec()
 		var _fn := flush_dirty()
 		_dbg("FLUSH t=%d n=%d ms=%.1f" % [_st_n, _fn, (Time.get_ticks_usec() - _f0) / 1000.0])
+		_inventory_save_if_dirty()  # M10: JSON piggybacks this proven cadence
 	# anchor follow (region-granular; cheap per-tick math)
 	var pc := player.global_position if player != null else global_position
 	_anchor_pos = pc
@@ -1770,6 +1879,13 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 	print("M6E_EDIT pre x=%d y=%d z=%d id=%d pre=%d" % [x, y, z, id, _pre])
 	_edit_counter += 1  # M6e-GLOBAL-EDIT-LAW (see _apply_col)
 	var cols_local := apply_edit_static(rdata, x & 255, y, z & 255, id)
+	# M10: EVERY break path (hold-mine, legacy instant, creative, harness
+	# dig) funnels through here = single source of truth for drop spawn.
+	# Interactive-only: _inventory null (gates) or drops-off => no entity,
+	# no physics, pins untouched. Water->[] and leaf-roll handled by the
+	# pinned drop table.
+	if _inventory != null and id == Blocks.Id.AIR and _pre != Blocks.Id.AIR:
+		_spawn_block_drop(Vector3i(x, y, z), _pre)
 	if streaming:
 		_rmeta[cell]["dirty"] = true
 	for k in cols_local:
@@ -1844,6 +1960,13 @@ func _build_environment() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if scripted_drive or player == null:
 		return
+	## No duplicate-delivery guard: the full-stack ledger (DDIN 23:49 +
+	## DDFUN stack tracer 00:25) proved parse_input_event delivers ONE
+	## copy per input pass — the 22:45 'double toggle' symptom was the
+	## smoke's own print label colliding with this handler's print, plus
+	## my guard self-eating E via the HUD's _input stamp (11-21 00:41:
+	## first run with NO guard = panel opens/closes first try, ledger
+	## exact). Engine input cadence on this build is sound.
 	if event is InputEventMouseButton and event.pressed:
 		# M4: clicks only edit while the mouse is captured — the first
 		# click after ESC-release re-arms capture (player.gd) and must not
@@ -1863,9 +1986,38 @@ func _unhandled_input(event: InputEvent) -> void:
 				_rmb_held = true
 		if not player.captured():
 			return
+		# ---- M10 (solo-run forensics 11-20 22:11): wheel + hotbar keys +
+		# creative toggle act on PRESS (Minecraft idiom). They were dead
+		# code under the release branch's elif: that chain only evaluates
+		# for InputEventMouseButton releases, so key events NEVER reached
+		# it. G's old "toggle" was the stray swing below firing on key
+		# press; nothing toggled at all. All gated on captured() so
+		# typing in an uncaptured menu never reorders the hotbar. E is
+		# NOT here — GameHUD owns the panel toggle (it swallows ESC from
+		# the player's release-capture chain while the panel is open).
+		if _inventory != null:
+			# WHEEL lives here because the enclosing branch is MOUSE-press only
+			# (run 22:27 proved it twice over: keys never entered this chain, and
+			# the keycode elifs threw 'Invalid access to keycode' on every mouse
+			# press that wasn't wheel — InputEventMouseButton HAS NO keycode
+			# property). Hotbar KEYS + creative toggle got their own
+			# InputEventKey branch after the release chain.
+			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
+				_inventory.cycle_slot(-1)
+				get_viewport().set_input_as_handled()
+			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+				_inventory.cycle_slot(1)
+				get_viewport().set_input_as_handled()
 		if event.button_index == MOUSE_BUTTON_LEFT:
-			# Swing fires HERE (not on _m9_tick's edge): physics-tick edges
-			# miss the press frame. State machine still enforces cooldown.
+			# Swing fires HERE on REAL LMB press only (proven by the same
+			# run: keys carry button_index==NONE=0 and previously punched
+			# the air on every keypress). Physics-tick edges miss the press
+			# frame; the state machine still enforces the cooldown.
+			# REAL-ENGINE LAW (solo M10 run 21:41): KEYBOARD presses arrive
+			# in this branch too with button_index == MOUSE_BUTTON_LEFT-
+			# ADJACENT ZERO (NONE == 0), so an unguarded key fired the swing
+			# and (via later elif chains assuming MOUSE events) double-ran
+			# toggles: press swings, release toggles. Gate on the button.
 			_swing.begin_swing()
 			# M8-HOOK: sfx swing-whoosh
 			# If the aimed voxel has a break_time, _m9_tick owns the break
@@ -1886,9 +2038,26 @@ func _unhandled_input(event: InputEvent) -> void:
 					skip_instant = true
 			if not skip_instant:
 				_apply_ray_edit(Blocks.Id.AIR)
+			# M10 creative instant-break: NO break here — the press above
+			# only armed _lmb_held, and _m9_tick's creative branch breaks on
+			# the very NEXT tick (<=16 ms, one edit per press). Breaking on
+			# BOTH press and tick double-fired the first solo run (edits=6
+			# for one click): press-break is redundant with the tick-break.
 			get_viewport().set_input_as_handled()
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
-			_apply_ray_edit(PLACE_BLOCK)
+			# M10: place uses the SELECTED inventory item when an inventory
+			# exists (interactive path); gates (no inventory) keep the
+			# legacy PLACE_BLOCK constant — zero pin disturbance. Consume
+			# happens INSIDE _apply_ray_edit (only on a real edit), creative
+			# never decrements, sapling can't be placed (item-only, M10).
+			var pid := PLACE_BLOCK
+			if _inventory != null:
+				pid = _inventory.selected_id()
+				if pid <= 0:
+					print("M10_PLACE empty_hand")
+					get_viewport().set_input_as_handled()
+					return
+			_apply_ray_edit(pid)
 			get_viewport().set_input_as_handled()
 	elif event is InputEventMouseButton and not event.pressed:
 		# M9-FIX: release edges feed _m9_tick's held flags + clear mining.
@@ -1902,6 +2071,27 @@ func _unhandled_input(event: InputEvent) -> void:
 			_swing.set_held(false)
 		elif event.button_index == MOUSE_BUTTON_RIGHT or (event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
 			_rmb_held = false
+
+
+	# ---- M10 hotbar keys + creative toggle: REAL KEY BRANCH (press-time,
+	# MC idiom; `not echo` kills key-repeat machine-gunning). Gated on
+	# captured() so menu typing never reorders the hotbar or flips
+	# creative. (11-20 forensic law: InputEventMouseButton HAS NO .keycode
+	# and key events NEVER satisfy `event is InputEventMouseButton` —
+	# chains for both device families under one mouse if/elif = half dead
+	# code, half runtime throw.)
+	if (
+		event is InputEventKey and event.pressed and not event.echo
+		and _inventory != null and player.captured()
+	):
+		if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+			_inventory.select_slot(event.keycode - KEY_1)
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_G:
+			_inventory.set_creative(not _inventory.is_creative())
+			print("WR M10_CREATIVE now=%s" % str(_inventory.is_creative()))
+			_inventory.mark_dirty()
+			get_viewport().set_input_as_handled()
 
 
 func _eye_pos() -> Vector3:
@@ -1934,7 +2124,26 @@ func _apply_ray_edit(new_id: int) -> void:
 		if _intersects_player(t):
 			print("M6E_CLICK PLACE_BLOCKED capsule t=%s" % str(t))
 			return
+		# M10 GATE (root-cause fix, not undo-band-aid): only world blocks
+		# may hit edit_block — item-only ids (sapling=8) never enter/exit
+		# the voxel grid, and the pre-place check also means a denied place
+		# can never spawn the undo's ghost drop entity.
+		if _inventory != null and (new_id <= 0 or new_id >= Blocks.COUNT):
+			print("M10_PLACE denied id=%d (item-only / empty hand)" % new_id)
+			return
 		edit_block(t.x, t.y, t.z, new_id)
+		# M10: consume AFTER the edit lands (blocked paths never consume).
+		# Creative consume_place = always-true, no decrement (pinned rule).
+		if _inventory != null:
+			if _inventory.consume_place(new_id):
+				print("M10_PLACE ok id=%d left=%d" % [new_id, _inventory.count_of(new_id)])
+				_inventory.mark_dirty()
+			else:
+				# Defensive: pre-gate above makes this unreachable (pid came
+				# from selected slot). Undo the place so the world and the
+				# items never disagree — and note the ghost-drop caveat.
+				edit_block(t.x, t.y, t.z, Blocks.Id.AIR)
+				print("M10_PLACE denied id=%d (consume race)" % new_id)
 
 
 ## Don't place a block inside the player capsule (r 0.3, h 1.7, eyes +0.75).
@@ -2041,6 +2250,10 @@ func region_file_path(rx: int, rz: int) -> String:
 ## on every normal quit. NOTIFICATION_PREDELETE stays as the last-resort
 ## backstop for get_tree().quit() paths (headless gates, script quits).
 func save_and_quit() -> int:
+	# M10: player_save.json rides the same quit-to-save promise as the
+	# GDR1 regions (WM_CLOSE / PREDELETE backstops call through here).
+	if _inventory != null:
+		_inventory.save_to_disk()
 	var n := flush_dirty()
 	get_tree().quit()
 	return n
@@ -2065,6 +2278,10 @@ func return_to_menu() -> void:
 func _do_menu_return() -> void:
 	menu_return_pending = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+	# M10: player_save.json joins the quit-to-save promise (the GDR1
+	# region flush below is untouched — separate file, separate format).
+	if _inventory != null:
+		_inventory.save_to_disk()
 	var n := flush_dirty()
 	var st := stream_stats()
 	print("MENU_RETURN_FLUSH flushes=%d seed=%d dirty_left=%d regions=%d" % [

@@ -36,6 +36,8 @@ var _load_pct := 0
 # style; panel hidden at boot => pinned captures structurally untouched).
 var _inv: PlayerInventory = null
 var _hot_root: Control = null
+var _cross_bars: Array[ColorRect] = []  # named+tracked 11-21: hidden while
+                                        # the inventory panel is open
 var _hot_slots: Array[Dictionary] = []     # {bg:ColorRect, sw:ColorRect, lbl:Label, sel:ColorRect}
 var _panel: ColorRect = null
 var _panel_slots: Array[Dictionary] = []   # same shape, indices 0..35 (0..8 hotbar mirror)
@@ -72,7 +74,9 @@ func _ready() -> void:
 		bar.offset_top = -hh
 		bar.offset_right = hw
 		bar.offset_bottom = hh
-		root.add_child(bar)
+		bar.name = "CrosshairBar"  # 11-21 (Mike): hide while the translucent
+		root.add_child(bar)      # inventory panel is up — crosshair bled through
+		_cross_bars.append(bar)
 	_label = Label.new()
 	_label.name = "DebugLabel"
 	_label.position = Vector2(14, 12)
@@ -133,15 +137,20 @@ func _slot_widget(parent: Control, pos: Vector2, size: float) -> Dictionary:
 	bg.color = Color(0.08, 0.08, 0.10, 0.72)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(bg)
-	var sw := ColorRect.new()  # item swatch (palette color; atlas art = M11)
-	sw.position = pos + Vector2(size * 0.18, size * 0.18)
-	sw.size = Vector2(size * 0.64, size * 0.64)
-	sw.color = Color(0, 0, 0, 0)
+	var sw := TextureRect.new()  # M11-pull-forward 11-21 (Mike: "just colored
+	# blocks"): slot art is the atlas tile itself via AtlasTexture region —
+	# same pixels the world mesher renders, zero second art path.
+	sw.stretch_mode = TextureRect.STRETCH_SCALE
+	sw.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	sw.position = pos + Vector2(size * 0.14, size * 0.14)
+	sw.size = Vector2(size * 0.72, size * 0.72)
 	sw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(sw)
-	var lbl := Label.new()  # stack count (hide at 1, MC style)
-	lbl.position = pos + Vector2(0, size * 0.55)
-	lbl.size = Vector2(size, size * 0.4)
+	var lbl := Label.new()  # stack count (hide at 1, MC style). Right/bottom
+	# insets 4px: at SLOT=48 the old x=0..S-2 box let two-digit counts
+	# ("20") bleed past the slot border (Mike's screenshot ruling 11-21).
+	lbl.position = pos + Vector2(0, size * 0.50)
+	lbl.size = Vector2(size - 4.0, size * 0.5 - 4.0)
 	lbl.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	lbl.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
 	lbl.add_theme_font_size_override("font_size", 12)
@@ -150,55 +159,81 @@ func _slot_widget(parent: Control, pos: Vector2, size: float) -> Dictionary:
 	lbl.add_theme_constant_override("outline_size", 3)
 	lbl.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(lbl)
-	var sel := ColorRect.new()  # selection frame (flat bars, house pattern)
+	# M11-pull-forward 11-21 (Mike's screenshot): the old two 2px bars sat
+	# top-left/bottom-right at different insets -> the "underline too long /
+	# too short" look. One Panel with a 2px StyleBoxFlat border frames the
+	# whole slot symmetrically.
+	var sel := Panel.new()
 	sel.position = pos - Vector2(2, 2)
-	sel.size = Vector2(size + 4, 2)
-	sel.color = Color(1, 1, 1, 0.95)
+	sel.size = Vector2(size + 4, size + 4)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0, 0, 0, 0)
+	sb.set_border_width_all(2)
+	sb.border_color = Color(1, 1, 1, 0.95)
+	sel.add_theme_stylebox_override("panel", sb)
 	sel.visible = false
 	sel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	parent.add_child(sel)
-	var sel2 := ColorRect.new()
-	sel2.position = pos + Vector2(2, size - 2)
-	sel2.size = Vector2(size, 2)
-	sel2.color = sel.color
-	sel2.visible = false
-	sel2.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	parent.add_child(sel2)
-	return {"bg": bg, "bg2": sel2, "sw": sw, "lbl": lbl, "sel": sel}
+	return {"bg": bg, "sw": sw, "lbl": lbl, "sel": sel}
+
+
+func _ui_scale() -> float:
+	# One uniform scale for hotbar+inventory, MC-style GUI-size behavior
+	# (Mike 11-21: 577x360 window — fixed-px layout cannot fit a ~488px
+	# header and 472px hotbar; shrinking both together can). Recomputed per
+	# open/build: the window is resizable mid-game.
+	var vp: Vector2 = get_viewport().get_visible_rect().size
+	return clampf(minf(minf(vp.x / 520.0, vp.y / 320.0), 1.0), 0.45, 1.0)
 
 
 func _build_hotbar() -> void:
-	var vp: Vector2 = get_viewport().get_visible_rect().size
 	_hot_root = Control.new()
 	_hot_root.name = "Hotbar"
 	_hot_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hot_root)
 	const SLOT := 48.0
 	const GAP := 4.0
+	var s := _ui_scale()
 	var total := SLOT * 9 + GAP * 8
-	var x0 := (vp.x - total) / 2.0
-	var y0 := vp.y - SLOT - 12.0
+	var x0 := (get_viewport().get_visible_rect().size.x - total * s) / 2.0
+	var y0 := get_viewport().get_visible_rect().size.y - (SLOT + 12.0) * s
 	for i in 9:
-		_hot_slots.append(_slot_widget(_hot_root, Vector2(x0 + i * (SLOT + GAP), y0), SLOT))
+		_hot_slots.append(_slot_widget(_hot_root, Vector2(x0 + i * (SLOT + GAP) * s, y0), SLOT * s))
 
 
 func _build_panel() -> void:
-	var vp: Vector2 = get_viewport().get_visible_rect().size
 	const SLOT := 44.0
 	const GAP := 4.0
+	var s := _ui_scale()
+	var title_text := "Inventory  (E close | click: move stack, RMB: split | G creative, 1-9/wheel: select)"
+	# Mike's ruling 11-21 (screenshot): the 13px header measured ~488px wide
+	# and spilled past the old 436px box ("1-9/wheel: select)" painted on the
+	# grass). Design box sized BY THE FONT; then the whole panel shrinks with
+	# the UI scale to fit small windows, text and all. HUD is a CanvasLayer
+	# (no theme API on self) — measure through the tree's root Control.
+	var tfont: Font = get_node("Root2D").get_theme_default_font()
 	var pw := SLOT * 9 + GAP * 10
-	var ph := SLOT * 4 + GAP * 5 + 34.0  # 4 rows (hotbar mirror + 27-grid + armor) + title + spacer
+	var title_size := tfont.get_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT,
+		-1.0, 13.0)  # viewport -1 = unbounded; .x is the painted width
+	pw = maxf(pw, title_size.x + 24.0)
+	var ph := SLOT * 4 + GAP * 5 + 34.0
+	var vp: Vector2 = get_viewport().get_visible_rect().size
 	_panel = ColorRect.new()
 	_panel.name = "InvPanel"
 	_panel.color = Color(0.05, 0.05, 0.07, 0.88)
-	_panel.position = Vector2((vp.x - pw) / 2.0, (vp.y - ph) / 2.0)
+	_panel.position = Vector2((vp.x - pw * s) / 2.0, maxf(4.0, (vp.y - (ph + 64.0) * s) / 2.0))
+	# Layout size stays DESIGN px; the node's scale multiplies position/size/
+	# children uniformly (get_global_rect and the atlas of the Control honor
+	# the transform; hand-rolled hit-tests must divide by it — see
+	# _panel_slot_at). Multiplying size here too would double-shrink.
 	_panel.size = Vector2(pw, ph)
+	_panel.scale = Vector2(s, s)
 	_panel.visible = false
 	_panel.mouse_filter = Control.MOUSE_FILTER_STOP  # swallow clicks while open
 	_panel.z_index = 5
 	add_child(_panel)
 	var title := Label.new()
-	title.text = "Inventory  (E close | click: move stack, RMB: split | G creative, 1-9/wheel: select)"
+	title.text = title_text
 	title.position = Vector2(10, 6)
 	title.size = Vector2(pw - 20, 22)
 	title.add_theme_font_size_override("font_size", 13)
@@ -232,13 +267,27 @@ func _inv_paint_slot(w: Dictionary, entry: Dictionary, selected: bool) -> void:
 	var id := int(entry.get("id", 0))
 	var n := int(entry.get("count", 0))
 	if id > 0 and n > 0:
-		(w["sw"] as ColorRect).color = Blocks.color(id)
+		(w["sw"] as TextureRect).texture = _tile_tex(id)
 		(w["lbl"] as Label).text = str(n) if n > 1 else ""
 	else:
-		(w["sw"] as ColorRect).color = Color(0, 0, 0, 0)
+		(w["sw"] as TextureRect).texture = null
 		(w["lbl"] as Label).text = ""
-	(w["sel"] as ColorRect).visible = selected
-	(w["bg2"] as ColorRect).visible = selected
+	(w["sel"] as Panel).visible = selected
+
+
+# Atlas-tile art for slot widgets: one AtlasTexture region per block id over
+# the SHARED atlas ImageTexture (mesher's own texture() — no second art path).
+var _tile_tex_cache: Dictionary = {}
+
+func _tile_tex(id: int) -> AtlasTexture:
+	if not _tile_tex_cache.has(id):
+		var at := AtlasTexture.new()
+		at.atlas = TexturesAtlas.texture()
+		at.region = Rect2(float(id * TexturesAtlas.TILE), 0.0,
+			float(TexturesAtlas.TILE), float(TexturesAtlas.TILE))
+		at.filter_clip = CanvasItem.TEXTURE_FILTER_NEAREST
+		_tile_tex_cache[id] = at
+	return _tile_tex_cache[id]
 
 
 func _refresh_hotbar() -> void:
@@ -358,6 +407,8 @@ func _toggle_inv() -> void:
 	else:
 		_inv_open = true
 		_panel.visible = true
+		for b in _cross_bars:
+			b.visible = false  # panel is translucent; the + must not bleed through
 		_held_stack = {}
 		_refresh_panel()
 		if player != null and player.has_method("release_capture"):
@@ -368,6 +419,8 @@ func _toggle_inv() -> void:
 func _close_inv() -> void:
 	_inv_open = false
 	_panel.visible = false
+	for b in _cross_bars:
+		b.visible = true
 	if not _held_stack.is_empty():
 		# Held cursor stack on close: merge into the FIRST partial same-item
 		# stack if one exists, else swap into the first empty slot (single
@@ -400,7 +453,12 @@ func _close_inv() -> void:
 ## Panel-local coords -> inventory slot index (-1 = no slot / armor /
 ## outside). Uses the slot widgets' own bg geometry: robust to resize.
 func _panel_slot_at(gp: Vector2) -> int:
-	var local := gp - _panel.global_position
+	# Panel nodes are in the panel's DESIGN space; _panel.scale s (11-21 UI
+	# auto-shrink) sits between screen px and layout px. Inverting the node
+	# global transform (pivot 0,0 => origin == global_position) converts the
+	# screen click exactly into that space — hand-comparing raw px would
+	# hit the wrong slots at s<1.
+	var local: Vector2 = _panel.get_global_transform().affine_inverse() * gp
 	for i in 36:  # clickable rows only (36..39 = armor, map=-1)
 		var w: Dictionary = _panel_slots[i]
 		var bg: ColorRect = w["bg"]

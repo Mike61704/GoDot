@@ -14,6 +14,12 @@ const SOURCES := {
 	Blocks.Id.LOG: "res://assets/textures/log.png",
 	Blocks.Id.LEAF: "res://assets/textures/leaves.png",
 	Blocks.Id.SAPLING: "res://assets/textures/sapling.png",
+	Blocks.Id.GRASS_TUFT: "res://assets/textures/grass_tuft.png",
+	Blocks.Id.FLOWER_RED: "res://assets/textures/flower_red.png",
+	Blocks.Id.FLOWER_BLUE: "res://assets/textures/flower_blue.png",
+	Blocks.Id.FLOWER_YELLOW: "res://assets/textures/flower_yellow.png",
+	Blocks.Id.FLOWER_PINK: "res://assets/textures/flower_pink.png",
+	Blocks.Id.FLOWER_ORANGE: "res://assets/textures/flower_orange.png",
 }
 static var _tex: ImageTexture = null
 

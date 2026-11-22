@@ -91,6 +91,7 @@ const TRI_ORDER := [0, 2, 1, 0, 3, 2]
 
 static var _opaque_mat: StandardMaterial3D
 static var _water_mat: StandardMaterial3D
+static var _plant_mat: StandardMaterial3D
 
 
 static func _materials() -> void:
@@ -109,6 +110,19 @@ static func _materials() -> void:
 		_water_mat.albedo_color = Color(1, 1, 1, Blocks.PALETTE[Blocks.Id.WATER].a)
 		_water_mat.albedo_texture = TexturesAtlas.texture()
 		_water_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	if _plant_mat == null:
+		# M11 MEADOW: the X-plane surface. UNSHADED because the world's baked
+		# sky-AO would leave ground-hugging decor a muddy 0.35-luma smear —
+		# full-bright is the MC look AND the fix for the palette-tint mush
+		# Mike flagged ("just colored blocks"). CULL_DISABLED gives the second
+		# face of each quad for free (walk around a flower: no disappearing).
+		# NO transparency: atlas tiles are 100% opaque by house law, and the
+		# leafy backdrop rows weld the plane base into the block below.
+		_plant_mat = StandardMaterial3D.new()
+		_plant_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_plant_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_plant_mat.albedo_texture = TexturesAtlas.texture()
+		_plant_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 
 
 ## Sample rd-local block with the mesher's outside convention (see header):
@@ -204,6 +218,24 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 	var wc := PackedColorArray()
 	var wu := PackedVector2Array()
 	var wi := PackedInt32Array()
+	# M11 MEADOW: third bucket for crossed-quad plants (tufts/flowers). Own
+	# surface + own material (unshaded, cull_disabled, UNTINTED: art is the
+	# color) — and deliberately OUT of the opaque bucket, which feeds the
+	# collision shape builder: plants are walk-through, they must never
+	# grow solid geometry (blocks.is_solid(false) is the law; this is the
+	# belt to that suspenders).
+	var pv := PackedVector3Array()
+	var pn := PackedVector3Array()
+	var pc := PackedColorArray()
+	var pu := PackedVector2Array()
+	var pi := PackedInt32Array()
+
+	# M11: UV metrics hoisted to function scope (the plant branch below emits
+	# quads BEFORE the cube face loop where these used to live; the face loop
+	# now consumes these same values — byte-identical math, same expressions).
+	var ustep := UV_STEP / float(TexturesAtlas.W)
+	var vo := UV_INSET / float(TexturesAtlas.H)
+	var vstep := UV_STEP / float(TexturesAtlas.H)
 
 	var ox := cx * CHUNK
 	var oy := cy * CHUNK
@@ -221,14 +253,52 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 				var id: int = blocks[col + y]
 				if id == Blocks.Id.AIR:
 					continue
+				# M11 MEADOW: plants render as TWO CROSSED QUADS (the MC
+				# X-plane), never cubes. No neighbor culling (they're scenery;
+				# hide nothing, need nothing). Vertex color = PALETTE entry,
+				# same contract as the opaque bucket: texture ON multiplies
+				# palette x art (palette is the bright tile family, so the
+				# multiply stays honest), texture OFF (M6 flat mode) paints a
+				# recognizable colored plane instead of a blank sheet.
+				# Diagonals span x=z and x=-z through the cell center; verts
+				# keep the full 1.0 footprint so the tile's bottom backdrop
+				# row welds seamlessly onto the block below (seam-kill by
+				# design, texture_test tile law keeps it opaque).
+				if Blocks.is_plant(id):
+					var pcol := Blocks.PALETTE[id]
+					var puo := (float(id) * UV_TILE0 + UV_INSET) / float(TexturesAtlas.W)
+					var pvb := pu.size()
+					pv.resize(pvb + 8); pn.resize(pvb + 8); pc.resize(pvb + 8)
+					pu.resize(pvb + 8); pi.resize(pi.size() + 12)
+					for q in 2:
+						var qa := Vector3(-0.5 if q == 0 else 0.5, 0.0, -0.5)
+						var qb := Vector3(0.5 if q == 0 else -0.5, 0.0, 0.5)
+						var nrm := Vector3(1.0, 0.0, 1.0).normalized() if q == 0 \
+							else Vector3(1.0, 0.0, -1.0).normalized()
+						pv[pvb + q * 4 + 0] = p0 + qa
+						pv[pvb + q * 4 + 1] = p0 + qa + Vector3.UP
+						pv[pvb + q * 4 + 2] = p0 + qb + Vector3.UP
+						pv[pvb + q * 4 + 3] = p0 + qb
+						for k in 4:
+							pn[pvb + q * 4 + k] = nrm
+							pc[pvb + q * 4 + k] = pcol
+						pu[pvb + q * 4 + 0] = Vector2(puo, vo + vstep)          # bl
+						pu[pvb + q * 4 + 1] = Vector2(puo, vo)                  # tl
+						pu[pvb + q * 4 + 2] = Vector2(puo + ustep, vo)          # tr
+						pu[pvb + q * 4 + 3] = Vector2(puo + ustep, vo + vstep)  # br
+						var ib := pi.size() - 12 + q * 6
+						pi[ib + 0] = pvb + q * 4 + 0
+						pi[ib + 1] = pvb + q * 4 + 2
+						pi[ib + 2] = pvb + q * 4 + 1
+						pi[ib + 3] = pvb + q * 4 + 0
+						pi[ib + 4] = pvb + q * 4 + 3
+						pi[ib + 5] = pvb + q * 4 + 2
+					continue
 				var is_water := id == Blocks.Id.WATER
 				var base_color := Blocks.PALETTE[id]
 				# Per-voxel atlas origin: tile column == block id (single source
 				# of truth, see TexturesAtlas header). Inlined uv_of math.
 				var uo := (float(id) * UV_TILE0 + UV_INSET) / float(TexturesAtlas.W)
-				var ustep := UV_STEP / float(TexturesAtlas.W)
-				var vo := UV_INSET / float(TexturesAtlas.H)
-				var vstep := UV_STEP / float(TexturesAtlas.H)
 				for fi in FACES.size():
 					var face: Array = FACES[fi]
 					var n: Vector3 = face[0]
@@ -278,7 +348,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						t += 1
 
 	return [_surface_arrays(ov, on, oc, ou, oi) if ov.size() > 0 else [],
-		_surface_arrays(wv, wn, wc, wu, wi) if wv.size() > 0 else []]
+		_surface_arrays(wv, wn, wc, wu, wi) if wv.size() > 0 else [],
+		_surface_arrays(pv, pn, pc, pu, pi) if pv.size() > 0 else []]
 
 
 static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
@@ -294,6 +365,11 @@ static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
 	if pa[1].size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[1])
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _water_mat)
+	# M11: third surface appears ONLY when the chunk holds plants; plant-free
+	# chunks stay byte-for-byte the legacy two-surface mesh (all legacy pins).
+	if pa.size() > 2 and pa[2].size() > 0:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[2])
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _plant_mat)
 	return mesh
 
 

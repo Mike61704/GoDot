@@ -69,6 +69,25 @@ func _initialize() -> void:
 	check(counts[Blocks.Id.LEAF] > 2000, "no leaves")
 	check(cave_air > 10000, "caves missing (buried air=%d)" % cave_air)
 
+	# --- M11 MEADOW law audit: every plant cell sits DIRECTLY on grass ----
+	# (scatter's only root contract; catches heightmap/hm-misread drift that
+	# would float flowers or bury tufts in stone). Deterministic count pins
+	# ride persist/stream masters, so this is the qualitative belt.
+	var plant_bad := 0
+	var plant_total := 0
+	for y in 64:
+		for z in 256:
+			for x in 256:
+				var pid: int = blocks[y + (x << 6) + (z << 14)]
+				if Blocks.is_plant(pid):
+					plant_total += 1
+					if y < 1 or blocks[(y - 1) + (x << 6) + (z << 14)] != Blocks.Id.GRASS:
+						plant_bad += 1
+	print("MEADOW plants=%d misplaced=%d" % [plant_total, plant_bad])
+	check(plant_bad == 0, "plants floating / not rooted in grass (%d)" % plant_bad)
+	check(counts[Blocks.Id.GRASS_TUFT] > 50000, "meadow scatter missing (tuft census)")
+	check(counts[Blocks.Id.FLOWER_RED] > 5000, "flower scatter missing (red census)")
+
 	# --- determinism: same seed+region regenerates byte-identical ------------
 	var rd2: Dictionary = WorldGen.generate_region(SEED, 0, 0)
 	check(rd2.blocks == rd.blocks and rd2.heightmap == rd.heightmap, "regeneration not deterministic")

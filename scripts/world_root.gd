@@ -349,6 +349,7 @@ func _ready() -> void:
 			# a worker-side first-touch would race and could touch the renderer).
 			_mat_opaque()
 			_mat_water()
+			_mat_plants()
 			Mesher._materials()
 		_stream_tick(0.0)             # queue immediately + start first frame's work
 
@@ -746,6 +747,12 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 	var wc := PackedColorArray()
 	var wu := PackedVector2Array()
 	var wi := PackedInt32Array()
+	# M11 MEADOW: crossed-quad decor bucket (render-only; see merge loop).
+	var pv := PackedVector3Array()
+	var pn := PackedVector3Array()
+	var pc := PackedColorArray()
+	var pu := PackedVector2Array()
+	var pi := PackedInt32Array()
 	for cy in CHUNKS_Y:
 		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs)
 		var off := Vector3(cx * 16.0, cy * 16.0, cz * 16.0)
@@ -763,33 +770,55 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 			var a: Array = pa[sf]
 			if a.is_empty():
 				continue
-			var to_water_bucket: bool = sf == 1
 			var v: PackedVector3Array = a[ArrayMesh.ARRAY_VERTEX]
 			var n: PackedVector3Array = a[ArrayMesh.ARRAY_NORMAL]
 			var c: PackedColorArray = a[ArrayMesh.ARRAY_COLOR]
 			var u: PackedVector2Array = a[ArrayMesh.ARRAY_TEX_UV]
 			var x: PackedInt32Array = a[ArrayMesh.ARRAY_INDEX]
-			var base: int
-			if not to_water_bucket:
-				base = ov.size()
-				for k in v.size():
-					ov.append(v[k] + off)
-				on.append_array(n)
-				oc.append_array(c)
-				ou.append_array(u)
-				for k in x.size():
-					oi.append(x[k] + base)
-			else:
-				base = wv.size()
-				for k in v.size():
-					wv.append(v[k] + off)
-				wn.append_array(n)
-				wc.append_array(c)
-				wu.append_array(u)
-				for k in x.size():
-					wi.append(x[k] + base)
+			var vv: PackedVector3Array
+			var nn: PackedVector3Array
+			var cc: PackedColorArray
+			var uu: PackedVector2Array
+			var ii: PackedInt32Array
+			match sf:
+				0:
+					vv = ov; nn = on; cc = oc; uu = ou; ii = oi
+				1:
+					vv = wv; nn = wn; cc = wc; uu = wu; ii = wi
+				_:
+					vv = pv; nn = pn; cc = pc; uu = pu; ii = pi
+			var base: int = vv.size()
+			for k in v.size():
+				vv.append(v[k] + off)
+			nn.append_array(n)
+			cc.append_array(c)
+			uu.append_array(u)
+			for k in x.size():
+				ii.append(x[k] + base)
+		# M11: the crossed-quad plant surface (only non-empty in columns
+		# that actually hold decor). NEVER enters the opaque bucket, so it
+		# never reaches _faces_from/_shape_from_faces => zero collision,
+		# and it never touches the surface-0 sidecar bytes the persist/
+		# stream masters hash (geometry masters still change downstream,
+		# because the WORLD has: new X-plane verts + rebased cubes).
+		if pa.size() > 2 and not pa[2].is_empty():
+			var a2: Array = pa[2]
+			var v2: PackedVector3Array = a2[ArrayMesh.ARRAY_VERTEX]
+			var n2: PackedVector3Array = a2[ArrayMesh.ARRAY_NORMAL]
+			var c2: PackedColorArray = a2[ArrayMesh.ARRAY_COLOR]
+			var u2: PackedVector2Array = a2[ArrayMesh.ARRAY_TEX_UV]
+			var x2: PackedInt32Array = a2[ArrayMesh.ARRAY_INDEX]
+			var b2 := pv.size()
+			for k in v2.size():
+				pv.append(v2[k] + off)
+			pn.append_array(n2)
+			pc.append_array(c2)
+			pu.append_array(u2)
+			for k in x2.size():
+				pi.append(x2[k] + b2)
 	return {"ov": ov, "on": on, "oc": oc, "ou": ou, "oi": oi,
-		"wv": wv, "wn": wn, "wc": wc, "wu": wu, "wi": wi}
+		"wv": wv, "wn": wn, "wc": wc, "wu": wu, "wi": wi,
+		"pv": pv, "pn": pn, "pc": pc, "pu": pu, "pi": pi}
 
 
 static func _faces_from(v: PackedVector3Array, idx: PackedInt32Array) -> PackedVector3Array:
@@ -829,6 +858,7 @@ static func commit_column_arrays(a: Dictionary) -> Dictionary:
 	# (~2-4 ms); warmed static materials, no shader/first-use surprises.
 	var mesh := ArrayMesh.new()
 	var has_water: bool = a["wv"].size() > 0
+	var has_plants: bool = a["pv"].size() > 0
 	if a["ov"].size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
 			_arrays(a["ov"], a["on"], a["oc"], a["ou"], a["oi"]))
@@ -837,7 +867,13 @@ static func commit_column_arrays(a: Dictionary) -> Dictionary:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
 			_arrays(a["wv"], a["wn"], a["wc"], a["wu"], a["wi"]))
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _mat_water())
-	return {"mesh": mesh, "has_water": has_water}
+	# M11: render-only third surface (X-plane decor). Surface-0 readback for
+	# the hashed sidecar + collision is invariant: plants ride their own slot.
+	if has_plants:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
+			_arrays(a["pv"], a["pn"], a["pc"], a["pu"], a["pi"]))
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _mat_plants())
+	return {"mesh": mesh, "has_water": has_water, "has_plants": has_plants}
 
 
 static func build_column_geometry(rdata: Dictionary, cx: int, cz: int,
@@ -915,6 +951,7 @@ static func _collide(v: PackedVector3Array, n: PackedVector3Array,
 # Kept local so the frozen W2 file stays untouched.
 static var _opa: StandardMaterial3D
 static var _wat: StandardMaterial3D
+static var _plt: StandardMaterial3D  # M11 X-plane decor surface
 
 static func _mat_opaque() -> StandardMaterial3D:
 	if _opa == null:
@@ -937,6 +974,25 @@ static func _mat_water() -> StandardMaterial3D:
 		_wat.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null  # M6 flat
 		_wat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 	return _wat
+
+
+static func _mat_plants() -> StandardMaterial3D:
+	# M11 MEADOW X-plane decor: UNSHADED (ground-hugging quads under baked
+	# sky-AO would smear to a muddy 0.35 luma; full-bright is the MC look),
+	# CULL_DISABLED (the far side of each crossed quad renders: no vanishing
+	# flowers when you circle one). OPAQUE: atlas law keeps every pixel
+	# solid, and the tile's backdrop rows weld the base into the terrain.
+	# vertex-color-as-albedo rides the PALETTE entry, mirroring the opaque
+	# material's contract: graphics/textures=off still paints a recognizable
+	# colored plane instead of a blank white sheet.
+	if _plt == null:
+		_plt = StandardMaterial3D.new()
+		_plt.vertex_color_use_as_albedo = true
+		_plt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		_plt.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_plt.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null
+		_plt.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	return _plt
 
 
 ## Deterministic spawn scan (also used by the interactive scene, so every
@@ -2325,6 +2381,8 @@ static func _sync_gfx_materials() -> void:
 		_opa.albedo_texture = want
 	if _wat != null and _wat.albedo_texture != want:
 		_wat.albedo_texture = want
+	if _plt != null and _plt.albedo_texture != want:
+		_plt.albedo_texture = want
 
 
 ## graphics/sky=false fallback: 1x32 two-color vertical gradient panorama -

@@ -19,12 +19,26 @@ enum Id {
 	          # Worldgen NEVER emits it (1..7 only) => region bytes + persist/
 	          # stream geometry masters for seeded worlds stay byte-identical;
 	          # only new player-placed cells carry the extra byte value.
+	GRASS_TUFT,   # ---- M11 MEADOW (Mike: "grass and flowers of a few
+	FLOWER_RED,   # different colors"): X-plane decoration blocks, MC-style.
+	FLOWER_BLUE,  # Rendered as two crossed quads by the mesher, walk-through
+	FLOWER_YELLOW,# (is_solid false), scatter from the deterministic column
+	FLOWER_PINK,  # hash. MASTERS REBASE at this milestone ON PURPOSE: the
+	FLOWER_ORANGE,# seeded world's geometry genuinely changes (new faces in
+	          # every hashed column window). Persist/stream pins move to the
+	          # M11 goldens with fresh cross-process determinism proof.
 }
 
-const COUNT := 9
+const COUNT := 14
+
+## Plant ids rendered as crossed quads instead of cubes (mesher branch).
+const PLANT_MIN := Id.GRASS_TUFT
+const PLANT_MAX := Id.FLOWER_ORANGE
 
 const NAMES: PackedStringArray = [
 	"air", "grass", "dirt", "stone", "sand", "water", "log", "leaf", "sapling",
+	"grass_tuft", "flower_red", "flower_blue", "flower_yellow", "flower_pink",
+	"flower_orange",
 ]
 
 # Indexed by Id. RGB + alpha (water is semi-transparent for the mesher later).
@@ -38,10 +52,18 @@ const PALETTE: Array[Color] = [
 	Color(0.34, 0.24, 0.13),    # log
 	Color(0.13, 0.40, 0.13),    # leaf
 	Color(0.20, 0.55, 0.22),    # sapling (brighter than leaf: young growth)
+	# M11 plants: these colors drive HUD/drop identity; the WORLD look is
+	# the tile art on the X-plane surface (full-bright, untinted).
+	Color(0.32, 0.66, 0.31),    # grass_tuft
+	Color(0.78, 0.24, 0.24),    # flower_red
+	Color(0.32, 0.45, 0.85),    # flower_blue
+	Color(0.92, 0.79, 0.24),    # flower_yellow
+	Color(0.90, 0.48, 0.70),    # flower_pink
+	Color(0.92, 0.53, 0.18),    # flower_orange
 ]
 
 # ASCII symbols for debug dumps (tests, dev HUD).
-const CHARS: String = ".gd#s~l*t"
+const CHARS: String = ".gd#s~l*tfRBYPW"  # f=tuft, R/B/Y/P/W(ild orange) flowers
 
 ## M9 (t_b6f138cb): hold-to-mine break times in SECONDS, per block class.
 ## Flat constants table = the single source of truth the gate hashes.
@@ -57,6 +79,10 @@ const BREAK_TIME: Dictionary = {
 	"leaf": 0.2,
 	"water": -1.0,
 	"sapling": 0.1,
+	# M11: plants pop like MC's — instant-ish, and never "unbreakable".
+	"grass_tuft": 0.05,
+	"flower_red": 0.05, "flower_blue": 0.05, "flower_yellow": 0.05,
+	"flower_pink": 0.05, "flower_orange": 0.05,
 }
 
 ## M9: break-chip particle count per block id (gate: spawn count == table).
@@ -69,6 +95,9 @@ const PARTICLE_COUNT: Dictionary = {
 	"leaf": 16,
 	"water": 0,
 	"sapling": 10,
+	"grass_tuft": 12,
+	"flower_red": 8, "flower_blue": 8, "flower_yellow": 8,
+	"flower_pink": 8, "flower_orange": 8,
 }
 
 ## M9: crack overlay stages (deterministic 10-stage pattern).
@@ -85,12 +114,21 @@ static func char_of(id: int) -> String:
 	return CHARS[id] if id >= 0 and id < COUNT else "?"
 
 ## Opaque to the mesher: a neighboring cell of this type culls the face.
+## M11: plants are NOT opaque — an X-plane must never erase a cube face.
 static func is_opaque(id: int) -> bool:
-	return id != Id.AIR and id != Id.WATER
+	return id != Id.AIR and id != Id.WATER and not is_plant(id)
 
-## Solid for gameplay (collision / raycasts). Water is not solid.
+## Solid for gameplay (collision / raycasts). Water is not solid; M11
+## plants are walk-through, so nothing consumes their (absent) geometry.
 static func is_solid(id: int) -> bool:
-	return id != Id.AIR and id != Id.WATER
+	return id != Id.AIR and id != Id.WATER and not is_plant(id)
+
+## M11: crossed-quad decoration (tuft + flowers). The MESHER renders these
+## as X-planes; sapling (id 8) is deliberately NOT a plant — Mike signed
+## off on its cube look at M10 ship, and re-topping it would churn that
+## milestone's ruling for nothing.
+static func is_plant(id: int) -> bool:
+	return id >= Id.GRASS_TUFT and id <= Id.FLOWER_ORANGE
 
 static func is_fluid(id: int) -> bool:
 	return id == Id.WATER
@@ -106,6 +144,8 @@ static func break_time(id: int) -> float:
 		Id.LOG: return 0.9
 		Id.LEAF: return 0.2
 		Id.SAPLING: return 0.1
+		Id.GRASS_TUFT, Id.FLOWER_RED, Id.FLOWER_BLUE, Id.FLOWER_YELLOW, \
+		Id.FLOWER_PINK, Id.FLOWER_ORANGE: return 0.05  # M11: plants pop
 		_: return -1.0
 
 static func break_time_name(id: int) -> String:

@@ -204,8 +204,15 @@ class RunDriver extends Node:
 		var nrm: Vector3i = hit["normal"]
 		print("RAY_OK block=(%d,%d,%d) normal=(%d,%d,%d) dist=%.2f" % [hb.x, hb.y, hb.z, nrm.x, nrm.y, nrm.z, hit["dist"]])
 		var t := hb + nrm
-		if WorldGen.block_at(wr.rd, t.x, t.y, t.z) != Blocks.Id.AIR:
-			_fail("place target (%d,%d,%d) is not air after face-normal step" % [t.x, t.y, t.z])
+		# M11 MEADOW law amendment: the face-adjacent target may be AIR *or* a
+		# walk-through PLANT (seed 1337 deterministically grows a tuft at
+		# (93,61,66) — the cell this gate used to find bare). Placing INTO a
+		# plant cell is the MC-correct replace (breaks your flower, no dead
+		# right-click in a meadow field); the ray correctly skipped the plant
+		# (non-solid) and hit the grass below, exactly as play should.
+		var tt: int = WorldGen.block_at(wr.rd, t.x, t.y, t.z)
+		if tt != Blocks.Id.AIR and not Blocks.is_plant(tt):
+			_fail("place target (%d,%d,%d) is %s, want AIR or plant" % [t.x, t.y, t.z, Blocks.NAMES[tt]])
 			return
 		wr.edit_block(t.x, t.y, t.z, Blocks.Id.STONE)
 		if WorldGen.block_at(wr.rd, t.x, t.y, t.z) != Blocks.Id.STONE:

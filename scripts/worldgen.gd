@@ -257,6 +257,35 @@ func _generate(rx: int, rz: int) -> Dictionary:
 							if ly > hm[i2]:
 								hm[i2] = ly
 
+	# ---- M11 MEADOW pass (Mike: "grass and flowers of a few different
+	# colors"): deterministic per-column scatter ON TOP of the finished
+	# terrain, same splitmix family as every other seeded decision. Runs
+	# AFTER terrain+trees so heights are final; one hash per column, pure
+	# integer buckets => region bytes are a function of (seed, rx, rz)
+	# alone, cross-process identical (battery proves it; masters REBASE
+	# because the world genuinely changed — announced in commit + README).
+	for z in REGION_SIZE:
+		for x in REGION_SIZE:
+			var gi := x + z * REGION_SIZE
+			var ty: int = hm[gi]
+			if ty + 1 >= REGION_HEIGHT or blocks[_idx(x, ty, z)] != Blocks.Id.GRASS:
+				continue                      # meadows only, never beaches/lakes
+			if blocks[_idx(x, ty + 1, z)] != Blocks.Id.AIR:
+				continue                      # tree canopy overhead: skip
+			var r := _hash2(_seed ^ 0x4D454144, (rx << 8) + x, (rz << 8) + z) % 1000
+			var pid := -1
+			if r < 240: pid = Blocks.Id.GRASS_TUFT     # ~24% of grass tops
+			elif r < 320: pid = Blocks.Id.FLOWER_RED
+			elif r < 400: pid = Blocks.Id.FLOWER_BLUE
+			elif r < 480: pid = Blocks.Id.FLOWER_YELLOW
+			elif r < 560: pid = Blocks.Id.FLOWER_PINK
+			elif r < 640: pid = Blocks.Id.FLOWER_ORANGE
+			if pid >= 0:
+				blocks[_idx(x, ty + 1, z)] = pid
+				# heightmap NOT bumped: plants ride on top of grass and the
+				# surface consumers (spawn/trees/raycast law) read the last
+				# SOLID cell; hm already points at the grass block itself.
+
 	return {
 		"seed": _seed, "rx": rx, "rz": rz,
 		"size": REGION_SIZE, "height": REGION_HEIGHT, "sea": SEA_LEVEL,

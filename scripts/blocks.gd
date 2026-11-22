@@ -29,7 +29,9 @@ enum Id {
 	          # M11 goldens with fresh cross-process determinism proof.
 }
 
-const COUNT := 14
+const COUNT := 15  # ids 0..14 INCLUSIVE (M11 shipped 14 by off-by-one;
+# nothing indexed counts[14] until the M11b sparse law did — COUNT is
+# array SIZES here: air 0 + stone..orange flower 14 = 15 kinds)
 
 ## Plant ids rendered as crossed quads instead of cubes (mesher branch).
 const PLANT_MIN := Id.GRASS_TUFT
@@ -129,6 +131,14 @@ static func is_solid(id: int) -> bool:
 ## milestone's ruling for nothing.
 static func is_plant(id: int) -> bool:
 	return id >= Id.GRASS_TUFT and id <= Id.FLOWER_ORANGE
+
+## M11b: the six decor ids in ascending order (per-id material tables,
+## boot warming, scissor mat cloning — Mesher._materials consumes this).
+static func plant_ids() -> Array:
+	var out: Array = []
+	for i in range(Id.GRASS_TUFT, Id.FLOWER_ORANGE + 1):
+		out.append(i)
+	return out
 
 static func is_fluid(id: int) -> bool:
 	return id == Id.WATER

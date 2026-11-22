@@ -350,6 +350,8 @@ func _ready() -> void:
 			_mat_opaque()
 			_mat_water()
 			_mat_plants()
+			for _wpid in Blocks.plant_ids():
+				_mat_plant(int(_wpid))   # M11b: warm all six cutout mats main-side
 			Mesher._materials()
 		_stream_tick(0.0)             # queue immediately + start first frame's work
 
@@ -521,7 +523,7 @@ func _m9_tick(delta: float) -> void:
 	var cam9 := player.get_node("Camera3D") as Camera3D
 	var ray: Dictionary = {}
 	if cam9 != null:
-		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH)
+		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true)
 	if creative and held and not ray.is_empty():
 		var cc: Vector3i = ray["block"]
 		var cid := get_block_world(cc.x, cc.y, cc.z)
@@ -606,6 +608,18 @@ func _break_mine(cell: Vector3i, block_id: int) -> void:
 	# Actually break the block via the existing edit path.
 	# M9-FIX (orchestrator): edit_block's real signature is (x, y, z, id).
 	edit_block(cell.x, cell.y, cell.z, Blocks.Id.AIR)
+	# M11b UPROOT LAW (Mike 11-22: plants must not float): when a SOLID
+	# support breaks, a plant rooted directly above it breaks too —
+	# world-gen never stacks plants (scatter writes one per column top),
+	# so one look-up is complete, no recursion. Re-entrancy guard: the
+	# recursive _break_mine skips this block (block_id is a plant).
+	if not Blocks.is_plant(block_id):
+		var up := get_block_world(cell.x, cell.y + 1, cell.z)
+		if Blocks.is_plant(up):
+			var nsv := _mine_n
+			_mine_n = Vector3i(0, 0, 0)
+			_break_mine(cell + Vector3i.UP, up)
+			_mine_n = nsv
 	# Fire break-particles at the block center, colored from the palette.
 	if _particles != null:
 		var center := Vector3(float(cell.x) + 0.5, float(cell.y) + 0.5, float(cell.z) + 0.5)
@@ -753,6 +767,7 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 	var pc := PackedColorArray()
 	var pu := PackedVector2Array()
 	var pi := PackedInt32Array()
+	var pvid := {}  # M11b: id -> merged vertex count (per-id surface slices)
 	for cy in CHUNKS_Y:
 		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs)
 		var off := Vector3(cx * 16.0, cy * 16.0, cz * 16.0)
@@ -801,24 +816,40 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 		# and it never touches the surface-0 sidecar bytes the persist/
 		# stream masters hash (geometry masters still change downstream,
 		# because the WORLD has: new X-plane verts + rebased cubes).
+		# M11b: pa[2] is now {id -> surface_arrays} — one bucket PER plant
+		# id (each id gets its own cutout material = its own column surface;
+		# 6 materials max world-wide). Iteration: ascending id, chunk order,
+		# vertex order — explicit sort, dict order alone is not the law.
 		if pa.size() > 2 and not pa[2].is_empty():
-			var a2: Array = pa[2]
-			var v2: PackedVector3Array = a2[ArrayMesh.ARRAY_VERTEX]
-			var n2: PackedVector3Array = a2[ArrayMesh.ARRAY_NORMAL]
-			var c2: PackedColorArray = a2[ArrayMesh.ARRAY_COLOR]
-			var u2: PackedVector2Array = a2[ArrayMesh.ARRAY_TEX_UV]
-			var x2: PackedInt32Array = a2[ArrayMesh.ARRAY_INDEX]
-			var b2 := pv.size()
-			for k in v2.size():
-				pv.append(v2[k] + off)
-			pn.append_array(n2)
-			pc.append_array(c2)
-			pu.append_array(u2)
-			for k in x2.size():
-				pi.append(x2[k] + b2)
+			var pids: Array = pa[2].keys()
+			pids.sort()
+			for pid in pids:
+				var a2: Array = pa[2][int(pid)]
+				var v2: PackedVector3Array = a2[ArrayMesh.ARRAY_VERTEX]
+				var n2: PackedVector3Array = a2[ArrayMesh.ARRAY_NORMAL]
+				var c2: PackedColorArray = a2[ArrayMesh.ARRAY_COLOR]
+				var u2: PackedVector2Array = a2[ArrayMesh.ARRAY_TEX_UV]
+				var x2: PackedInt32Array = a2[ArrayMesh.ARRAY_INDEX]
+				var b2 := pv.size()
+				for k in v2.size():
+					pv.append(v2[k] + off)
+				pn.append_array(n2)
+				pc.append_array(c2)
+				pu.append_array(u2)
+				for k in x2.size():
+					pi.append(x2[k] + b2)
+				# M11b-FIX (draw-spam hunt 11-22): records RUNS (base, count),
+				# not just totals — a plant id reappears once PER y-chunk, so
+				# merged runs for one id are INTERLEAVED with the other ids'
+				# runs, never one contiguous span. A count-only pvid sliced the
+				# wrong vertex ranges and handed the renderer nq-length index
+				# arrays (nq % 3 != 0 spam, 6 MB in 100 s, gate 1 hang).
+				if not pvid.has(int(pid)):
+					pvid[int(pid)] = []
+				pvid[int(pid)].append({"b": b2, "n": v2.size()})
 	return {"ov": ov, "on": on, "oc": oc, "ou": ou, "oi": oi,
 		"wv": wv, "wn": wn, "wc": wc, "wu": wu, "wi": wi,
-		"pv": pv, "pn": pn, "pc": pc, "pu": pu, "pi": pi}
+		"pv": pv, "pn": pn, "pc": pc, "pu": pu, "pi": pi, "pvid": pvid}
 
 
 static func _faces_from(v: PackedVector3Array, idx: PackedInt32Array) -> PackedVector3Array:
@@ -853,11 +884,13 @@ static func _shape_from_faces(faces: PackedVector3Array) -> ConcavePolygonShape3
 	return shp
 
 
-static func commit_column_arrays(a: Dictionary) -> Dictionary:
+static func commit_column_arrays(a: Dictionary,
+		plant_mats: Dictionary = {}) -> Dictionary:
 	# M5a main-side materialize: server-object creation + memcpy commits only
 	# (~2-4 ms); warmed static materials, no shader/first-use surprises.
 	var mesh := ArrayMesh.new()
 	var has_water: bool = a["wv"].size() > 0
+	var pv_by_id: Dictionary = a.get("pvid", {})
 	var has_plants: bool = a["pv"].size() > 0
 	if a["ov"].size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
@@ -870,9 +903,44 @@ static func commit_column_arrays(a: Dictionary) -> Dictionary:
 	# M11: render-only third surface (X-plane decor). Surface-0 readback for
 	# the hashed sidecar + collision is invariant: plants ride their own slot.
 	if has_plants:
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
-			_arrays(a["pv"], a["pn"], a["pc"], a["pu"], a["pi"]))
-		mesh.surface_set_material(mesh.get_surface_count() - 1, _mat_plants())
+		# M11b: plant surface(s) split per block id -> each id gets its own
+		# cutout-strip material (Mike 08:40: transparent, no green banners).
+		# Surfaces ride AFTER water, never surface 0 (sidecar readback pins
+		# g["verts"] = opaque surface 0; that invariant holds).
+		# M11b-FIX: one id = MULTIPLE (base, count) runs (one per y-chunk it
+		# lives in) — assemble by concatenating runs; index rebases are exact
+		# per run (mesher's pi entries are in-run: b2..b2+nq-1).
+		var pvids: Array = []
+		for kx in pv_by_id:
+			pvids.append(int(kx))
+		pvids.sort()
+		for pid in pvids:
+			var runs: Array = pv_by_id.get(pid, [])
+			if runs.is_empty():
+				continue
+			var sv := PackedVector3Array()
+			var sn := PackedVector3Array()
+			var sc := PackedColorArray()
+			var su := PackedVector2Array()
+			var si := PackedInt32Array()
+			for run in runs:
+				var rb: int = run["b"]
+				var rn: int = run["n"]
+				var vb := sv.size()
+				sv.append_array(_slice(a["pv"], rb, rn))
+				sn.append_array(_slice(a["pn"], rb, rn))
+				sc.append_array(_slice(a["pc"], rb, rn))
+				su.append_array(_slice(a["pu"], rb, rn))
+				var ix: PackedInt32Array = _slice(a["pi"], rb * 3 / 2, rn * 3 / 2)
+				for kx2 in ix.size():
+					var ixx: int = ix[kx2]
+					si.append(ixx - rb + vb)
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
+				_arrays(sv, sn, sc, su, si))
+			var pm: StandardMaterial3D = plant_mats.get(pid, _plt)
+			if pm == null:
+				pm = _mat_plant(pid)
+			mesh.surface_set_material(mesh.get_surface_count() - 1, pm)
 	return {"mesh": mesh, "has_water": has_water, "has_plants": has_plants}
 
 
@@ -951,7 +1019,8 @@ static func _collide(v: PackedVector3Array, n: PackedVector3Array,
 # Kept local so the frozen W2 file stays untouched.
 static var _opa: StandardMaterial3D
 static var _wat: StandardMaterial3D
-static var _plt: StandardMaterial3D  # M11 X-plane decor surface
+static var _plt: StandardMaterial3D          # M11 X-plane fallback mat
+static var _plt_by_id: Dictionary = {}       # M11b: id -> scissor cutout mat
 
 static func _mat_opaque() -> StandardMaterial3D:
 	if _opa == null:
@@ -976,22 +1045,35 @@ static func _mat_water() -> StandardMaterial3D:
 	return _wat
 
 
+static func _mat_plant(id: int) -> StandardMaterial3D:
+	# M11 MEADOW X-plane decor, per id (M11b — Mike 11-22 08:40 screenshot
+	# of the green banners): art moved from the opaque atlas to the
+	# TRANSPARENT cutout strip (assets/plants/) + ALPHA_SCISSOR: MC-style
+	# binary discard at 0.5 — backdrop pixels (alpha 0) vanish, sprite
+	# pixels (alpha 1) paint. No blend, no depth-sort luck, deterministic.
+	# UNSHADED (ground-hugging quads under baked sky-AO would smear to a
+	# muddy 0.35 luma; full-bright is the MC look) + CULL_DISABLED (the far
+	# side of each crossed quad renders: no vanishing flowers when you
+	# circle one). vertex-color-as-albedo rides the PALETTE entry exactly
+	# like the opaque material: graphics/textures=off nulls the albedo and
+	# still paints a recognizable full-bright colored plane, not a sheet.
+	if not _plt_by_id.has(id):
+		var m := StandardMaterial3D.new()
+		m.vertex_color_use_as_albedo = true
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.5  # 4.7 API: bare float, no hint enum
+		m.albedo_texture = TexturesPlants.texture() if _gfx_textures_on() else null
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		_plt_by_id[id] = m
+	return _plt_by_id[id]
+
+
 static func _mat_plants() -> StandardMaterial3D:
-	# M11 MEADOW X-plane decor: UNSHADED (ground-hugging quads under baked
-	# sky-AO would smear to a muddy 0.35 luma; full-bright is the MC look),
-	# CULL_DISABLED (the far side of each crossed quad renders: no vanishing
-	# flowers when you circle one). OPAQUE: atlas law keeps every pixel
-	# solid, and the tile's backdrop rows weld the base into the terrain.
-	# vertex-color-as-albedo rides the PALETTE entry, mirroring the opaque
-	# material's contract: graphics/textures=off still paints a recognizable
-	# colored plane instead of a blank white sheet.
+	# Fallback/surface-default (id 9 art); per-id mats ride _mat_plant().
 	if _plt == null:
-		_plt = StandardMaterial3D.new()
-		_plt.vertex_color_use_as_albedo = true
-		_plt.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_plt.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_plt.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null
-		_plt.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		_plt = _mat_plant(Blocks.Id.GRASS_TUFT)
 	return _plt
 
 
@@ -1053,7 +1135,11 @@ static func _col_along_path(rdata: Dictionary, x: int, z: int, t_ref: int) -> bo
 ## internally), sampling WORLD coords across every loaded region (M3b) or
 ## the single rd_static region (M2 legacy path). Returns {} or
 ## {block: Vector3i (WORLD coords), normal: Vector3i, dist: float}.
-static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float) -> Dictionary:
+## M11b (Mike 11-22: "the grass and flowers do not break"): plants are
+## non-solid but TARGETABLE (plants=true) for mine/place/aim paths only;
+## movement + every legacy caller keep the solid-only law untouched.
+static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float,
+		plants: bool = false) -> Dictionary:
 	if dir.length_squared() < 1e-12 or (worlds_ref.is_empty() and rd_static.is_empty()):
 		return {}
 	var d := dir.normalized()
@@ -1070,7 +1156,7 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float) -> Dicti
 	var tmax_y := INF if d.y == 0.0 else ((by + (1.0 if sy > 0 else 0.0)) - from.y) / d.y
 	var tmax_z := INF if d.z == 0.0 else ((bz + (1.0 if sz > 0 else 0.0)) - from.z) / d.z
 	var b0 := _sample_world(bx, by, bz)
-	if b0 >= 0 and Blocks.is_solid(b0):
+	if b0 >= 0 and (Blocks.is_solid(b0) or (plants and Blocks.is_plant(b0))):
 		return {"block": Vector3i(bx, by, bz), "normal": Vector3i.ZERO, "dist": 0.0}
 	for _it in 512:  # M6e1: 128 could not see ~100+ blocks over hilly air
 		var axis := 0
@@ -1095,7 +1181,7 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float) -> Dicti
 		if t > max_dist:
 			return {}
 		var id := _sample_world(bx, by, bz)
-		if id >= 0 and Blocks.is_solid(id):
+		if id >= 0 and (Blocks.is_solid(id) or (plants and Blocks.is_plant(id))):
 			var nrm := Vector3i.ZERO
 			match axis:
 				0: nrm = Vector3i(-sx, 0, 0)
@@ -2083,7 +2169,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			var m9ray: Dictionary = {}
 			var cam9 := player.get_node("Camera3D") as Camera3D
 			if cam9 != null:
-				m9ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH)
+				m9ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true)
 			var skip_instant := false
 			if not m9ray.is_empty():
 				var c9: Vector3i = m9ray["block"]
@@ -2163,7 +2249,7 @@ func _apply_ray_edit(new_id: int) -> void:
 		return
 	if not streaming:
 		set_ray_world(rd)  # legacy single-region sampling (worlds_ref stays empty)
-	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH)
+	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH, true)
 	if hit.is_empty():
 		print("M6E_CLICK RAY_MISS dist=%.1f origin=%s" % [REACH, str(cam.global_position)])
 		return
@@ -2383,6 +2469,14 @@ static func _sync_gfx_materials() -> void:
 		_wat.albedo_texture = want
 	if _plt != null and _plt.albedo_texture != want:
 		_plt.albedo_texture = want
+	# M11b: per-id plant mats follow the same toggle. Plants ALWAYS sample
+	# the cutout strip (TexturesPlants), never the opaque atlas — atlas law
+	# (100% opaque columns) protects the atlas, the strip is its own asset.
+	var wp: Texture2D = TexturesPlants.texture() if _gfx_textures_on() else null
+	for _pmk in _plt_by_id:
+		var _pm: StandardMaterial3D = _plt_by_id[int(_pmk)]
+		if _pm != null and _pm.albedo_texture != wp:
+			_pm.albedo_texture = wp
 
 
 ## graphics/sky=false fallback: 1x32 two-color vertical gradient panorama -
@@ -2495,3 +2589,23 @@ func m9_break_times() -> Dictionary:
 		"leaf": Blocks.break_time(Blocks.Id.LEAF),
 		"water": Blocks.break_time(Blocks.Id.WATER),
 	}
+
+
+## M11b: typed slicing for per-id plant surfaces (merged buckets are
+## contiguous per id — mesher emits 8 verts + 12 in-bucket indices per plant,
+## sorted id order — so a slice + index rebalance is exact). _slice is
+## deliberately UNTYPED: it rides the packed array's own .slice() (Packed*
+## arrays all have it, exact order), and GDScript's static checker rejects a
+## PackedVector3Array promise handed to PackedColorArray/PackedVector2Array
+## slots in _arrays() — the deep-parse wall bit attempt 1 at 09:50.
+static func _slice(arr, from: int, n: int):
+	return arr.slice(from, from + n)
+
+
+static func _slicei(ix: PackedInt32Array, from: int, n: int) -> PackedInt32Array:
+	var out := PackedInt32Array()
+	out.resize(n)
+	for k in n:
+		var iv: int = ix[k]
+		out[k] = iv - from if iv >= from else iv
+	return out  # (M11b multi-run commit inlines its own rebase; kept for probes)

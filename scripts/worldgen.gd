@@ -274,12 +274,17 @@ func _generate(rx: int, rz: int) -> Dictionary:
 				continue                      # tree canopy overhead: skip
 			var r := _hash2(_seed ^ 0x4D454144, (rx << 8) + x, (rz << 8) + z) % 1000
 			var pid := -1
-			if r < 240: pid = Blocks.Id.GRASS_TUFT     # ~24% of grass tops
-			elif r < 320: pid = Blocks.Id.FLOWER_RED
-			elif r < 400: pid = Blocks.Id.FLOWER_BLUE
-			elif r < 480: pid = Blocks.Id.FLOWER_YELLOW
-			elif r < 560: pid = Blocks.Id.FLOWER_PINK
-			elif r < 640: pid = Blocks.Id.FLOWER_ORANGE
+			# M11b (Mike's meadow walk-through 11-22 08:40): 24% tuft + 40%
+			# flower = flower fields, not meadows. Re-cut for SPARSE spread:
+			# ~12% tufts + 13% flowers total (each color ~2.16%), i.e. ~75%
+			# of grass tops stay bare. Same hash/determinism law, narrower
+			# buckets (a retype+thin of the band, not a position reshuffle).
+			if r < 120: pid = Blocks.Id.GRASS_TUFT      # ~12% of grass tops
+			elif r < 142: pid = Blocks.Id.FLOWER_RED
+			elif r < 164: pid = Blocks.Id.FLOWER_BLUE
+			elif r < 186: pid = Blocks.Id.FLOWER_YELLOW
+			elif r < 208: pid = Blocks.Id.FLOWER_PINK
+			elif r < 230: pid = Blocks.Id.FLOWER_ORANGE # ~2.16% per flower
 			if pid >= 0:
 				blocks[_idx(x, ty + 1, z)] = pid
 				# heightmap NOT bumped: plants ride on top of grass and the

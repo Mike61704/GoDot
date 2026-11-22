@@ -91,7 +91,8 @@ const TRI_ORDER := [0, 2, 1, 0, 3, 2]
 
 static var _opaque_mat: StandardMaterial3D
 static var _water_mat: StandardMaterial3D
-static var _plant_mat: StandardMaterial3D
+static var _plant_mat: StandardMaterial3D          # flat-mode fallback (surface default)
+static var _plant_mats: Dictionary = {}            # id -> scissor cutout mat (M11b)
 
 
 static func _materials() -> void:
@@ -116,13 +117,38 @@ static func _materials() -> void:
 		# full-bright is the MC look AND the fix for the palette-tint mush
 		# Mike flagged ("just colored blocks"). CULL_DISABLED gives the second
 		# face of each quad for free (walk around a flower: no disappearing).
-		# NO transparency: atlas tiles are 100% opaque by house law, and the
-		# leafy backdrop rows weld the plane base into the block below.
+		# M11b (Mike 11-22 08:40, green-banner screenshot): art moved to the
+		# TRANSPARENT cutout strip assets/plants/ + ALPHA_SCISSOR (MC-style
+		# binary discard — no blend order, no depth-sort luck, deterministic).
+		# This is the fallback/surface-default mat; per-id clones below carry
+		# the same scissor law. world_root nulls the albedo when M6 flat mode
+		# is OFF-textured => recognizable full-bright planes, as before.
 		_plant_mat = StandardMaterial3D.new()
 		_plant_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 		_plant_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_plant_mat.albedo_texture = TexturesAtlas.texture()
+		_plant_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_plant_mat.alpha_scissor_threshold = 0.5  # 4.7 API: bare float
+		_plant_mat.albedo_texture = TexturesPlants.texture()
 		_plant_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	# M11b: one material per plant id (surface-per-id; the whole plant world
+	# shares at most 6). Cloned from the fallback law above, byte-for-byte.
+	for _pid in Blocks.plant_ids():
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		m.alpha_scissor_threshold = 0.5  # 4.7 API: bare float
+		m.albedo_texture = TexturesPlants.texture()
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		_plant_mats[int(_pid)] = m
+
+
+static func _plant_bucket(pb: Dictionary, id: int) -> Dictionary:
+	if not pb.has(id):
+		pb[id] = {"v": PackedVector3Array(), "n": PackedVector3Array(),
+			"c": PackedColorArray(), "u": PackedVector2Array(),
+			"i": PackedInt32Array()}
+	return pb[id]
 
 
 ## Sample rd-local block with the mesher's outside convention (see header):
@@ -224,11 +250,7 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 	# collision shape builder: plants are walk-through, they must never
 	# grow solid geometry (blocks.is_solid(false) is the law; this is the
 	# belt to that suspenders).
-	var pv := PackedVector3Array()
-	var pn := PackedVector3Array()
-	var pc := PackedColorArray()
-	var pu := PackedVector2Array()
-	var pi := PackedInt32Array()
+	var pbs := {}  # M11b: per-plant-id buckets {id -> {v,n,c,u,i}}
 
 	# M11: UV metrics hoisted to function scope (the plant branch below emits
 	# quads BEFORE the cube face loop where these used to live; the face loop
@@ -236,6 +258,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 	var ustep := UV_STEP / float(TexturesAtlas.W)
 	var vo := UV_INSET / float(TexturesAtlas.H)
 	var vstep := UV_STEP / float(TexturesAtlas.H)
+	# M11b: plant quads sample the 96x16 cutout strip (6 cols) — own U step.
+	var pustep := UV_STEP / float(TexturesPlants.W)
 
 	var ox := cx * CHUNK
 	var oy := cy * CHUNK
@@ -265,8 +289,14 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 				# row welds seamlessly onto the block below (seam-kill by
 				# design, texture_test tile law keeps it opaque).
 				if Blocks.is_plant(id):
+					var pbkt: Dictionary = _plant_bucket(pbs, id)
+					var pv: PackedVector3Array = pbkt["v"]
+					var pn: PackedVector3Array = pbkt["n"]
+					var pc: PackedColorArray = pbkt["c"]
+					var pu: PackedVector2Array = pbkt["u"]
+					var pi: PackedInt32Array = pbkt["i"]
 					var pcol := Blocks.PALETTE[id]
-					var puo := (float(id) * UV_TILE0 + UV_INSET) / float(TexturesAtlas.W)
+					var puo := (float(TexturesPlants.col_of(id)) * UV_TILE0 + UV_INSET) / float(TexturesPlants.W)
 					var pvb := pu.size()
 					pv.resize(pvb + 8); pn.resize(pvb + 8); pc.resize(pvb + 8)
 					pu.resize(pvb + 8); pi.resize(pi.size() + 12)
@@ -284,8 +314,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 							pc[pvb + q * 4 + k] = pcol
 						pu[pvb + q * 4 + 0] = Vector2(puo, vo + vstep)          # bl
 						pu[pvb + q * 4 + 1] = Vector2(puo, vo)                  # tl
-						pu[pvb + q * 4 + 2] = Vector2(puo + ustep, vo)          # tr
-						pu[pvb + q * 4 + 3] = Vector2(puo + ustep, vo + vstep)  # br
+						pu[pvb + q * 4 + 2] = Vector2(puo + pustep, vo)          # tr
+						pu[pvb + q * 4 + 3] = Vector2(puo + pustep, vo + vstep)  # br
 						var ib := pi.size() - 12 + q * 6
 						pi[ib + 0] = pvb + q * 4 + 0
 						pi[ib + 1] = pvb + q * 4 + 2
@@ -347,9 +377,14 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						ii[ii.size() - 6 + t] = b + e
 						t += 1
 
+	var pdct := {}
+	for _pid in pbs:
+		var bk: Dictionary = pbs[_pid]
+		if bk["v"].size() > 0:
+			pdct[int(_pid)] = _surface_arrays(bk["v"], bk["n"], bk["c"], bk["u"], bk["i"])
 	return [_surface_arrays(ov, on, oc, ou, oi) if ov.size() > 0 else [],
 		_surface_arrays(wv, wn, wc, wu, wi) if wv.size() > 0 else [],
-		_surface_arrays(pv, pn, pc, pu, pi) if pv.size() > 0 else []]
+		pdct]
 
 
 static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
@@ -365,11 +400,17 @@ static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
 	if pa[1].size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[1])
 		mesh.surface_set_material(mesh.get_surface_count() - 1, _water_mat)
-	# M11: third surface appears ONLY when the chunk holds plants; plant-free
+	# M11: plant surfaces appear ONLY when the chunk holds plants; plant-free
 	# chunks stay byte-for-byte the legacy two-surface mesh (all legacy pins).
+	# M11b: one surface PER PLANT ID (cutout-strip material per id; sorted id
+	# order keeps the surface list deterministic across runs and threads).
 	if pa.size() > 2 and pa[2].size() > 0:
-		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[2])
-		mesh.surface_set_material(mesh.get_surface_count() - 1, _plant_mat)
+		var pids: Array = pa[2].keys()
+		pids.sort()
+		for pid in pids:
+			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[2][int(pid)])
+			mesh.surface_set_material(mesh.get_surface_count() - 1,
+				_plant_mats[int(pid)] if _plant_mats.has(int(pid)) else _plant_mat)
 	return mesh
 
 

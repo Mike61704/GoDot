@@ -80,7 +80,7 @@ def bresen(x0, y0, x1, y1):
         if e2 >= dy: err += dy; x += sx
         if e2 <= dx: err += dx; y += sy
 
-def emit(name, left, colmap):
+def emit(name, left, colmap, outdir="assets/textures", transparent_bg=False):
     assert len(left) == 16
     art = []
     for y in range(16):
@@ -90,17 +90,20 @@ def emit(name, left, colmap):
         for ch in row:
             assert ch in colmap, (name, y, ch)
         art.append(row)
+    cm = dict(colmap)
+    if transparent_bg:
+        cm["b"] = (0, 0, 0, 0)   # M11b cutout: zero-RGB alpha-0 (no fringe bleed)
     raw = b""
     for row in art:
-        raw += b"\x00" + b"".join(bytes(colmap[ch]) for ch in row)
+        raw += b"\x00" + b"".join(bytes(cm[ch]) for ch in row)
     def ck(tag, data):
         c = struct.pack(">I", len(data)) + tag + data
         return c + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)
     png = (b"\x89PNG\r\n\x1a\n"
            + ck(b"IHDR", struct.pack(">IIBBBBB", 16, 16, 8, 6, 0, 0, 0))
            + ck(b"IDAT", zlib.compress(raw, 9)) + ck(b"IEND", b""))
-    open(os.path.join("assets/textures", name + ".png"), "wb").write(png)
-    print("%-16s sha=%s" % (name, hashlib.sha256(png).hexdigest()[:10]))
+    open(os.path.join(outdir, name + ".png"), "wb").write(png)
+    print("%-16s sha=%s %s" % (name, hashlib.sha256(png).hexdigest()[:10], outdir))
     return art
 
 BASE = {"b": BG, "s": STEM, "g": LEAFG}
@@ -114,18 +117,39 @@ for name in FLOWERS:
     arts[name] = emit(name, flower_rows(), cm)
 
 order = ["grass_tuft"] + list(FLOWERS.keys())
+
 def col_of(nm, ch):
     if ch == "b": return BG
     if nm == "grass_tuft": return TUFTC[ch]
     P, D, C = FLOWERS[nm]
     return {"s": STEM, "g": LEAFG, "a": P, "q": D, "c": C}[ch]
+
+# M11b: transparent cutout twins for the RENDER path (X-plane quads use
+# these via TexturesPlants; alpha-0 backdrop pixels vanish, no green
+# banners). The opaque atlas tiles above stay as-is — atlas law is
+# 100% opaque and texture_test enforces it on the atlas, not on these.
+os.makedirs("assets/plants", exist_ok=True)
+CUT = {}
+arts["grass_tuft_cut"] = emit("grass_tuft", tuft_rows(), TUFTC,
+                              outdir="assets/plants", transparent_bg=True)
+for name in FLOWERS:
+    cm = dict(BASE)
+    P, D, C = FLOWERS[name]
+    cm.update({"a": P, "q": D, "c": C})
+    CUT[name] = emit(name, flower_rows(), cm,
+                     outdir="assets/plants", transparent_bg=True)
+
 S = 10; Wpx = len(order) * 16 * S
 big = bytearray()
 for y in range(16 * S):
     big += b"\x00"
     for nm in order:
         row = arts[nm][y // S]
-        for x in range(16): big += bytes(col_of(nm, row[x])) * S
+        for x in range(16):
+            if row[x] == "b":
+                big += b"\x00\x00\x00\x00" * S   # M11b: sheet shows the CUTOUT
+            else:
+                big += bytes(col_of(nm, row[x])) * S
 def ck2(tag, data):
     c = struct.pack(">I", len(data)) + tag + data
     return c + struct.pack(">I", zlib.crc32(tag + data) & 0xFFFFFFFF)

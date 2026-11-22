@@ -63,3 +63,23 @@ contact sheet: artifacts/meadow_sheet.png. SHA-256 (in that order):
 `ea2bca95f8d49d50bbe24e036e3373dc2996e284cb889456a1caf3d2b81638a5`,
 `775d4c2b3b287c711463c6a0e2761a731391cdafc05a7b1f0eec3567d34d72ca`,
 `d7bce7ace4b8833cb69f84beee0b05a66760f21ad3fbc209e10962f615071bdb`.
+
+## Project original: M11b meadow CUTOUT strip sources (11-22)
+
+Mike's meadow walk-through flagged the opaque green banners behind every
+tuft/flower (atlas law keeps atlas columns 100% opaque — correct there,
+wrong for X-plane decor). The render path now samples TRANSPARENT twins:
+`assets/plants/*.png`, emitted by the SAME CC0 generator run
+(`artifacts/make_plant_tiles.py`, `transparent_bg` pass) from the SAME
+16x16 pixel art — backdrop cells are alpha-0 (zero-RGB, no fringe),
+sprite cells are byte-identical colors to the atlas tiles. The atlas
+columns (previous section) are UNCHANGED, byte-for-byte; they keep
+satisfying the opaque-tile law for cube/HUD use. License: CC0 (project
+original), scissor-rendered via `scripts/textures_plants.gd`.
+
+- `assets/plants/grass_tuft.png` — `ba1dbc280117f4034fb492e704a819e2f8c905c598c672bb63cef01e5888e8a8`
+- `assets/plants/flower_red.png` — `f6ffaac1f1afe1f43dba1f4020e03dd7fd4a32b88bc8ac82dedf4d6c98d1b2c4`
+- `assets/plants/flower_blue.png` — `a5c5be5a9785ffc3fc3e1e4e2f2aa75bd085d41337a8fc692fb279b519731339`
+- `assets/plants/flower_yellow.png` — `c1d1b1cf41d47ff49c6e00eae66b5e0dce8a897ef8fb8593cf907949b8e5a9e7`
+- `assets/plants/flower_pink.png` — `057702f6646b3e0dd469f253a586177326309ef9f43a98af359e36914dc35c88`
+- `assets/plants/flower_orange.png` — `ffff24e77b05aef1b5117bca107d7dea74dac105b095c6a91d1a8f4eb2aba8f5`

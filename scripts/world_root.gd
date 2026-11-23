@@ -1003,44 +1003,22 @@ static func commit_column_arrays(a: Dictionary,
 	# M11: render-only third surface (X-plane decor). Surface-0 readback for
 	# the hashed sidecar + collision is invariant: plants ride their own slot.
 	if has_plants:
-		# M11b: plant surface(s) split per block id -> each id gets its own
-		# cutout-strip material (Mike 08:40: transparent, no green banners).
-		# Surfaces ride AFTER water, never surface 0 (sidecar readback pins
-		# g["verts"] = opaque surface 0; that invariant holds).
-		# M11b-FIX: one id = MULTIPLE (base, count) runs (one per y-chunk it
-		# lives in) — assemble by concatenating runs; index rebases are exact
-		# per run (mesher's pi entries are in-run: b2..b2+nq-1).
-		var pvids: Array = []
-		for kx in pv_by_id:
-			pvids.append(int(kx))
-		pvids.sort()
-		for pid in pvids:
-			var runs: Array = pv_by_id.get(pid, [])
-			if runs.is_empty():
-				continue
-			var sv := PackedVector3Array()
-			var sn := PackedVector3Array()
-			var sc := PackedColorArray()
-			var su := PackedVector2Array()
-			var si := PackedInt32Array()
-			for run in runs:
-				var rb: int = run["b"]
-				var rn: int = run["n"]
-				var vb := sv.size()
-				sv.append_array(_slice(a["pv"], rb, rn))
-				sn.append_array(_slice(a["pn"], rb, rn))
-				sc.append_array(_slice(a["pc"], rb, rn))
-				su.append_array(_slice(a["pu"], rb, rn))
-				var ix: PackedInt32Array = _slice(a["pi"], rb * 3 / 2, rn * 3 / 2)
-				for kx2 in ix.size():
-					var ixx: int = ix[kx2]
-					si.append(ixx - rb + vb)
-			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
-				_arrays(sv, sn, sc, su, si))
-			var pm: StandardMaterial3D = plant_mats.get(pid, _plt)
-			if pm == null:
-				pm = _mat_plant(pid)
-			mesh.surface_set_material(mesh.get_surface_count() - 1, pm)
+		# M13d (Mike 11-23, lag fix): the 6 per-id plant surfaces collapse to
+		# ONE. The mesher already tile-offsets every plant's UV into the shared
+		# 96x16 cutout strip (mesher.gd:342 col_of(id)) and all six materials
+		# were byte-identical (same strip, same scissor/cull/unshaded law), so
+		# the per-id split bought nothing but 5 extra surface_add calls + 5
+		# extra draw calls per column — the main-thread ArrayMesh build that
+		# spikes the streaming hitch. pi already carries global indices into pv
+		# (build_column_arrays:906), so the whole bucket is one valid surface.
+		# Surface-0 (opaque) readback + collision are invariant: plants still
+		# ride their own slot, appended after water, before leaf.
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
+			_arrays(a["pv"], a["pn"], a["pc"], a["pu"], a["pi"]))
+		var pm: StandardMaterial3D = _plt
+		if pm == null:
+			pm = _mat_plants()
+		mesh.surface_set_material(mesh.get_surface_count() - 1, pm)
 	# M11f LEAF CUTOUT: dedicated scissored leaf surface, appended LAST (surface
 	# 0 = opaque keeps its early-Z + its sidecar readback; transparent surfaces
 	# render after opaque regardless of surface index, so append order is a
@@ -1899,8 +1877,14 @@ func _apply_col(e: Dictionary) -> void:
 	if arrs.is_empty():
 		return
 	_ev(wk, "APPLY e=%d" % int(e["stamp"]))
+	var _c0 := Time.get_ticks_usec()
 	var geom: Dictionary = commit_column_arrays(arrs)
+	var _c1 := Time.get_ticks_usec()
 	geom["shape"] = _shape_from_faces(_union_leaf_collision(arrs))
+	var _c2 := Time.get_ticks_usec()
+	if stream_debug_prints and (_c1 - _c0) / 1000.0 + (_c2 - _c1) / 1000.0 > 20.0:
+		_dbg("COMMIT t=%d k=%s mesh=%.1f trimesh=%.1f ms" % [
+			_st_n, str(wk), (_c1 - _c0) / 1000.0, (_c2 - _c1) / 1000.0])
 	if _cols.has(wk):
 		_update_col_entry(_cols[wk], geom)  # seam rebuild converged
 		return

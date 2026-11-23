@@ -165,11 +165,16 @@ func _initialize() -> void:
 	var wm: StandardMaterial3D = L._mat_opaque()
 	check(wm.albedo_texture == TexturesAtlas.texture() and wm.texture_filter == BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS,
 		"world_root opaque mirror not textured/NEAREST")
-	# M11e: the LEAF cutout renders through the opaque surface's scissor — if this
-	# regresses, foliage silently re-solidifies (the 11-22 "solid dotted blocks"
-	# saga ends here: cutout = atlas alpha + scissor; geometry stays a full block).
-	check(wm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and wm.alpha_scissor_threshold > 0.4 and wm.alpha_scissor_threshold < 0.6,
-		"opaque mat lost LEAF scissor (transp=%s thr=%s)" % [wm.transparency, wm.alpha_scissor_threshold])
+	# M11f: surface 0 (opaque) must be PURE OPAQUE — the M11e whole-world scissor
+	# killed the depth prepass for every block (Mike 08:19 "lags really bad",
+	# measured 357 vs 497 fps). The LEAF cutout moved to a dedicated scissored
+	# surface. If opaque re-acquires a scissor, the lag is back; if leaf mat loses
+	# its scissor, foliage silently re-solidifies. Both are guarded here.
+	check(wm.transparency == BaseMaterial3D.TRANSPARENCY_DISABLED,
+		"opaque surface not pure-opaque (transp=%s) — M11e surface-0 scissor must stay gone (the lag)" % wm.transparency)
+	var lm: StandardMaterial3D = L._mat_leaf()
+	check(lm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and lm.alpha_scissor_threshold > 0.4 and lm.alpha_scissor_threshold < 0.6,
+		"leaf mat lost its dedicated scissor (transp=%s thr=%s) — foliage would re-solidify" % [lm.transparency, lm.alpha_scissor_threshold])
 	var wwm: StandardMaterial3D = L._mat_water()
 	check(wwm.albedo_texture == TexturesAtlas.texture() and wwm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED,
 		"world_root water mirror broken")

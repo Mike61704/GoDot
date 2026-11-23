@@ -244,6 +244,20 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 	var wc := PackedColorArray()
 	var wu := PackedVector2Array()
 	var wi := PackedInt32Array()
+	# M11f LEAF CUTOUT (Mike 11-23 08:19 perf ruling): LEAF cube faces ride a
+	# FOURTH bucket instead of the opaque one. Same cull rule as before (a leaf
+	# face emits iff its neighbor is not opaque — leaves still occlude/are
+	# occluded by solid blocks exactly as M11b), but kept as their OWN array so
+	# world_root can render them on a dedicated scissored surface while surface
+	# 0 stays pure-opaque and keeps its depth prepass. Collision + solid-ness
+	# are preserved DOWNSTREAM: world_root unions these faces back into the
+	# trimesh. This is NOT the M11d mistake (leaf faces went to the walk-through
+	# PLANT bucket and were dropped from collision) — leaves stay solid here.
+	var lv := PackedVector3Array()
+	var ln := PackedVector3Array()
+	var lc := PackedColorArray()
+	var lu := PackedVector2Array()
+	var li := PackedInt32Array()
 	# M11 MEADOW: third bucket for crossed-quad plants (tufts/flowers). Own
 	# surface + own material (unshaded, cull_disabled, UNTINTED: art is the
 	# color) — and deliberately OUT of the opaque bucket, which feeds the
@@ -325,6 +339,7 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						pi[ib + 5] = pvb + q * 4 + 2
 					continue
 				var is_water := id == Blocks.Id.WATER
+				var is_leaf := id == Blocks.Id.LEAF  # M11f: routed to its own bucket
 				var base_color := Blocks.PALETTE[id]
 				# Per-voxel atlas origin: tile column == block id (single source
 				# of truth, see TexturesAtlas header). Inlined uv_of math.
@@ -340,6 +355,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						continue     # neighbor fully hides this face
 					if is_water:
 						wi.resize(wi.size() + 6)
+					elif is_leaf:
+						li.resize(li.size() + 6)
 					else:
 						oi.resize(oi.size() + 6)
 					# Color*Color isn't an operator in Godot 4: multiply channels.
@@ -362,6 +379,10 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						b = wv.size()
 						wv.resize(b + 4); wn.resize(b + 4); wc.resize(b + 4); wu.resize(b + 4)
 						vv = wv; nn = wn; cc = wc; uu = wu; ii = wi
+					elif is_leaf:
+						b = lv.size()
+						lv.resize(b + 4); ln.resize(b + 4); lc.resize(b + 4); lu.resize(b + 4)
+						vv = lv; nn = ln; cc = lc; uu = lu; ii = li
 					else:
 						b = ov.size()
 						ov.resize(b + 4); on.resize(b + 4); oc.resize(b + 4); ou.resize(b + 4)
@@ -384,7 +405,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 			pdct[int(_pid)] = _surface_arrays(bk["v"], bk["n"], bk["c"], bk["u"], bk["i"])
 	return [_surface_arrays(ov, on, oc, ou, oi) if ov.size() > 0 else [],
 		_surface_arrays(wv, wn, wc, wu, wi) if wv.size() > 0 else [],
-		pdct]
+		pdct,
+		_surface_arrays(lv, ln, lc, lu, li) if lv.size() > 0 else []]
 
 
 static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
@@ -411,6 +433,14 @@ static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[2][int(pid)])
 			mesh.surface_set_material(mesh.get_surface_count() - 1,
 				_plant_mats[int(pid)] if _plant_mats.has(int(pid)) else _plant_mat)
+	# M11f: leaf faces now ride their OWN surface here too (the opaque surface 0
+	# no longer carries them). Test path keeps them OPAQUE (no scissor): the
+	# legacy mesher pins render leaves as solid green exactly as M11b did — the
+	# cutout is a PRODUCTION-render concern (world_root._mat_leaf), not a mesh
+	# -topology one, so the shared geometry builder stays honest.
+	if pa.size() > 3 and pa[3].size() > 0:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[3])
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _opaque_mat)
 	return mesh
 
 

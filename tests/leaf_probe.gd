@@ -63,14 +63,20 @@ func _init() -> void:
 				bad += 1
 				print("FAIL: atlas column %d carries alpha (only LEAF sanctioned)" % id)
 				break
-	# 3) material law
+	# 3) material law (M11f — the split, not the M11e whole-world scissor):
+	#    surface 0 = PURE OPAQUE (depth prepass restored, that was the lag);
+	#    the foliage cutout lives ONLY on the dedicated _mat_leaf surface.
 	var mat: StandardMaterial3D = WR._mat_opaque()
-	if mat.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR or mat.alpha_scissor_threshold <= 0.4 or mat.alpha_scissor_threshold >= 0.6:
+	if mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
 		bad += 1
-		print("FAIL: opaque mat not scissored (transp=%s thr=%s)" % [mat.transparency, mat.alpha_scissor_threshold])
+		print("FAIL: opaque mat not pure-opaque (transp=%s) — M11e surface-0 scissor must be GONE (the lag)" % mat.transparency)
 	if mat.cull_mode != BaseMaterial3D.CULL_BACK:
 		bad += 1
 		print("FAIL: opaque mat cull moved off BACK (block lane keeps culling)")
+	var leafmat: StandardMaterial3D = WR._mat_leaf()
+	if leafmat.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR or leafmat.alpha_scissor_threshold <= 0.4 or leafmat.alpha_scissor_threshold >= 0.6:
+		bad += 1
+		print("FAIL: leaf mat not scissored 0.4-0.6 (transp=%s thr=%s)" % [leafmat.transparency, leafmat.alpha_scissor_threshold])
 	# 4) geometry over real tree columns
 	var seed := 1337
 	var leaf_cols := 0
@@ -100,6 +106,28 @@ func _init() -> void:
 						bad += 1
 						print("FAIL: leaf col (%d,%d) s0 nv=%d ni=%d solid-quad law broken" % [cx, cz, nv0, ni0])
 						continue
+					# M11f CRUX (proves the lag fix landed): surface 0 must be the
+					# pure-opaque block material, and IF the column emitted leaf
+					# faces it MUST carry a dedicated NON-EMPTY scissored leaf
+					# surface. A leaf column can legitimately emit ZERO leaf faces
+					# (every leaf cell fully occluded by solid neighbors), so the
+					# requirement is keyed on the leaf bucket, not leaf blocks.
+					var ca: Dictionary = WR.build_column_arrays(rd, cx, cz, {})
+					var _want_leaf: bool = (ca["lv"] as PackedVector3Array).size() > 0
+					if mesh.surface_get_material(0) != mat:
+						bad += 1
+						print("FAIL: col (%d,%d) s0 material is not the pure-opaque block mat" % [cx, cz])
+					var _leafsurf := false
+					for si2 in range(1, mesh.get_surface_count()):
+						if mesh.surface_get_material(si2) == leafmat \
+								and (mesh.surface_get_arrays(si2)[Mesh.ARRAY_VERTEX] as PackedVector3Array).size() > 0:
+							_leafsurf = true
+					if _want_leaf and not _leafsurf:
+						bad += 1
+						print("FAIL: col (%d,%d) emitted leaf faces but no dedicated scissored leaf surface" % [cx, cz])
+					if (not _want_leaf) and _leafsurf:
+						bad += 1
+						print("FAIL: col (%d,%d) no leaf faces emitted yet a leaf surface exists" % [cx, cz])
 					# Plant lane contract (M11b law): scissored surfaces 1.. are
 					# per-plant-id billboards confined to the 6-tile strip
 					# (u < 96/112 region of strip space; M11e strip W=96). The
@@ -111,8 +139,10 @@ func _init() -> void:
 						if int(pid) == Blocks.Id.LEAF:
 							bad += 1
 							print("FAIL: col (%d,%d) pvid carries LEAF (plant lane must be ids %d..%d only)" % [cx, cz, Blocks.Id.GRASS_TUFT, Blocks.Id.FLOWER_ORANGE])
-					for si in range(1, mesh.get_surface_count()):  # skip s0: its scissor IS the sanctioned look
+					for si in range(1, mesh.get_surface_count()):  # skip s0 (pure opaque)
 						var m: Material = mesh.surface_get_material(si)
+						if m == leafmat:
+							continue  # M11f dedicated leaf surface — validated above
 						var va: Array = mesh.surface_get_arrays(si)
 						if va[Mesh.ARRAY_VERTEX].size() == 0:
 							continue

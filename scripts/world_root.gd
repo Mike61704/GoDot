@@ -768,6 +768,14 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 	var pu := PackedVector2Array()
 	var pi := PackedInt32Array()
 	var pvid := {}  # M11b: id -> merged vertex count (per-id surface slices)
+	# M11f LEAF CUTOUT: world_root's own leaf bucket (merged from Mesher pa[3]).
+	# Rendered on a dedicated scissored surface; ALSO unioned into the collision
+	# trimesh so leaves stay solid blocks (Mike's ruling), just see-through.
+	var lv := PackedVector3Array()
+	var ln := PackedVector3Array()
+	var lc := PackedColorArray()
+	var lu := PackedVector2Array()
+	var li := PackedInt32Array()
 	for cy in CHUNKS_Y:
 		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs)
 		var off := Vector3(cx * 16.0, cy * 16.0, cz * 16.0)
@@ -847,8 +855,28 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 				if not pvid.has(int(pid)):
 					pvid[int(pid)] = []
 				pvid[int(pid)].append({"b": b2, "n": v2.size()})
+		# M11f: merge the leaf bucket (Mesher pa[3]) into world_root's own lv/..
+		# arrays with the same column-offset + index-rebase the opaque bucket
+		# uses, so leaf verts land in the identical column-local frame (they
+		# MUST, or the union collision trimesh sits offset from the mesh).
+		if pa.size() > 3 and not pa[3].is_empty():
+			var la: Array = pa[3]
+			var lvv: PackedVector3Array = la[ArrayMesh.ARRAY_VERTEX]
+			var lnn: PackedVector3Array = la[ArrayMesh.ARRAY_NORMAL]
+			var lcc: PackedColorArray = la[ArrayMesh.ARRAY_COLOR]
+			var luu: PackedVector2Array = la[ArrayMesh.ARRAY_TEX_UV]
+			var lxx: PackedInt32Array = la[ArrayMesh.ARRAY_INDEX]
+			var lb := lv.size()
+			for k in lvv.size():
+				lv.append(lvv[k] + off)
+			ln.append_array(lnn)
+			lc.append_array(lcc)
+			lu.append_array(luu)
+			for k in lxx.size():
+				li.append(lxx[k] + lb)
 	return {"ov": ov, "on": on, "oc": oc, "ou": ou, "oi": oi,
 		"wv": wv, "wn": wn, "wc": wc, "wu": wu, "wi": wi,
+		"lv": lv, "ln": ln, "lc": lc, "lu": lu, "li": li,
 		"pv": pv, "pn": pn, "pc": pc, "pu": pu, "pi": pi, "pvid": pvid}
 
 
@@ -882,6 +910,20 @@ static func _shape_from_faces(faces: PackedVector3Array) -> ConcavePolygonShape3
 	var shp := ConcavePolygonShape3D.new()
 	shp.set_faces(faces)  # main thread; the tree bakes at space insertion
 	return shp
+
+
+static func _union_leaf_collision(a: Dictionary) -> PackedVector3Array:
+	# M11f: opaque (surface-0) faces UNION leaf faces -> one collision trimesh.
+	# Leaf faces render on their own dedicated scissored surface (the M11e lag
+	# fix), but leaves are SOLID blocks (Mike's ruling), so they are added back
+	# into the trimesh here — unioned, not relocated (the M11d mistake dropped
+	# them from collision entirely). Shared by the serial + threaded shape paths
+	# so the two can never drift. Opaque uses the raw ov/oi buckets; verts +
+	# indices ride raw through the mesh commit (normals/colors quantize, shape
+	# ignores them), so raw == surface-0-readback for the trimesh.
+	var f: PackedVector3Array = _faces_from(a["ov"], a["oi"])
+	f.append_array(_faces_from(a["lv"], a["li"]))
+	return f
 
 
 static func commit_column_arrays(a: Dictionary,
@@ -941,6 +983,16 @@ static func commit_column_arrays(a: Dictionary,
 			if pm == null:
 				pm = _mat_plant(pid)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, pm)
+	# M11f LEAF CUTOUT: dedicated scissored leaf surface, appended LAST (surface
+	# 0 = opaque keeps its early-Z + its sidecar readback; transparent surfaces
+	# render after opaque regardless of surface index, so append order is a
+	# non-issue visually). The scissor lives HERE, on a small leaf-only surface,
+	# NOT on surface 0 — that was the M11e lag (scissoring the whole world mesh
+	# disabled depth prepass for every block; measured 357 vs 497 fps).
+	if a["lv"].size() > 0:
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
+			_arrays(a["lv"], a["ln"], a["lc"], a["lu"], a["li"]))
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _mat_leaf())
 	return {"mesh": mesh, "has_water": has_water, "has_plants": has_plants}
 
 
@@ -970,7 +1022,11 @@ static func build_column_geometry(rdata: Dictionary, cx: int, cz: int,
 		g["colors"] = ra[ArrayMesh.ARRAY_COLOR]
 		g["indices"] = ra[ArrayMesh.ARRAY_INDEX]
 		g["uvs"] = ra[ArrayMesh.ARRAY_TEX_UV]
-		g["shape"] = _shape_from_faces(_faces_from(g["verts"], g["indices"]))
+		# M11f: collision = opaque faces UNION leaf faces (shared helper, so the
+		# serial path here and the threaded path at the worker-apply can never
+		# drift). Leaves left surface 0 for the scissored render surface, so the
+		# trimesh adds them back explicitly to keep them solid (Mike's ruling).
+		g["shape"] = _shape_from_faces(_union_leaf_collision(a))
 	else:
 		g["shape"] = null
 		g["verts"] = a["ov"]
@@ -1031,17 +1087,32 @@ static func _mat_opaque() -> StandardMaterial3D:
 		# so the no-file material state (and capture pins) stay byte-identical.
 		_opa.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null
 		_opa.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-		# M11e (Mike 11-23 07:20 ruling): "leaves should have collision since
-		# they are blocks... they just have alpha so you can see through them."
-		# LEAF rides the opaque stream like any block (solid collision, full
-		# AABB, stand-on-able); the CUTOUT now lives in the atlas tile itself
-		# (assets/textures/leaves.png = the 21%-hole authored alpha map), so
-		# scissor here turns those faces into MC-fancy see-through foliage.
-		# Vertex-color alpha (always 1 on s0) multiplies in, so the textures-
-		# OFF flat-color path is untouched; only texture alpha can discard.
-		_opa.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		_opa.alpha_scissor_threshold = 0.5  # 4.7 API: bare float, no hint enum
+		# M11f (reverts the M11e scissor): surface 0 = PURE opaque blocks, NO
+		# alpha discard. Scissoring surface 0 (M11e) disabled the depth prepass
+		# for the ENTIRE world mesh — measured 357 vs 497 fps even facing blank
+		# ground and far worse under canopy overdraw (Mike 11-23 08:19 "lags
+		# really bad"). The foliage cutout now lives on _mat_leaf, a dedicated
+		# small leaf-only surface, so everything else keeps early-Z.
 	return _opa
+
+
+static var _lf: StandardMaterial3D
+static func _mat_leaf() -> StandardMaterial3D:
+	# M11f LEAF CUTOUT (Mike 11-23 07:20 ruling, 08:19 perf fix): leaves are
+	# SOLID blocks (collision via _union_leaf_collision) whose SEE-THROUGH look
+	# comes from the atlas LEAF column's alpha + ALPHA_SCISSOR here — but on a
+	# surface that holds ONLY leaf faces, so the discard costs frames on that
+	# small subset instead of the whole world. Mirrors _mat_plant's proven
+	# scissor pattern (binary 0.5 discard, deterministic, no blend/sort).
+	if _lf == null:
+		_lf = StandardMaterial3D.new()
+		_lf.vertex_color_use_as_albedo = true
+		_lf.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null
+		_lf.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		_lf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_lf.alpha_scissor_threshold = 0.5  # 4.7 API: bare float, no hint enum
+		_lf.cull_mode = BaseMaterial3D.CULL_BACK  # solid blocks: hidden backfaces gone
+	return _lf
 
 
 static func _mat_water() -> StandardMaterial3D:
@@ -1763,7 +1834,7 @@ func _apply_col(e: Dictionary) -> void:
 		return
 	_ev(wk, "APPLY e=%d" % int(e["stamp"]))
 	var geom: Dictionary = commit_column_arrays(arrs)
-	geom["shape"] = _shape_from_faces(_faces_from(arrs["ov"], arrs["oi"]))
+	geom["shape"] = _shape_from_faces(_union_leaf_collision(arrs))
 	if _cols.has(wk):
 		_update_col_entry(_cols[wk], geom)  # seam rebuild converged
 		return

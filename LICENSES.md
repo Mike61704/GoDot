@@ -19,6 +19,13 @@ row here; everything self-generated gets an explicit note instead).
 - `assets/menu_bg.png` — a render of the GoDot seed-1337 world captured by
   `tests/backdrop_capture.tscn` at Pretty settings (M6c, t_0949d991).
   100% in-engine geometry + procedural sky/fog/atlas art = project-owned.
+- `assets/plants/leaves.png` — M11d (11-22 22:43): canopy cutout tile,
+  agent-authored CC0 derivative: RGB dither inherited from this repo's own
+  `make_plant_tiles.py` leaves pass + a hand-painted 21%-hole organic alpha
+  silhouette (the generator's leaves tile came back 100% opaque — Mike's
+  "solid dotted blocks" were literally true; holes make MC-fancy see-through
+  crowns). Authors: this project. sha256
+  `dd7a680541f79733c44fbf2b9fcc70f73b78e7d12bfab4ca00e02d4679c5e2b6`.
 - Hover/click UI sounds — synthesized at runtime by `GameMenu._mk_sfx_stream`
   (procedural square-ish blips), no audio files shipped. M8 (t_126988be)
   will introduce its CC0 pack with its own rows here.

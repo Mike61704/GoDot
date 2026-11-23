@@ -1,0 +1,9 @@
+PARTA_START 2026-11-22T22:35:26.2338962-06:00
+worldgen_test EXIT=0 :: WORLDGEN_OK cols=65536 seed=1337 gen_ms=289 total_ms=3158 heights=20..61
+mesher_test EXIT=0 :: MESHER_OK tris=70548 naive=1180272 ratio=16.7x time=338ms water_tris=4046
+texture_test EXIT=0 :: TEXTURE_OK atlas_raw_sha256=71b978b756fc1f19759db45124e42d6ab03dd28cd85cd4a51d657134f6a7ed79 png_sha256=a3cdbdf86e94b594a5a42898cf67ee35eb5504cfea068ef0cd0a92ecc1024006 tiles=14 size=240x16 stone_uv=24 water_uv=36 pins=24 unique_colors=4, 5, 5, 4, 8, 4, 5, 4, 4, 6, 6, 6, 6, 6 mats=OK
+integration_test EXIT=0 :: BREAK_OK support_under_path=(89,60,65..66) n=2 cleared_in_rd_and_geometry ; REACH_OK dist=24.41 min_feet=60.00 break_delta=12.206 det_ab=0.0000000000 det_cd=0.0000000000 body_samples=1200 overlaps=0 ticks=1384
+ghost_test EXIT=0 :: STREAM_FLUSH_OK file=res://cache/stream_seed4242/seed_4242/r_1_0.gdr flushes=1 dirty=0 dig=(256,31,96) confirmed_on_disk ; STREAM_RUN1_OK master=3dce76e3cdbd529ef1b214320a884408821d67d1ec284e58113627f30a2ced91 gen=12 disk=0 flushes=1 worst_frame_ms=345.7 cols=3072
+save_test EXIT=0 :: SAVE_OK hash=441ee625a62b2b6d9fceb1b00e18e09a6e7a7da6e6c44c4a49e94d0b5a72bb95 bytes=319580 raw=4259840 ratio=13.33 ; W4_SAVE_OK fails=0 seed=4242 rx=3 rz=-2
+walk_test EXIT=0 :: WALK_OK dx=25.71 dy_stairs=2.50 jump_gap=3.75 land_x=22.37 min_y_in_pit=3.96 ticks=358
+PARTA_DONE 2026-11-22T22:39:33.4060959-06:00

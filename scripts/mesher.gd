@@ -325,10 +325,10 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						pi[ib + 5] = pvb + q * 4 + 2
 					continue
 				var is_water := id == Blocks.Id.WATER
-				var is_leaf := id == Blocks.Id.LEAF  # M11c (Mike 12:44: "just
-				# the leaf blocks... so it looks like leaves") — face bytes STAY in
-				# the opaque arrays (collision + sidecar hashes ride unchanged);
-				# only the RENDER surface is split (scissor-cutout strip col 6).
+				var is_leaf := id == Blocks.Id.LEAF  # M11d (Mike 22:05: "leaf
+				# blocks are still solid dotted blocks" — root cause: M11c left
+				# the speckle faces on surface 0 and painted the cutout OVER
+				# them; Z-fight, speckle won. Bucket migration below fixes it.)
 				var base_color := Blocks.PALETTE[id]
 				# Per-voxel atlas origin: tile column == block id (single source
 				# of truth, see TexturesAtlas header). Inlined uv_of math.
@@ -347,8 +347,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						continue     # neighbor fully hides this face
 					if is_water:
 						wi.resize(wi.size() + 6)
-					else:
-						oi.resize(oi.size() + 6)
+					elif not is_leaf:
+						oi.resize(oi.size() + 6)  # M11d: leaf grows its bucket, not oi
 					# Color*Color isn't an operator in Godot 4: multiply channels.
 					var tint_v: Color = face[1]
 					var tint := Color(
@@ -365,36 +365,44 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					var uu: PackedVector2Array
 					var ii: PackedInt32Array
 					var ring: Array = FACE_UV[fi]
+					# M11d: face-local bucket handles (leaf branch fills these; the
+					# record block runs AFTER them, so the scope contract holds).
+					var lbk := {}
+					var lbi := PackedInt32Array()
 					if is_water:
 						b = wv.size()
 						wv.resize(b + 4); wn.resize(b + 4); wc.resize(b + 4); wu.resize(b + 4)
 						vv = wv; nn = wn; cc = wc; uu = wu; ii = wi
+					elif is_leaf:
+						# M11d BUCKET MIGRATION (22:20 window-eyes fix): leaf faces
+						# ride their OWN plant-style bucket — surface-0 speckle is GONE
+						# (old M11c double-drew speckle+cutout on identical quads; the
+						# speckle won the Z-fight: Mike's dotted-cube verdict, and the
+						# headless capture pin showed it too once I actually LOOKED).
+						# Collision + hashed sidecar read surface 0, so both masters
+						# re-pin with ancestry proof (M11b COUNT=15 precedent). Crowns
+						# = quads at their real depths, CULL_DISABLED through alpha
+						# holes (MC fast-leaves depth), walk-through like plant ids.
+						lbk = _plant_bucket(pbs, Blocks.Id.LEAF)
+						var lbv: PackedVector3Array = lbk["v"]
+						var lbn: PackedVector3Array = lbk["n"]
+						var lbc: PackedColorArray = lbk["c"]
+						var lbu: PackedVector2Array = lbk["u"]
+						lbi = lbk["i"]
+						b = lbv.size()
+						lbv.resize(b + 4); lbn.resize(b + 4); lbc.resize(b + 4)
+						lbu.resize(b + 4); lbi.resize(lbi.size() + 6)
+						vv = lbv; nn = lbn; cc = lbc; uu = lbu; ii = lbi
 					else:
 						b = ov.size()
-						# M11c capture facts (probes 11-22 14:41-15:02):
-						# merged streams are byte-perfect (sync walk:
-						# 0 violations); leaf faces' 6 indices sit at
-						# (ov-at-record)/1.5+4 quads, NOT at b — the
-						# leaf branch grows oi once before reaching
-						# this capture. Assembly derives the TRUE
-						# vertex base as min(index sextet) — exact.
-						var ib_e := oi.size() - 6
 						ov.resize(b + 4); on.resize(b + 4); oc.resize(b + 4); ou.resize(b + 4)
 						vv = ov; nn = on; cc = oc; uu = ou; ii = oi
-						if is_leaf:
-							# M11c RECORD (one per quad, 4 faces max per block): the
-							# face bytes rode ov/oi above — collision + surface-0
-							# sidecar stay byte-identical (golden pins law) — and
-							# leaf faces INTERLEAVE with every other id (y-scan), so
-							# each face carries its own span pair:
-							#   v = this quad's vertex base in ov (b),
-								#   i = this quad's index base = oi.size()-6
-								# (the face's oi.resize(+6) ran before b was
-								# read, so the 6 slots already END at size()).
-							var lbkt: Dictionary = _plant_bucket(pbs, Blocks.Id.LEAF)
-							if not lbkt.has("s"):
-								lbkt["s"] = []
-							lbkt["s"].append({"v": b, "i": ib_e})
+					# M11d run record: bases are BUCKET-local; the merge pass
+					# rebases them per column exactly like every other plant id.
+					if not lbk.is_empty():
+						if not lbk.has("s"):
+							lbk["s"] = []
+						lbk["s"].append({"v": b, "i": lbi.size() - 6})
 					for k in 4:
 						vv[b + k] = face[2 + k] + p0
 						nn[b + k] = n
@@ -407,25 +415,13 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						t += 1
 
 	var pdct := {}
-	var lruns := []  # M11c pa[3]: per-leaf-face {v, i, nv, ni}, chunk order
 	for _pid in pbs:
 		var bk: Dictionary = pbs[_pid]
-		if int(_pid) == Blocks.Id.LEAF:
-			# M11c leaf record: empty arrays = "this chunk has leaves"
-			# (keys stay int-only, pids.sort() law); pa[3] carries the exact
-			# per-face (vertex, index) spans in CHUNK-LOCAL numbering.
-			for _r in bk["s"]:
-				lruns.append({"v": int(_r["v"]), "i": int(_r["i"]),
-					"nv": 4, "ni": 6})
-			pdct[Blocks.Id.LEAF] = _surface_arrays(
-				PackedVector3Array(), PackedVector3Array(), PackedColorArray(),
-				PackedVector2Array(), PackedInt32Array())
-			continue
 		if bk["v"].size() > 0:
 			pdct[int(_pid)] = _surface_arrays(bk["v"], bk["n"], bk["c"], bk["u"], bk["i"])
 	return [_surface_arrays(ov, on, oc, ou, oi) if ov.size() > 0 else [],
 		_surface_arrays(wv, wn, wc, wu, wi) if wv.size() > 0 else [],
-		pdct, lruns]
+	pdct]
 
 
 static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,

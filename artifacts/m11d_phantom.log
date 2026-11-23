@@ -1,0 +1,73 @@
+IMPORT mike_repro RC=0
+mike_fixed RC=0 expected=0
+M10_REJOIN_REARM captured=true
+M10_STABLE dirt=36->36
+HUDPATH keypress kc=83
+CAPTURE_OK res://artifacts/mike_verified_after_flush.png
+MIKE_REPRO_OK stage=verified breaks=5 failures=0 flushes=0
+IMPORT ghost_test RC=0
+ghost RC=0 expected=0
+GHOST_REPRO flush-wait cap hit dirty=0 flushes=1
+GHOST_WATCH tris=[13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408, 13408] base=13408 stable
+DUPWATCH col=1 bordercol=1 no dup nodes
+STREAM_RELOAD_MATCH west3=regen==loaded master=b8ca49c7984149092b84aba1f546f15923e73c1175d2ee042d46e0fa0fef9554
+STREAM_RUN1_OK master=3dce76e3cdbd529ef1b214320a884408821d67d1ec284e58113627f30a2ced91 gen=12 disk=0 flushes=1 worst_frame_ms=53.4 cols=1624
+ghost_negative RC=1 expected=1
+   L2 @CollisionShape3D@4 id=42110813689
+COLLIDE_PROBE b=(253,49,99) wk=(15, 6) reg=true - stamp=0 data=0 mi=Y tris=6098
+COLLIDE_PROBE b=(254,49,99) wk=(15, 6) reg=true - stamp=0 data=0 mi=Y tris=6098
+COLLIDE_PROBE b=(255,49,99) wk=(15, 6) reg=true - stamp=0 data=0 mi=Y tris=6098
+STREAM_FAIL GHOST COLLISION at tick 2: data=AIR but shape present at (254.0, 50.0, 99.0) hit_at=(254.5, 50.73, 99.5) col=@StaticBody3D@5:<StaticBody3D#42094036463> pos=(254.50,50.00,99.50)
+IMPORT arm_test RC=0
+arm RC=0 expected=0
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+ARM crack_samples(stone,bt=1.2,t=0..1.2 step0.1)=[0, 0, 1, 2, 3, 4, 5, 5, 6, 7, 8, 9]
+ARM_OK checks=41
+M6E_WIN boot size=(64, 64)
+IMPORT inventory_test RC=0
+inv_1 RC=0 expected=0
+INV_RAW {"inventory":{"creative":false,"sel":5,"slots":[{"i":0,"id":4,"n":7},{"i":1,"id":8,"n":2}],"v":1},"v":1}
+INVLOADENV slots=2 v=1.0 sel=5.0
+INVLOADPOST dirt=0 nonempty=2
+INV_SAVE path=user://inv_gate_1795409551.json cleaned=true
+INV_OK checks complete scope=1000
+inv_2 RC=0 expected=0
+INV_RAW {"inventory":{"creative":false,"sel":5,"slots":[{"i":0,"id":4,"n":7},{"i":1,"id":8,"n":2}],"v":1},"v":1}
+INVLOADENV slots=2 v=1.0 sel=5.0
+INVLOADPOST dirt=0 nonempty=2
+INV_SAVE path=user://inv_gate_1795409552.json cleaned=true
+INV_OK checks complete scope=1000
+INV_DETERMINISM identical across 2 procs (3044 chars)
+IMPORT persist_test RC=0
+persist_1 RC=0 expected=0
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+BUILD_STAMP persist_test revision=b34f2ad0205317930e757481d8a76f2a5ca7722c
+PERSIST_SAVE_OK cols=24 master=b5bd0b976afaecbecfdf041f05fc90aa5ac2f2e0506211bb9aa59227debb8b28 gdr=res://artifacts/persist/r_1337_0.gdr
+persist_2 RC=0 expected=0
+Godot Engine v4.7.2.stable.mono.official.ed1daf0bf - https://godotengine.org
+
+BUILD_STAMP persist_test revision=b34f2ad0205317930e757481d8a76f2a5ca7722c
+PERSIST_OK cols=24 mismatches=0 master=b5bd0b976afaecbecfdf041f05fc90aa5ac2f2e0506211bb9aa59227debb8b28 (digs persisted, cross-process hash-identical)
+IMPORT stream_test RC=0
+stream_1 RC=0 expected=0
+M6E_EDIT pre x=256 y=31 z=96 id=0 pre=2
+STREAM_SEAM_OK plane_quads=149 expected=149 legacy=2707 doubles_removed=1279 water_cells=0
+STREAM_FLUSH_OK file=res://cache/stream_seed4242/seed_4242/r_1_0.gdr flushes=1 dirty=0 dig=(256,31,96) confirmed_on_disk
+STREAM_RELOAD_MATCH west3=regen==loaded master=b8ca49c7984149092b84aba1f546f15923e73c1175d2ee042d46e0fa0fef9554
+STREAM_RUN1_OK master=3dce76e3cdbd529ef1b214320a884408821d67d1ec284e58113627f30a2ced91 gen=12 disk=0 flushes=1 worst_frame_ms=343.4 cols=1154
+stream_2 RC=0 expected=0
+M6E_EDIT pre x=256 y=31 z=96 id=0 pre=0
+STREAM_SEAM_OK plane_quads=149 expected=149 legacy=2707 doubles_removed=1279 water_cells=0
+STREAM_FLUSH_OK file=res://cache/stream_seed4242/seed_4242/r_1_0.gdr flushes=1 dirty=0 dig=(256,31,96) confirmed_on_disk
+STREAM_RELOAD_MATCH west3=regen==loaded master=b8ca49c7984149092b84aba1f546f15923e73c1175d2ee042d46e0fa0fef9554
+STREAM_OK seed=4242 worst_frame_ms=343.3 worst_gen_ms=339.5 worst_task_ms=124.6 gen_regions=11 disk_regions=1 flushes=1 cols=1166 mismatches=0 master=3dce76e3cdbd529ef1b214320a884408821d67d1ec284e58113627f30a2ced91
+IMPORT integration_test RC=0
+integration_1 RC=0 expected=0
+M6E_EDIT post x=89 y=60 z=66 id=0 post=0
+BREAK_OK support_under_path=(89,60,65..66) n=2 cleared_in_rd_and_geometry
+RUN_C break_delta=12.206 cp300=(89.699, 60.850, 66.032)
+RUN_D det_cd=0.0000000000 per_cp: cp100=0.0000000000 cp150=0.0000000000 cp200=0.0000000000 cp300=0.0000000000 
+REACH_OK dist=24.41 min_feet=60.00 break_delta=12.206 det_ab=0.0000000000 det_cd=0.0000000000 body_samples=1200 overlaps=0 ticks=1384
+PHANTOM_GATES_OK

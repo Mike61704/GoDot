@@ -1,0 +1,22 @@
+$G = "C:/Users/Mike6/Tools/Godot/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe"
+$log = "artifacts/m11d_batteryB.log"
+function Run-Tag($label, $args_) {
+  $out = & $G $args_ 2>&1 | Out-String
+  $key = ($out -split "`n" | Select-String "_OK|_SAVE_OK|_RELOAD_OK|master=|CAPTURE_OK|disk_regions" | Select-Object -Last 3) -join " ; "
+  "$label EXIT=$LASTEXITCODE :: $key" | Add-Content $log
+  if ($LASTEXITCODE -ne 0) { ($out -split "`n" | Select-String "ERROR|FAIL|MISMATCH" | Select-Object -First 8) | Add-Content $log }
+  return $LASTEXITCODE
+}
+"PARTB_START $(Get-Date -Format o)" | Set-Content $log
+Remove-Item artifacts/persist_hashes_run1.txt, artifacts/persist_hashes_run2.txt -ErrorAction SilentlyContinue
+if ((Run-Tag "persist_r1" @("--headless","--path",".","--script","tests/persist_test.gd")) -ne 0) { "PARTB_HALT persist_r1" | Add-Content $log; exit 1 }
+if ((Run-Tag "persist_r2" @("--headless","--path",".","--script","tests/persist_test.gd")) -ne 0) { "PARTB_HALT persist_r2" | Add-Content $log; exit 1 }
+Remove-Item -Recurse -Force artifacts/stream_seed4242 -ErrorAction SilentlyContinue
+Remove-Item artifacts/stream_hashes_run1.txt, artifacts/stream_hashes_run2.txt -ErrorAction SilentlyContinue
+if ((Run-Tag "stream_r1" @("--headless","--path",".","--script","tests/stream_test.gd")) -ne 0) { "PARTB_HALT stream_r1" | Add-Content $log; exit 1 }
+if ((Run-Tag "stream_r2" @("--headless","--path",".","--script","tests/stream_test.gd")) -ne 0) { "PARTB_HALT stream_r2" | Add-Content $log; exit 1 }
+if ((Run-Tag "capture" @("--path",".","--scene","res://tests/capture_view.tscn")) -ne 0) { "PARTB_HALT capture" | Add-Content $log; exit 1 }
+if ((Run-Tag "play_r1" @("--path",".","--script","tests/play_test.gd","--","--skip-menu")) -ne 0) { "PARTB_HALT play_r1" | Add-Content $log; exit 1 }
+python -c "import shutil; shutil.rmtree('artifacts/m4_run_cache', ignore_errors=True)"
+if ((Run-Tag "play_r2" @("--path",".","--script","tests/play_test.gd","--","--skip-menu")) -ne 0) { "PARTB_HALT play_r2" | Add-Content $log; exit 1 }
+"PARTB_DONE $(Get-Date -Format o)" | Add-Content $log

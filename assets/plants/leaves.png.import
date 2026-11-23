@@ -2,12 +2,16 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://du8e2ovs6oblb"
-valid=false
+uid="uid://clnpiocrj7k0"
+path="res://.godot/imported/leaves.png-3375bc4ac229445d31fbc315620410e3.ctex"
+metadata={
+"vram_texture": false
+}
 
 [deps]
 
 source_file="res://assets/plants/leaves.png"
+dest_files=["res://.godot/imported/leaves.png-3375bc4ac229445d31fbc315620410e3.ctex"]
 
 [params]
 

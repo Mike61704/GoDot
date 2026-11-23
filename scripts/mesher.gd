@@ -354,6 +354,23 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					if is_water:
 						if nb != Blocks.Id.AIR:
 							continue  # water↔water and water↔solid culled
+					elif is_leaf and nb == Blocks.Id.LEAF:
+						# M11g-PERF single-wall law: a leaf↔leaf shared wall is
+						# emitted by exactly ONE cell, the one on the negative
+						# side (its +axis face owns the plane); the neighbour's
+						# -axis twin is skipped. Two adjacent leaves both emitting
+						# here made ~half the leaf geometry coincident duplicates
+						# (leaf was ~31% of world tris) — doubling the collision
+						# trimesh bake per tree column AND double-drawing every
+						# canopy pixel with no early-Z ("lags even more when I walk
+						# past trees", Mike 11-23 09:2x). Ties on DIRECTION not a
+						# cell index, so it's region-border-safe (local numbering
+						# differs across regions; the axis does not). Leaf→air /
+						# →solid / →water / →plant faces are untouched (all still
+						# emitted), so the see-through LOOK stays: one leaf-textured
+						# wall still fills any interior gap, never sky.
+						if n.x < 0.0 or n.y < 0.0 or n.z < 0.0:
+							continue
 					elif Blocks.is_opaque(nb):
 						continue     # neighbor fully hides this face
 					if is_water:

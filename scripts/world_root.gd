@@ -1111,7 +1111,12 @@ static func _mat_leaf() -> StandardMaterial3D:
 		_lf.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
 		_lf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		_lf.alpha_scissor_threshold = 0.5  # 4.7 API: bare float, no hint enum
-		_lf.cull_mode = BaseMaterial3D.CULL_BACK  # solid blocks: hidden backfaces gone
+		_lf.cull_mode = BaseMaterial3D.CULL_DISABLED  # M11g: leaves are SEE-THROUGH,
+		# so backface culling punches holes: through one leaf's alpha gap you'd hit
+		# the neighbour leaf's ALREADY-CULLED facing side -> straight to sky (Mike
+		# "you should only really see other leaves"). Rendering both sides fills
+		# the canopy; adjacent coincident walls are the same alpha-cut texture, so
+		# any z-fight is invisible. Plants use the same CULL_DISABLED for this reason.
 	return _lf
 
 

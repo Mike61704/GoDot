@@ -117,11 +117,23 @@ static func char_of(id: int) -> String:
 
 ## Opaque to the mesher: a neighboring cell of this type culls the face.
 ## M11: plants are NOT opaque — an X-plane must never erase a cube face.
+## M11g (Mike 11-23 09:02 "I can see the sky/rocks THROUGH leaves; you should
+## only really see other leaves"): LEAF is NON-OPAQUE too. A see-through block
+## must not erase its neighbours' faces. If a leaf counted opaque, the mesher
+## culls the grass top under a tree and every rock/hill face bordering the
+## canopy, so once the leaf renders its cutout you stare THROUGH the culled
+## face into buried rock / open sky. Emitting those faces means a leaf hole
+## reveals the leaf (or solid block) actually behind it. Collision is UNAFFECTED
+## — is_solid(LEAF) stays true (below), so leaves remain solid blocks (ruling).
 static func is_opaque(id: int) -> bool:
-	return id != Id.AIR and id != Id.WATER and not is_plant(id)
+	return id != Id.AIR and id != Id.WATER and id != Id.LEAF and not is_plant(id)
 
 ## Solid for gameplay (collision / raycasts). Water is not solid; M11
 ## plants are walk-through, so nothing consumes their (absent) geometry.
+## M11g: LEAF stays SOLID here even though it is no longer OPAQUE for the
+## mesher cull — see-through is a RENDER property (atlas alpha + scissor),
+## solidity is a GAMEPLAY property (Mike 11-23 07:20 ruling). The two are
+## deliberately decoupled: is_opaque drives faces, is_solid drives collision.
 static func is_solid(id: int) -> bool:
 	return id != Id.AIR and id != Id.WATER and not is_plant(id)
 

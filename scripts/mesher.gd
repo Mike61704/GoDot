@@ -244,15 +244,18 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 	var wc := PackedColorArray()
 	var wu := PackedVector2Array()
 	var wi := PackedInt32Array()
-	# M11f LEAF CUTOUT (Mike 11-23 08:19 perf ruling): LEAF cube faces ride a
-	# FOURTH bucket instead of the opaque one. Same cull rule as before (a leaf
-	# face emits iff its neighbor is not opaque — leaves still occlude/are
-	# occluded by solid blocks exactly as M11b), but kept as their OWN array so
-	# world_root can render them on a dedicated scissored surface while surface
-	# 0 stays pure-opaque and keeps its depth prepass. Collision + solid-ness
-	# are preserved DOWNSTREAM: world_root unions these faces back into the
-	# trimesh. This is NOT the M11d mistake (leaf faces went to the walk-through
-	# PLANT bucket and were dropped from collision) — leaves stay solid here.
+	# M11f/g LEAF CUTOUT (Mike 11-23 08:19 perf + 09:02 see-through rules):
+	# LEAF cube faces ride a FOURTH bucket instead of the opaque one. Cull rule
+	# is Blocks.is_opaque(neighbor), and as of M11g LEAF is itself NON-OPAQUE,
+	# so a leaf face emits against air OR another leaf (canopy fills with leaves,
+	# no see-through-to-sky) and only a truly-solid neighbour (rock/dirt) culls
+	# it. Equally, rock/grass faces bordering a leaf now emit (the fix for "see
+	# through the hill into buried rock"). Kept as their OWN array so world_root
+	# renders them on a dedicated scissored surface while surface 0 stays pure-
+	# opaque and keeps its depth prepass. Collision + solid-ness are preserved
+	# DOWNSTREAM: world_root unions these faces back into the trimesh. This is
+	# NOT the M11d mistake (leaf faces went to the walk-through PLANT bucket and
+	# were dropped from collision) — leaves stay solid here.
 	var lv := PackedVector3Array()
 	var ln := PackedVector3Array()
 	var lc := PackedColorArray()

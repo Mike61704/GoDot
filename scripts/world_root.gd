@@ -768,10 +768,6 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 	var pu := PackedVector2Array()
 	var pi := PackedInt32Array()
 	var pvid := {}  # M11b: id -> merged vertex count (per-id surface slices)
-	# M11d (window-eyes fix 22:20): leaf faces arrive as a REAL plant
-	# bucket in pa[2] (chunk-local v/i); the generic per-id merge
-	# below rebases and concatenates them exactly like grass/flowers.
-	# The old M11c double-draw Z-fought and LOST (see mesher.gd law).
 	for cy in CHUNKS_Y:
 		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs)
 		var off := Vector3(cx * 16.0, cy * 16.0, cz * 16.0)
@@ -814,8 +810,8 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 			uu.append_array(u)
 			for k in x.size():
 				ii.append(x[k] + base)
-		# M11: render-only plant surfaces (X-plane decor AND M11d leaf crowns).
-		# NEVER enter the opaque bucket, so they
+		# M11: the crossed-quad plant surface (only non-empty in columns
+		# that actually hold decor). NEVER enters the opaque bucket, so it
 		# never reaches _faces_from/_shape_from_faces => zero collision,
 		# and it never touches the surface-0 sidecar bytes the persist/
 		# stream masters hash (geometry masters still change downstream,
@@ -895,9 +891,7 @@ static func commit_column_arrays(a: Dictionary,
 	var mesh := ArrayMesh.new()
 	var has_water: bool = a["wv"].size() > 0
 	var pv_by_id: Dictionary = a.get("pvid", {})
-	var has_plants: bool = pv_by_id.size() > 0
-	# M11d: leaf ids ride pvid — pure-canopy columns have empty
-	# decor arrays but MUST still assemble their crown surface.
+	var has_plants: bool = a["pv"].size() > 0
 	if a["ov"].size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
 			_arrays(a["ov"], a["on"], a["oc"], a["ou"], a["oi"]))
@@ -915,6 +909,7 @@ static func commit_column_arrays(a: Dictionary,
 		# g["verts"] = opaque surface 0; that invariant holds).
 		# M11b-FIX: one id = MULTIPLE (base, count) runs (one per y-chunk it
 		# lives in) — assemble by concatenating runs; index rebases are exact
+		# per run (mesher's pi entries are in-run: b2..b2+nq-1).
 		var pvids: Array = []
 		for kx in pv_by_id:
 			pvids.append(int(kx))
@@ -946,9 +941,6 @@ static func commit_column_arrays(a: Dictionary,
 			if pm == null:
 				pm = _mat_plant(pid)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, pm)
-	# M11d: LEAF is a first-class id in pv_by_id (it rides the generic
-	# plant merge) — the special opaque-array clip block is GONE and
-	# the speckled surface-0 faces it used to cover no longer exist.
 	return {"mesh": mesh, "has_water": has_water, "has_plants": has_plants}
 
 
@@ -1039,6 +1031,16 @@ static func _mat_opaque() -> StandardMaterial3D:
 		# so the no-file material state (and capture pins) stay byte-identical.
 		_opa.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null
 		_opa.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		# M11e (Mike 11-23 07:20 ruling): "leaves should have collision since
+		# they are blocks... they just have alpha so you can see through them."
+		# LEAF rides the opaque stream like any block (solid collision, full
+		# AABB, stand-on-able); the CUTOUT now lives in the atlas tile itself
+		# (assets/textures/leaves.png = the 21%-hole authored alpha map), so
+		# scissor here turns those faces into MC-fancy see-through foliage.
+		# Vertex-color alpha (always 1 on s0) multiplies in, so the textures-
+		# OFF flat-color path is untouched; only texture alpha can discard.
+		_opa.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		_opa.alpha_scissor_threshold = 0.5  # 4.7 API: bare float, no hint enum
 	return _opa
 
 

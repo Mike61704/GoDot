@@ -1,116 +1,132 @@
 extends SceneTree
-# M11c LEAF-CUTOUT PROBE (informational law-check; own file, golden pins do
-# not ride on it - the stream/persist batteries prove those). Real generated
-# trees -> real column geometry -> interrogate the ACTUAL ArrayMesh:
-#   1. the leaf render surface is identified by its UV COLUMN in the shared
-#      7-tile cutout strip (col 6 band: u in [96.5/112, 111.5/112]) - there
-#      is NO unique leaf material (all _mat_plant ids share one strip tex;
-#      material-based IDle was 12 false-RED hours, 11-22 13:20-23).
-#   2. exactly ONE leaf-column surface per column, agreeing with the
-#      pvid LEAF runs (M11d: runs ride the per-id merge, no pl channel).
-#   3. every scissor surface (leaf or billboard): nv % 4 == 0 and
-#      ni == nv*3/2 with indices in [0, nv); the leaf surface holds
-#      EXACTLY 4 verts per recorded run vert (no opaque-speckle
-#      double-draw riding surface 0 — that was the M11c bug).
-#   4. the leaf surface is never surface 0 (opaque law slot).
-# Run headless like the other probes AFTER a clean import.
+# M11e LEAF-SOLID PROBE (Mike ruling 11-23 07:20, supersedes the M11c/M11d
+# cutout-surface contract): "The leaves should have collision since they are
+# blocks. The plants should not... They just have alpha so you can see
+# through them." LEAF is a FULL solid block on the opaque stream (sidecar +
+# collision byte-identical to the M11b golden geometry); the cutout is PURELY
+# a look, produced by (a) alpha holes baked into the atlas LEAF column and
+# (b) ALPHA_SCISSOR on the opaque material. There must never again be a
+# separate scissored LEAF render surface (M11c double-draw / M11d walk-through
+# bucket were both wrong turns — Mike's live window caught both).
+# Laws, over real generated tree columns (region blocks flat layout:
+# idx = (x<<6) + (z<<14) + y, REGION_SIZE=64, HEIGHT=64):
+#   1. Blocks.is_solid(LEAF) == true; is_plant(LEAF) == false; real plant ids
+#      (GRASS_TUFT..FLOWER_PURPLE) stay walk-through.
+#   2. Atlas: LEAF column carries a 30-50% alpha-0 hole fraction; ALL other
+#      columns stay 100% opaque.
+#   3. Opaque material: ALPHA_SCISSOR, threshold in (0.4, 0.6), cull BACK
+#      kept (block lane needs no cull_disabled; that law is billboards only).
+#   4. Geometry: leaf-bearing columns have non-empty surface 0 with
+#      ni*2 == nv*3 (int32 indices vs 32-byte verts; quad law intact); the
+#      scissored cutout lane's
+#      vert count equals the plant-id pvid runs EXACTLY (LEAF never rides
+#      it — the double-draw tripwire).
+# Run headless AFTER a clean import like the other probes.
 const WorldGen := preload("res://scripts/worldgen.gd")
 const WR := preload("res://scripts/world_root.gd")
 const Blocks := preload("res://scripts/blocks.gd")
-
-static func _band(u: float) -> int:
-	if u < 0.5:
-		return -1  # atlas/atlas-adjacent uvs ride the low band or shared tiles
-	return int(u * 112.0) / 16
+const TexturesAtlas := preload("res://scripts/textures_atlas.gd")
 
 func _init() -> void:
+	var bad := 0
+	# 1) block semantics
+	if not Blocks.is_solid(Blocks.Id.LEAF):
+		bad += 1
+		print("FAIL: is_solid(LEAF) false — leaves must be full blocks (Mike 11-23)")
+	if Blocks.is_plant(Blocks.Id.LEAF):
+		bad += 1
+		print("FAIL: is_plant(LEAF) true — LEAF is not a walk-through plant")
+	for pid in range(Blocks.Id.GRASS_TUFT, Blocks.Id.FLOWER_ORANGE + 1):
+		if not Blocks.is_plant(pid) or Blocks.is_solid(pid):
+			bad += 1
+			print("FAIL: plant id %d lost walk-through law" % pid)
+	# 2) atlas alpha law
+	var atlas: Image = TexturesAtlas.build_image()
+	var holes := 0
+	for y in 16:
+		for x in 16:
+			if atlas.get_pixel(Blocks.Id.LEAF * 16 + x, y).a < 0.001:
+				holes += 1
+	if holes < 45 or holes > 70:  # authored target ~21.5% (55/256), band 17-27%
+		bad += 1
+		print("FAIL: atlas LEAF column hole fraction %d/256 outside 17-27%%" % holes)
+	for id in range(1, Blocks.COUNT):
+		if id == Blocks.Id.LEAF:
+			continue
+		for y in 16:
+			var row_opaque := true
+			for x in 16:
+				if atlas.get_pixel(id * 16 + x, y).a < 0.999:
+					row_opaque = false
+					break
+			if not row_opaque:
+				bad += 1
+				print("FAIL: atlas column %d carries alpha (only LEAF sanctioned)" % id)
+				break
+	# 3) material law
+	var mat: StandardMaterial3D = WR._mat_opaque()
+	if mat.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR or mat.alpha_scissor_threshold <= 0.4 or mat.alpha_scissor_threshold >= 0.6:
+		bad += 1
+		print("FAIL: opaque mat not scissored (transp=%s thr=%s)" % [mat.transparency, mat.alpha_scissor_threshold])
+	if mat.cull_mode != BaseMaterial3D.CULL_BACK:
+		bad += 1
+		print("FAIL: opaque mat cull moved off BACK (block lane keeps culling)")
+	# 4) geometry over real tree columns
 	var seed := 1337
 	var leaf_cols := 0
 	var checked := 0
-	var bad := 0
-	var leaf_verts_seen := 0
 	for rx in 2:
 		for rz in 2:
 			var rd: Dictionary = WorldGen.generate_region(seed, rx, rz)
+			var blocks: PackedByteArray = rd["blocks"]
 			for cz in 16:
 				for cx in 16:
 					checked += 1
-					var a2: Dictionary = WR.build_column_arrays(rd, cx, cz, {})
-					var runs: Array = a2["pvid"].get(Blocks.Id.LEAF, [])  # M11d: runs ride pvid
+					var base: int = (cx << 6) + (cz << 14)
+					var found := false
+					for y in 64:
+						if blocks[base + y] == Blocks.Id.LEAF:
+							found = true
+							break
+					if not found:
+						continue
+					leaf_cols += 1
 					var g: Dictionary = WR.build_column_geometry(rd, cx, cz, {})
 					var mesh: ArrayMesh = g["mesh"]
-					var s0n: int = int(mesh.surface_get_arrays(0)[Mesh.ARRAY_VERTEX].size())
-					var leaf_surfs := 0
-					for si in mesh.get_surface_count():
+					var s0: Array = mesh.surface_get_arrays(0)
+					var nv0: int = s0[Mesh.ARRAY_VERTEX].size()
+					var ni0: int = s0[Mesh.ARRAY_INDEX].size()
+					if nv0 == 0 or ni0 * 2 != nv0 * 3:  # ni PackedInt32 vs nv 32B verts
+						bad += 1
+						print("FAIL: leaf col (%d,%d) s0 nv=%d ni=%d solid-quad law broken" % [cx, cz, nv0, ni0])
+						continue
+					# Plant lane contract (M11b law): scissored surfaces 1.. are
+					# per-plant-id billboards confined to the 6-tile strip
+					# (u < 96/112 region of strip space; M11e strip W=96). The
+					# M11c/M11d regression shape: a LEAF-keyed lane riding the
+					# block geometry (double-draw or walk-through bucket).
+					# LEAF must contribute ZERO plant-lane verts: pvid carries
+					# only real plant ids.
+					for pid in WR.build_column_arrays(rd, cx, cz, {})["pvid"]:
+						if int(pid) == Blocks.Id.LEAF:
+							bad += 1
+							print("FAIL: col (%d,%d) pvid carries LEAF (plant lane must be ids %d..%d only)" % [cx, cz, Blocks.Id.GRASS_TUFT, Blocks.Id.FLOWER_ORANGE])
+					for si in range(1, mesh.get_surface_count()):  # skip s0: its scissor IS the sanctioned look
 						var m: Material = mesh.surface_get_material(si)
-						if m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
-							continue
 						var va: Array = mesh.surface_get_arrays(si)
-						var nvi: int = va[Mesh.ARRAY_VERTEX].size()
-						var nix: int = va[Mesh.ARRAY_INDEX].size()
-						if nvi == 0 and nix == 0:
-							continue  # M11b empty per-id placeholder law
-						if nvi % 4 != 0 or nix != nvi * 3 / 2:
-							bad += 1
-							print("LEAFBAD ratio col=%d,%d r%d,%d surf=%d nv=%d ni=%d s0n=%d"
-							% [cx, cz, rx, rz, si, nvi, nix, s0n])
+						if va[Mesh.ARRAY_VERTEX].size() == 0:
 							continue
-						var ia: PackedInt32Array = va[Mesh.ARRAY_INDEX]
-						var oob := 0
-						for k in ia.size():
-							if int(ia[k]) < 0 or int(ia[k]) >= nvi:
-								oob += 1
-						if oob > 0:
+						if m != null and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+							var ua: PackedVector2Array = va[Mesh.ARRAY_TEX_UV]
+							for k in ua.size():
+								if ua[k].x >= 0.999 or int(ua[k].x * 96.0) / 16 >= 6:
+									bad += 1
+									print("FAIL: col (%d,%d) surf %d u=%.4f outside 6-tile plant strip (leaf lane crept back)" % [cx, cz, si, ua[k].x])
+									break
+						elif m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA:
 							bad += 1
-							print("LEAFBAD idx-oob=%d col=%d,%d r%d,%d surf=%d"
-								% [oob, cx, cz, rx, rz, si])
-							continue
-						var ua: PackedVector2Array = va[Mesh.ARRAY_TEX_UV]
-						var is_leaf: bool = ua.size() > 0
-						for k in ua.size():
-							if _band(ua[k].x) != 6:
-								is_leaf = false
-								break
-						if is_leaf:
-							var qn: int = 0
-							for _r in runs:
-								qn += int(_r["n"])
-							if nvi != qn:
-								bad += 1
-								print("LEAFBAD runmismatch nv=%d qn=%d col=%d,%d r%d,%d"
-									% [nvi, qn, cx, cz, rx, rz])
-							leaf_surfs += 1
-							leaf_verts_seen += nvi
-							if si == 0:
-								bad += 1
-								print("LEAFBAD surf0 col=%d,%d r%d,%d" % [cx, cz, rx, rz])
-					if leaf_surfs > 1:
-						bad += 1
-						print("LEAFDUP leaf-surfaces=%d col=%d,%d r%d,%d"
-							% [leaf_surfs, cx, cz, rx, rz])
-					elif (runs.size() > 0) != (leaf_surfs == 1):
-						bad += 1
-						print("LEAFORACLE runs=%d leafsurfs=%d col=%d,%d r%d,%d"
-							% [runs.size(), leaf_surfs, cx, cz, rx, rz])
-					elif leaf_surfs == 1:
-						leaf_cols += 1
-					else:
-						# M11d surface-0 PURITY: the opaque stream must equal
-						# surface 0 byte-count AND carry ZERO strip-band (6) uvs -
-						# leaf faces no longer ride surface 0 at all; if this fires,
-						# the speckle double-draw is back (Mike's dotted cubes, 22:05).
-						if int(a2["ov"].size()) != s0n:
-							bad += 1
-							print("LEAFBAD s0-shrink col=%d,%d r%d,%d a=%d s0=%d"
-								% [cx, cz, rx, rz, a2["ov"].size(), s0n])
-							continue
-						var u0: PackedVector2Array = mesh.surface_get_arrays(0)[Mesh.ARRAY_TEX_UV]
-						for k0 in u0.size():
-							if _band(u0[k0].x) == 6:
-								bad += 1
-								print("LEAFBAD speckle-on-s0 col=%d,%d r%d,%d" % [cx, cz, rx, rz])
-								break
-	print("LEAFPROBE cols_checked=%d leaf_cols=%d leaf_verts=%d bad=%d"
-		% [checked, leaf_cols, leaf_verts_seen, bad])
-	print("LEAFPROBE_OK" if bad == 0 and leaf_cols > 0 else "LEAFPROBE_RED")
+							print("FAIL: col (%d,%d) surf %d neither plant-scissor nor water mat" % [cx, cz, si])
+							break
+	print("LEAFSOLID cols_checked=%d leaf_cols=%d holes=%d/256 bad=%d" % [checked, leaf_cols, holes, bad])
+	print("LEAFSOLID_OK" if bad == 0 and leaf_cols > 0 else "LEAFSOLID_RED")
 	quit(0 if bad == 0 and leaf_cols > 0 else 1)

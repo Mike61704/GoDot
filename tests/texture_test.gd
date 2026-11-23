@@ -45,7 +45,15 @@ func _initialize() -> void:
 		for y in TexturesAtlas.TILE:
 			for x in TexturesAtlas.TILE:
 				var p := a.get_pixel(id * TexturesAtlas.TILE + x, y)
-				check(p.a > 0.999, "source tile must be opaque")
+				# M11e law (Mike ruling 11-23): the atlas carries ONE sanctioned
+				# cutout column — LEAF. Leaves are full solid blocks (collision,
+				# sidecar, stand-on) whose LOOK has alpha holes ("they just have
+				# alpha so you can see through them"). Every other column stays
+				# 100% opaque or the atlas law is back to sliding.
+				if id == Blocks.Id.LEAF:
+					check(p.r < 0.999 or p.g < 0.999 or p.b < 0.999 or p.a > 0.001, "leaf texel fully empty")
+				else:
+					check(p.a > 0.999, "source tile must be opaque (only LEAF may carry alpha)")
 				check(p == tile.get_pixel(x, y), "atlas must preserve source pixels")
 				colors[p.to_rgba32()] = true
 		check(colors.size() >= 2, "tile %s unique colors %d < 2 (flat)" % [Blocks.NAMES[id], colors.size()])
@@ -157,6 +165,11 @@ func _initialize() -> void:
 	var wm: StandardMaterial3D = L._mat_opaque()
 	check(wm.albedo_texture == TexturesAtlas.texture() and wm.texture_filter == BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS,
 		"world_root opaque mirror not textured/NEAREST")
+	# M11e: the LEAF cutout renders through the opaque surface's scissor — if this
+	# regresses, foliage silently re-solidifies (the 11-22 "solid dotted blocks"
+	# saga ends here: cutout = atlas alpha + scissor; geometry stays a full block).
+	check(wm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and wm.alpha_scissor_threshold > 0.4 and wm.alpha_scissor_threshold < 0.6,
+		"opaque mat lost LEAF scissor (transp=%s thr=%s)" % [wm.transparency, wm.alpha_scissor_threshold])
 	var wwm: StandardMaterial3D = L._mat_water()
 	check(wwm.albedo_texture == TexturesAtlas.texture() and wwm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED,
 		"world_root water mirror broken")

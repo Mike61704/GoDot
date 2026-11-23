@@ -605,6 +605,8 @@ func _build_settings() -> void:
 	_add_slider_row("FogDensitySlider", "Fog density:", "graphics/fog_density",
 		0.0002, FOG_DENS_MAX, FOG_DENS_STEP)
 	_add_toggle_row("SkyToggle", "Procedural sky (off = flat gradient)", "graphics/sky")
+	_add_slider_row("DayLengthSlider", "Day/night cycle:", "graphics/day_length",
+		60.0, 1800.0, 30.0)
 	_header("PRESETS", "PresetLabel")
 	var prow := HBoxContainer.new()
 	prow.add_theme_constant_override("separation", 8)
@@ -748,5 +750,10 @@ func _fmt_value(key: String, val: float) -> String:
 			return "%d blocks" % int(val)
 		"graphics/fog_density":
 			return "%.4f" % val
+		"graphics/day_length":
+			var mn := val / 60.0
+			if abs(mn - round(mn)) < 0.01:
+				return "%d min" % int(round(mn))
+			return "%.1f min" % mn
 		_:
 			return str(val)

@@ -230,7 +230,60 @@ var _fx_ticks := 0
 var _has_water := false
 
 
+# ---- M12: day/night cycle (sun + moon + sky tint + tracking shadows) ------
+# A single time value (0..1: 0=midnight, 0.25=sunrise, 0.5=noon, 0.75=sunset)
+# drives a DirectionalLight3D sun (rises east, sets west, casts shadows that
+# track it) and an opposite cool moon (dim fill so night is never pitch black),
+# plus the ProceduralSkyMaterial gradient + fog tint. Captures/headless FREEZE
+# the cycle (_cycle_on=false) at _time=0.40, which reproduces the pre-M12 sun
+# angle (rot ~ -57/-36 vs the old -55/-35) so only shadows + sky tint move.
+var _sun: DirectionalLight3D = null
+var _moon: DirectionalLight3D = null
+var _env: Environment = null
+var _sky_mat: ProceduralSkyMaterial = null
+var _time: float = 0.40
+var _day_len: float = 300.0
+var _cycle_on: bool = true
+
+
+func _tick_daylight(dt: float) -> void:
+	if _cycle_on and not scripted_drive:
+		_time = fmod(_time + dt / maxf(_day_len, 1.0), 1.0)
+	_apply_daylight()
+
+
+func _apply_daylight() -> void:
+	if _sun == null:
+		return
+	var theta := (_time - 0.25) * TAU          # 0 sunrise, pi/2 noon, pi sunset
+	var elev := sin(theta)                    # -1 midnight .. +1 noon
+	var sun_elev_deg := elev * 70.0
+	# --- sun: elevation arc + east->west azimuth, energy 0 at/below horizon ---
+	_sun.rotation_degrees = Vector3(-sun_elev_deg, (_time - 0.5) * 360.0, 0.0)
+	_sun.light_energy = clampf(elev, 0.0, 1.0) * 1.2
+	# warm (orange) when the sun is low, white at zenith; only while above horizon
+	var warmth := clampf(1.0 - abs(elev) * 1.6, 0.0, 1.0) * clampf(elev + 0.15, 0.0, 1.0)
+	_sun.light_color = Color(1.0, 1.0, 1.0).lerp(Color(1.0, 0.55, 0.28), warmth)
+	# --- moon: opposite the sun, cool dim fill so night is not black ---
+	if _moon != null:
+		_moon.rotation_degrees = Vector3(sun_elev_deg, (_time - 0.5) * 360.0 + 180.0, 0.0)
+		_moon.light_energy = clampf(-elev, 0.0, 1.0) * 0.35
+	# --- sky gradient + fog tint by daylight fraction ---
+	if _sky_mat != null and _env != null:
+		var day := clampf(elev * 2.0 + 0.35, 0.0, 1.0)   # 0 night .. 1 day
+		var top := Color(0.02, 0.03, 0.09).lerp(Color(0.28, 0.48, 0.82), day)
+		var hor := Color(0.05, 0.06, 0.13).lerp(Color(0.72, 0.80, 0.90), day)
+		hor = hor.lerp(Color(0.95, 0.5, 0.25), warmth * 0.6)   # dawn/dusk band
+		_sky_mat.sky_top_color = top
+		_sky_mat.sky_horizon_color = hor
+		_sky_mat.ground_horizon_color = hor.darkened(0.3)
+		_sky_mat.ground_bottom_color = top.darkened(0.4)
+		if _env.fog_enabled:
+			_env.fog_light_color = hor
+
+
 func _process(_dt: float) -> void:
+	_tick_daylight(_dt)  # M12: BEFORE the water early-return below
 	if menu_return_pending:
 		_do_menu_return()  # M6: deferred flush-save + menu scene switch (first idle tick)
 	if not _has_water or _wat == null:
@@ -2161,10 +2214,13 @@ func _build_environment() -> void:
 	var we := WorldEnvironment.new()
 	var env := Environment.new()
 	var sky := Sky.new()
-	sky.sky_material = ProceduralSkyMaterial.new()
+	var smat := ProceduralSkyMaterial.new()
+	sky.sky_material = smat
 	env.background_mode = Environment.BG_SKY
 	env.sky = sky
 	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	_env = env
+	_sky_mat = smat
 	# M6 additive (t_ee253a23): graphics/fog + graphics/sky read here. NO
 	# settings file => env is the untouched pre-M6 environment (legacy env
 	# never enabled fog, so the OFF default keeps capture pixels identical).
@@ -2175,12 +2231,32 @@ func _build_environment() -> void:
 			env.fog_density = float(s.get("graphics/fog_density", 0.004))
 		if not bool(s.get("graphics/sky", true)):
 			env.sky = _flat_sky()
+			_sky_mat = null
+		# M12: day/night tunables (defaults keep capture pixels deterministic)
+		_day_len = float(s.get("graphics/day_length", 300.0))
+		if s.has("graphics/start_time"):
+			_time = float(s.get("graphics/start_time", 0.40))
+		_cycle_on = bool(s.get("graphics/day_night", true))
 	we.environment = env
 	add_child(we)
+	# --- M12 sun: animated, casts shadows that track it ---
 	var sun := DirectionalLight3D.new()
-	sun.rotation_degrees = Vector3(-55.0, -35.0, 0.0)
 	sun.light_energy = 1.2
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 90.0
 	add_child(sun)
+	_sun = sun
+	# --- M12 moon: cool dim fill so night is never pitch black (no shadows) ---
+	var moon := DirectionalLight3D.new()
+	moon.light_color = Color(0.55, 0.65, 1.0)
+	moon.light_energy = 0.0
+	moon.shadow_enabled = false
+	add_child(moon)
+	_moon = moon
+	# scripted/headless => freeze the cycle for bit-stable capture pixels
+	if scripted_drive or DisplayServer.get_name() == "headless":
+		_cycle_on = false
+	_apply_daylight()
 
 
 # ---- interactive controls (M2 gate 3 keyboard bindings, now world-aware) ---

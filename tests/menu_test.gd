@@ -112,6 +112,7 @@ class RunDriver extends Node:
 		for nm in [
 			"SensSlider", "FovSlider", "ViewDistSlider", "FullscreenToggle",
 			"TexturesToggle", "FogToggle", "FogDensitySlider", "SkyToggle",
+			"DayLengthSlider",
 			"PresetFastButton", "PresetBalancedButton", "PresetPrettyButton",
 			"SettingsBackButton",
 		]:

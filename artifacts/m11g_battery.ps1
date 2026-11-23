@@ -18,6 +18,9 @@ Remove-Item artifacts/stream_hashes_run1.txt, artifacts/stream_hashes_run2.txt -
 if ((Run-Tag "stream_r1" @("--headless","--path",".","--script","tests/stream_test.gd")) -ne 0) { "M11G_HALT stream_r1" | Add-Content $log; exit 1 }
 if ((Run-Tag "stream_r2" @("--headless","--path",".","--script","tests/stream_test.gd")) -ne 0) { "M11G_HALT stream_r2" | Add-Content $log; exit 1 }
 if ((Run-Tag "capture" @("--path",".","--scene","res://tests/capture_view.tscn")) -ne 0) { "M11G_HALT capture" | Add-Content $log; exit 1 }
+# M11g regression: under-canopy interior view (the scenario the distant vista
+# never exercised). --force-serial for bit-stable pixels; gates on golden sha.
+if ((Run-Tag "canopy" @("--path",".","--scene","res://tests/capture_canopy.tscn","--","--force-serial")) -ne 0) { "M11G_HALT canopy" | Add-Content $log; exit 1 }
 # 11-23 07:53 law: play_test is STATEFUL on seed-4242 region caches (ghost/
 # stream legs of this same script rewrite them; stale inherit => phantom
 # PLAY_FAIL 'no dig target', proven by control run at shipped 4375ecc). Wipe

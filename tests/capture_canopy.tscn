@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://m11gcanopy0x1"]
+
+[ext_resource type="Script" path="res://tests/capture_canopy.gd" id="1_cancap"]
+
+[node name="CanopyCaptureRoot" type="Node3D"]
+script = ExtResource("1_cancap")

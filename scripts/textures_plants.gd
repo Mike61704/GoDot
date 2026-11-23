@@ -9,9 +9,10 @@ extends RefCounted
 ## Provenance: same CC0 generator run as the atlas tiles —
 ## artifacts/make_plant_tiles.py transparent_bg pass; shas in LICENSES.md.
 const TILE := 16
-const W := 6 * TILE          # 96 x 16, ids GRASS_TUFT..FLOWER_ORANGE
+const W := 7 * TILE          # 112 x 16: 6 plant ids + M11c LEAF cutout col 6
 const H := TILE
 const SOURCES := {
+	Blocks.Id.LEAF: "res://assets/plants/leaves.png",  # M11c canopy cutout
 	Blocks.Id.GRASS_TUFT: "res://assets/plants/grass_tuft.png",
 	Blocks.Id.FLOWER_RED: "res://assets/plants/flower_red.png",
 	Blocks.Id.FLOWER_BLUE: "res://assets/plants/flower_blue.png",
@@ -38,11 +39,14 @@ static func build_image() -> Image:
 		assert(tile.get_size() == Vector2i(TILE, TILE), "plant cutout must be 16x16")
 		tile.convert(Image.FORMAT_RGBA8)
 		img.blit_rect(tile, Rect2i(0, 0, TILE, TILE),
-			Vector2i((int(id) - Blocks.Id.GRASS_TUFT) * TILE, 0))
+			Vector2i(TILE * 6 if int(id) == Blocks.Id.LEAF
+				else (int(id) - Blocks.Id.GRASS_TUFT) * TILE, 0))
 	return img
 
 ## Column index in the strip (mesher plant branch: uo = (rel*TILE+INSET)/W
 ## with the hoisted ustep/vstep against TexturesPlants.W — plant bytes are
 ## M11-only, surface 2+, never in the surface-0 sidecar masters).
 static func col_of(id: int) -> int:
+	if id == Blocks.Id.LEAF:
+		return 6  # M11c: canopy cutout rides the strip's 7th column
 	return id - Blocks.Id.GRASS_TUFT

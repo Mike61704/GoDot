@@ -124,6 +124,7 @@ class RunDriver extends Node:
 	var walk_dist := 0.0
 	var walk_cos := 0.0
 	var dig_cell := Vector3i.ZERO
+	var dig_hold_frames := 0
 	var dig_was := -99
 	var esc_seen := 0
 	var esc_menu_landed := false  # M6: phase 9 saw the menu as current_scene
@@ -216,10 +217,28 @@ class RunDriver extends Node:
 					print("PLAY_RELOAD_OK seed=%d region(0,0)=disk dug1=%s confirmed_AIR cross-process (next cell %s is this run's LMB target)" % [
 						SEED, str(host.dug_run1), str(dig_cell)])
 				_push_mouse_button(MOUSE_BUTTON_LEFT)
+				# M9 HOLD-TO-MINE HARNESS LAW: stone breaks at 1.2 s, so a
+				# press + a few ticks asserts a mechanic that no longer
+				# exists. Hold 90 frames @60 Hz = 1.5 s > stone (mike_repro
+				# proven), then release + 2 settle ticks before the AIR read.
+				dig_hold_frames = 90
 				phase = 4
 			4:
+				# LMB stays DOWN here (same flag semantics as mike_repro
+				# hold_click); swing state machine ticks unconditionally.
+				if dig_hold_frames > 0:
+					dig_hold_frames -= 1
+					if dig_hold_frames == 0:
+						var ru := InputEventMouseButton.new()
+						ru.button_index = MOUSE_BUTTON_LEFT
+						ru.pressed = false
+						ru.global_position = Vector2(640, 360)
+						get_tree().root.push_input(ru)
+						phase = 45
+					return
+			45:
 				extra += 1
-				if extra < 3:
+				if extra < 2:
 					return
 				if wr.get_block_world(dig_cell.x, dig_cell.y, dig_cell.z) != Blocks.Id.AIR:
 					host._fail("LMB break did not open the cell %s" % str(dig_cell))

@@ -106,6 +106,16 @@ def emit(name, left, colmap, outdir="assets/textures", transparent_bg=False):
     print("%-16s sha=%s %s" % (name, hashlib.sha256(png).hexdigest()[:10], outdir))
     return art
 
+LEAFROWS = ["hhhhhhhh", "hmhhhmhm", "mmhmmmdm", "mmhmdmmm", "hhhmhmhh",
+	"hmhmhmdm", "mmmhmmmm", "mhhmdhmm", "hmdmmmhm", "mhmdmmhm",
+	"hhmmhmhm", "mhmmdmmh", "mmhmmhmm", "hmmhhmdm", "hmhmmhmm",
+	"mmdhhmhm"]  # ALL 16 rows painted: a leaf BLOCK face is a full-coverage
+	# texture (unlike plant X-planes whose bottom rows are legitimately
+	# empty); alpha holes come from the lace pattern, not from padding.
+LEAFCM = {"h": (118, 178, 66, 255), "m": (94, 150, 54, 255), "d": (64, 110, 40, 255),
+	"b": (0, 0, 0, 255)}  # RGBA per entry (house convention; emit's transparent
+	# branch rewrites ONLY "b" to alpha-0 — 3-tuples would write 3-byte pixels
+	# into a colour-type-6 IHDR = corrupt PNG (Godot err=43, 11-22 13:05))
 BASE = {"b": BG, "s": STEM, "g": LEAFG}
 TUFTC = {"b": BG, "h": T_HI, "m": T_MID, "d": T_DK}
 arts = {}
@@ -132,6 +142,8 @@ os.makedirs("assets/plants", exist_ok=True)
 CUT = {}
 arts["grass_tuft_cut"] = emit("grass_tuft", tuft_rows(), TUFTC,
                               outdir="assets/plants", transparent_bg=True)
+CUT["leaf"] = emit("leaves", list(LEAFROWS), LEAFCM,
+                   outdir="assets/plants", transparent_bg=True)  # M11c
 for name in FLOWERS:
     cm = dict(BASE)
     P, D, C = FLOWERS[name]

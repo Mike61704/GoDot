@@ -325,10 +325,17 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						pi[ib + 5] = pvb + q * 4 + 2
 					continue
 				var is_water := id == Blocks.Id.WATER
+				var is_leaf := id == Blocks.Id.LEAF  # M11c (Mike 12:44: "just
+				# the leaf blocks... so it looks like leaves") — face bytes STAY in
+				# the opaque arrays (collision + sidecar hashes ride unchanged);
+				# only the RENDER surface is split (scissor-cutout strip col 6).
 				var base_color := Blocks.PALETTE[id]
 				# Per-voxel atlas origin: tile column == block id (single source
 				# of truth, see TexturesAtlas header). Inlined uv_of math.
-				var uo := (float(id) * UV_TILE0 + UV_INSET) / float(TexturesAtlas.W)
+				# M11c: leaves sample the cutout strip (TexturesPlants.col_of ->
+				# 6; strip-space step, atlas-space ustep would misregister).
+				var uo := (float(TexturesPlants.col_of(id)) * UV_TILE0 + UV_INSET) / float(TexturesPlants.W) if is_leaf \
+					else (float(id) * UV_TILE0 + UV_INSET) / float(TexturesAtlas.W)
 				for fi in FACES.size():
 					var face: Array = FACES[fi]
 					var n: Vector3 = face[0]
@@ -364,8 +371,30 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						vv = wv; nn = wn; cc = wc; uu = wu; ii = wi
 					else:
 						b = ov.size()
+						# M11c capture facts (probes 11-22 14:41-15:02):
+						# merged streams are byte-perfect (sync walk:
+						# 0 violations); leaf faces' 6 indices sit at
+						# (ov-at-record)/1.5+4 quads, NOT at b — the
+						# leaf branch grows oi once before reaching
+						# this capture. Assembly derives the TRUE
+						# vertex base as min(index sextet) — exact.
+						var ib_e := oi.size() - 6
 						ov.resize(b + 4); on.resize(b + 4); oc.resize(b + 4); ou.resize(b + 4)
 						vv = ov; nn = on; cc = oc; uu = ou; ii = oi
+						if is_leaf:
+							# M11c RECORD (one per quad, 4 faces max per block): the
+							# face bytes rode ov/oi above — collision + surface-0
+							# sidecar stay byte-identical (golden pins law) — and
+							# leaf faces INTERLEAVE with every other id (y-scan), so
+							# each face carries its own span pair:
+							#   v = this quad's vertex base in ov (b),
+								#   i = this quad's index base = oi.size()-6
+								# (the face's oi.resize(+6) ran before b was
+								# read, so the 6 slots already END at size()).
+							var lbkt: Dictionary = _plant_bucket(pbs, Blocks.Id.LEAF)
+							if not lbkt.has("s"):
+								lbkt["s"] = []
+							lbkt["s"].append({"v": b, "i": ib_e})
 					for k in 4:
 						vv[b + k] = face[2 + k] + p0
 						nn[b + k] = n
@@ -378,13 +407,25 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						t += 1
 
 	var pdct := {}
+	var lruns := []  # M11c pa[3]: per-leaf-face {v, i, nv, ni}, chunk order
 	for _pid in pbs:
 		var bk: Dictionary = pbs[_pid]
+		if int(_pid) == Blocks.Id.LEAF:
+			# M11c leaf record: empty arrays = "this chunk has leaves"
+			# (keys stay int-only, pids.sort() law); pa[3] carries the exact
+			# per-face (vertex, index) spans in CHUNK-LOCAL numbering.
+			for _r in bk["s"]:
+				lruns.append({"v": int(_r["v"]), "i": int(_r["i"]),
+					"nv": 4, "ni": 6})
+			pdct[Blocks.Id.LEAF] = _surface_arrays(
+				PackedVector3Array(), PackedVector3Array(), PackedColorArray(),
+				PackedVector2Array(), PackedInt32Array())
+			continue
 		if bk["v"].size() > 0:
 			pdct[int(_pid)] = _surface_arrays(bk["v"], bk["n"], bk["c"], bk["u"], bk["i"])
 	return [_surface_arrays(ov, on, oc, ou, oi) if ov.size() > 0 else [],
 		_surface_arrays(wv, wn, wc, wu, wi) if wv.size() > 0 else [],
-		pdct]
+		pdct, lruns]
 
 
 static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
@@ -408,6 +449,8 @@ static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
 		var pids: Array = pa[2].keys()
 		pids.sort()
 		for pid in pids:
+			if int(pid) == Blocks.Id.LEAF:
+				continue  # M11c record: leaf faces live on surface 0 in legacy
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[2][int(pid)])
 			mesh.surface_set_material(mesh.get_surface_count() - 1,
 				_plant_mats[int(pid)] if _plant_mats.has(int(pid)) else _plant_mat)
@@ -428,3 +471,4 @@ static func _surface_arrays(v: PackedVector3Array, n: PackedVector3Array,
 	a[ArrayMesh.ARRAY_TEX_UV] = u
 	a[ArrayMesh.ARRAY_INDEX] = i
 	return a
+

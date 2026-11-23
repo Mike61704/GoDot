@@ -768,6 +768,11 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 	var pu := PackedVector2Array()
 	var pi := PackedInt32Array()
 	var pvid := {}  # M11b: id -> merged vertex count (per-id surface slices)
+	# M11c (REWORK 13:16): leaf faces arrive per-FACE through mesher pa[3]
+	# (chunk-local spans; faces interleave with every other id in ov/oi —
+	# the "opaque-tail cursors" theory died to MERGEDBG ve=18812=whole col).
+	# Merged here by rebasing runs onto each chunk's opaque append bases.
+	var dleaf := {"runs": []}
 	for cy in CHUNKS_Y:
 		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs)
 		var off := Vector3(cx * 16.0, cy * 16.0, cz * 16.0)
@@ -781,6 +786,8 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 		# (legacy side reproduces persist 6936b538 / stream 6ca94490 exactly)
 		# and every persist/stream window column hashes identical under the
 		# new rule too — the mis-slung lakes sit outside both hash windows.
+		var obase := ov.size()  # M11c: chunk's opaque append bases (pa[3] runs
+		var ibase := oi.size()  # are chunk-local until rebased onto these)
 		for sf in 2:  # surface 0 = opaque, surface 1 = water (mesher contract)
 			var a: Array = pa[sf]
 			if a.is_empty():
@@ -820,10 +827,23 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 		# id (each id gets its own cutout material = its own column surface;
 		# 6 materials max world-wide). Iteration: ascending id, chunk order,
 		# vertex order — explicit sort, dict order alone is not the law.
+		var lruns: Array = pa[3] if pa.size() > 3 else []  # M11c leaf face runs
 		if pa.size() > 2 and not pa[2].is_empty():
 			var pids: Array = pa[2].keys()
 			pids.sort()
 			for pid in pids:
+				if int(pid) == Blocks.Id.LEAF:
+					# M11c RECORD: bytes already rode ov/oi; rebase each face run
+					# (chunk-local -> merged numbering) and forward to commit.
+					# _lr["v"]/_lr["i"] are ABSOLUTE chunk-local bases captured
+					# at emit time (ov/oi size then), so the rebase is a plain
+					# add of this chunk's opaque append bases (obase/ibase).
+					for _lr in lruns:
+						dleaf["runs"].append({"vb": obase + int(_lr["v"]),
+							"nv": int(_lr["nv"]),
+							"ib": ibase + int(_lr["i"]),
+							"ni": int(_lr["ni"])})
+					continue
 				var a2: Array = pa[2][int(pid)]
 				var v2: PackedVector3Array = a2[ArrayMesh.ARRAY_VERTEX]
 				var n2: PackedVector3Array = a2[ArrayMesh.ARRAY_NORMAL]
@@ -849,7 +869,8 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 				pvid[int(pid)].append({"b": b2, "n": v2.size()})
 	return {"ov": ov, "on": on, "oc": oc, "ou": ou, "oi": oi,
 		"wv": wv, "wn": wn, "wc": wc, "wu": wu, "wi": wi,
-		"pv": pv, "pn": pn, "pc": pc, "pu": pu, "pi": pi, "pvid": pvid}
+		"pv": pv, "pn": pn, "pc": pc, "pu": pu, "pi": pi, "pvid": pvid,
+		"pl": dleaf["runs"]}
 
 
 static func _faces_from(v: PackedVector3Array, idx: PackedInt32Array) -> PackedVector3Array:
@@ -891,6 +912,7 @@ static func commit_column_arrays(a: Dictionary,
 	var mesh := ArrayMesh.new()
 	var has_water: bool = a["wv"].size() > 0
 	var pv_by_id: Dictionary = a.get("pvid", {})
+	var leaf_runs: Array = a.get("pl", [])  # M11c leaf render spans
 	var has_plants: bool = a["pv"].size() > 0
 	if a["ov"].size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
@@ -909,12 +931,13 @@ static func commit_column_arrays(a: Dictionary,
 		# g["verts"] = opaque surface 0; that invariant holds).
 		# M11b-FIX: one id = MULTIPLE (base, count) runs (one per y-chunk it
 		# lives in) — assemble by concatenating runs; index rebases are exact
-		# per run (mesher's pi entries are in-run: b2..b2+nq-1).
 		var pvids: Array = []
 		for kx in pv_by_id:
 			pvids.append(int(kx))
 		pvids.sort()
 		for pid in pvids:
+			if pid == Blocks.Id.LEAF:
+				continue  # M11c: assembled from the OPAQUE arrays below
 			var runs: Array = pv_by_id.get(pid, [])
 			if runs.is_empty():
 				continue
@@ -941,6 +964,45 @@ static func commit_column_arrays(a: Dictionary,
 			if pm == null:
 				pm = _mat_plant(pid)
 			mesh.surface_set_material(mesh.get_surface_count() - 1, pm)
+	# M11c: LEAF cutout surface assembled OUTSIDE the plant gate: a
+	# pure-canopy column (leaves in a neighbor's shade, no grass/sapling
+	# blocks of its own) rides pv=0/has_plants=false but still carries
+	# leaf runs — 16 such columns in the 1337 seed sweep (ORACLE 15:02).
+	# M11c cutout LEAF surface (Mike 12:44 "just the leaf blocks"): clip the
+	# opaque arrays per recorded span. Face bytes STAY on surface 0 (the
+	# collision shape builder + the hashed sidecar readback read that),
+	# so the golden pins survive; only the RENDER material changes — the
+	# alpha-scissor mat turns the speckled atlas pattern into real leaf
+	# gaps. CULL_DISABLED rides _mat_plant: hull back faces exist in the
+	# arrays (every face is emitted); seeing them through an alpha hole
+	# is correct leaf depth, not hollowness (Minecraft fast-leaves).
+	if leaf_runs.size() > 0:
+		var lv := PackedVector3Array()
+		var ln := PackedVector3Array()
+		var lc := PackedColorArray()
+		var lu := PackedVector2Array()
+		var li := PackedInt32Array()
+		for rn3 in leaf_runs:
+			var vb3: int = rn3["vb"]
+			var nv3: int = rn3["nv"]
+			var ni3: int = rn3["ni"]
+			if nv3 <= 0:
+				continue
+			var vb4 := lv.size()
+			lv.append_array(_slice(a["ov"], vb3, nv3))
+			ln.append_array(_slice(a["on"], vb3, nv3))
+			lc.append_array(_slice(a["oc"], vb3, nv3))
+			lu.append_array(_slice(a["ou"], vb3, nv3))
+			var ib3: int = rn3["ib"]
+			var ix3: PackedInt32Array = _slice(a["oi"], ib3, ni3)
+			for kx4 in ix3.size():
+				li.append(int(ix3[kx4]) - vb3 + vb4)
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
+			_arrays(lv, ln, lc, lu, li))
+		var lpm: StandardMaterial3D = plant_mats.get(Blocks.Id.LEAF, null)
+		if lpm == null:
+			lpm = _mat_plant(Blocks.Id.LEAF)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, lpm)
 	return {"mesh": mesh, "has_water": has_water, "has_plants": has_plants}
 
 

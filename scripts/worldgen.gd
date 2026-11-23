@@ -77,6 +77,19 @@ static func set_block(rd: Dictionary, x: int, y: int, z: int, id: int) -> void:
 	assert(x >= 0 and x < REGION_SIZE and z >= 0 and z < REGION_SIZE and y >= 0 and y < REGION_HEIGHT)
 	var blocks: PackedByteArray = rd["blocks"]
 	blocks[_idx(x, y, z)] = id
+	# M13b: keep the heightmap consistent with blocks. Skylight is derived from
+	# hm, so a stale hm after a dig/place would bake wrong light. This is the
+	# same topmost-non-air scan apply_edit_static does; doing it HERE means every
+	# caller (live edits AND the regen-mirror in ghost/stream tests) agrees, so
+	# regen==loaded holds. Guarded: synthetic test dicts may have no heightmap.
+	if not rd.has("heightmap"):
+		return
+	var hm: PackedByteArray = rd["heightmap"]
+	var colbase := (x << 6) + (z << 14)
+	var yy := 63
+	while yy > 0 and blocks[colbase + yy] == Blocks.Id.AIR:
+		yy -= 1
+	hm[x + z * REGION_SIZE] = yy
 
 
 static func column_height(rd: Dictionary, x: int, z: int) -> int:
@@ -267,30 +280,38 @@ func _generate(rx: int, rz: int) -> Dictionary:
 	for z in REGION_SIZE:
 		for x in REGION_SIZE:
 			var gi := x + z * REGION_SIZE
-			var ty: int = hm[gi]
+			var ty: int = heights[gi]         # M13b: GRASS surface, NOT the
+			# canopy-bumped hm. Trees raise hm to the leaf top, which used to
+			# make line 271 see a LEAF and skip every forest column -> bare
+			# floors. heights is the pre-tree terrain top, so tufts now grow on
+			# forest floors too (Mike 11-23: "grass all over ... any blocks with
+			# grass").
 			if ty + 1 >= REGION_HEIGHT or blocks[_idx(x, ty, z)] != Blocks.Id.GRASS:
-				continue                      # meadows only, never beaches/lakes
+				continue                      # grass blocks only, never sand/water
 			if blocks[_idx(x, ty + 1, z)] != Blocks.Id.AIR:
-				continue                      # tree canopy overhead: skip
+				continue                      # trunk directly overhead: skip
 			var r := _hash2(_seed ^ 0x4D454144, (rx << 8) + x, (rz << 8) + z) % 1000
 			var pid := -1
-			# M11b (Mike's meadow walk-through 11-22 08:40): 24% tuft + 40%
-			# flower = flower fields, not meadows. Re-cut for SPARSE spread:
-			# ~12% tufts + 13% flowers total (each color ~2.16%), i.e. ~75%
-			# of grass tops stay bare. Same hash/determinism law, narrower
-			# buckets (a retype+thin of the band, not a position reshuffle).
-			if r < 120: pid = Blocks.Id.GRASS_TUFT      # ~12% of grass tops
-			elif r < 142: pid = Blocks.Id.FLOWER_RED
-			elif r < 164: pid = Blocks.Id.FLOWER_BLUE
-			elif r < 186: pid = Blocks.Id.FLOWER_YELLOW
-			elif r < 208: pid = Blocks.Id.FLOWER_PINK
-			elif r < 230: pid = Blocks.Id.FLOWER_ORANGE # ~2.16% per flower
+			# M13c (Mike 11-23: "still not seeing much grass ... pretty random
+			# with the grass all over"): the scatter was correct but too sparse
+			# (~27% of grass columns). Tufts 20%->50%; flowers keep ~2.2% each
+			# as accents. Non-grass terrain (sand/water/stone) still gets none.
+			if r < 500: pid = Blocks.Id.GRASS_TUFT      # ~50% of grass tops
+			elif r < 522: pid = Blocks.Id.FLOWER_RED
+			elif r < 544: pid = Blocks.Id.FLOWER_BLUE
+			elif r < 566: pid = Blocks.Id.FLOWER_YELLOW
+			elif r < 588: pid = Blocks.Id.FLOWER_PINK
+			elif r < 610: pid = Blocks.Id.FLOWER_ORANGE # ~2.2% per flower
 			if pid >= 0:
 				blocks[_idx(x, ty + 1, z)] = pid
 				# heightmap NOT bumped: plants ride on top of grass and the
 				# surface consumers (spawn/trees/raycast law) read the last
 				# SOLID cell; hm already points at the grass block itself.
 
+	# M13: skylight is computed ON-THE-FLY by the mesher from the heightmap
+	# (Lighting.column_light), so no light array is stored here — zero gen cost,
+	# and dig/place need no re-propagation because the heightmap is the only
+	# state and it is already maintained by apply_edit_static.
 	return {
 		"seed": _seed, "rx": rx, "rz": rz,
 		"size": REGION_SIZE, "height": REGION_HEIGHT, "sea": SEA_LEVEL,

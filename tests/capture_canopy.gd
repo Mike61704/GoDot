@@ -20,7 +20,7 @@ const OUT := "res://artifacts/canopy_capture.png"
 # Golden sha of the blessed under-canopy view (M11g, 11-23). Any change to the
 # cull rule / atlas / lighting that moves these pixels trips the pin and forces
 # a conscious re-bless (that is the point — this is the regression guard).
-const PIN_SHA := "b56de5f885ed4b65049cd2126a0e6c30a979fb265dd6c54d365a71c57ed06a28"
+const PIN_SHA := "d0db8575583d36861bdbef626836369681098ad4985c61480ef75537ca2cf43b"
 # Sanity bands (the sha pin is the real regression guard; these just reject a
 # degenerate black/flat frame and keep the canopy+sky composition honest).
 const SKY_MIN := 0.05

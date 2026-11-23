@@ -313,6 +313,11 @@ func _ready() -> void:
 			if String(ua) == "--force-serial":
 				threaded_streaming = false  # M5a: legacy-pixel capture discipline
 	_thr_resolved = threaded_streaming and DisplayServer.get_name() != "headless"
+	# M13c diag: --perf-diag routes the TEMP perf _dbg lines (SPIKE/ASM/REG/
+	# TASK_SLOW) to stdout so a live windowed walk can be profiled. Off by
+	# default; the launcher does NOT pass it, so normal play stays silent.
+	if OS.get_cmdline_user_args().has("--perf-diag"):
+		stream_debug_prints = true
 	var t0 := Time.get_ticks_usec()
 	_cfg_seed = world_seed if world_seed > 0 else WorldConfig.seed
 	_save_base = save_root if save_root != "" else WorldConfig.save_root
@@ -1381,6 +1386,9 @@ static func apply_edit_static(rdata: Dictionary, x: int, y: int, z: int, id: int
 		cols.append(_col_key(cx, cz - 1))
 	if (z & 15) == 15 and cz + 1 < CHUNKS_SIDE:
 		cols.append(_col_key(cx, cz + 1))
+	# M13: skylight is on-the-fly from the heightmap (updated above), so a
+	# dig/place needs no light re-propagation — rebuilt columns sample the new
+	# surface height automatically.
 	return cols
 
 
@@ -2602,6 +2610,12 @@ func _do_menu_return() -> void:
 ## Called from _ready BEFORE the first stream tick, so view distance lands
 ## before any column is queued.
 func _apply_m6_settings() -> void:
+	# M13b: cave-darkness knob -> light-curve floor. current() merges DEFAULTS,
+	# so this applies the shipped default (0.85 -> floor 0.045) even with no
+	# settings file, and a user value when present. Runs at line 319, BEFORE any
+	# region meshes, so the mesher's curve LUT bakes the right floor.
+	var cd := float(SettingsStore.current().get("graphics/cave_darkness", 0.85))
+	Lighting.cave_floor = 0.30 * (1.0 - clampf(cd, 0.0, 1.0))
 	_sync_gfx_materials()  # only acts if shared mats exist AND disagree with settings
 	if not SettingsStore.file_loaded():
 		return

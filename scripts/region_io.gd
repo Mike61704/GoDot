@@ -150,6 +150,9 @@ static func load_region(path: String) -> Dictionary:
 		push_error("RegionIO.load_region: %s heightmap payload corrupt (decompress gave %d B)" % [path, heightmap.size()])
 		return {}
 
+	# M13: skylight is derived on-the-fly by the mesher from the heightmap, so
+	# nothing extra is stored or recomputed here — the .gdr stays v1 and a
+	# loaded region lights identically to a generated one (same heightmap).
 	return {
 		"seed": all.decode_s64(8),
 		"rx": all.decode_s32(16),

@@ -90,16 +90,20 @@ func _initialize() -> void:
 	# M11b (Mike 11-22 08:40: "flowers should be sparsely spread out, more
 	# grass than flowers"): re-cut the law for the SPARSE scatter (~12%
 	# tufts + ~2.16% per flower of grass tops => a 256x256 region holds
-	# ~3-6k tufts + ~600-1.3k per flower, generous band; anything wildly
+	# ~10-25k tufts + ~600-1.3k per flower, generous band; anything wildly
 	# off means the hash/bucket edit broke the world, not the test).
+	# M13c (Mike 11-23: "still not seeing much grass ... all over"): tufts
+	# widened 20%->50% of grass tops, so the old 20k/33% caps (tuned for the
+	# sparse meadow) now trip. Raised to ~46%/50%-of-all-columns bounds — still
+	# a runaway-overgrowth guard, just sized to the lush scatter Mike asked for.
 	check(counts[Blocks.Id.GRASS_TUFT] > 1000, "meadow scatter missing (tuft census)")
-	check(counts[Blocks.Id.GRASS_TUFT] < 20000, "tuft density regressed to flower fields")
+	check(counts[Blocks.Id.GRASS_TUFT] < 30000, "tuft density regressed to flower fields")
 	for fid in [Blocks.Id.FLOWER_RED, Blocks.Id.FLOWER_BLUE, Blocks.Id.FLOWER_YELLOW,
 			Blocks.Id.FLOWER_PINK, Blocks.Id.FLOWER_ORANGE]:
 		check(counts[fid] > 300, "flower scatter missing (id %d)" % fid)
 		check(counts[fid] * 2 < counts[Blocks.Id.GRASS_TUFT],
 			"flower id %d outruns tufts (more grass than flowers law)" % fid)
-	check(plant_total < 256 * 256 / 3, "meadow overgrown: >33% of ALL columns carry plants")
+	check(plant_total < 256 * 256 / 2, "meadow overgrown: >50% of ALL columns carry plants")
 
 	# --- determinism: same seed+region regenerates byte-identical ------------
 	var rd2: Dictionary = WorldGen.generate_region(SEED, 0, 0)

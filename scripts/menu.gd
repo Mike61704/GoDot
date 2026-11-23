@@ -607,6 +607,8 @@ func _build_settings() -> void:
 	_add_toggle_row("SkyToggle", "Procedural sky (off = flat gradient)", "graphics/sky")
 	_add_slider_row("DayLengthSlider", "Day/night cycle:", "graphics/day_length",
 		60.0, 1800.0, 30.0)
+	_add_slider_row("CaveDarknessSlider", "Cave darkness:", "graphics/cave_darkness",
+		0.0, 1.0, 0.05)
 	_header("PRESETS", "PresetLabel")
 	var prow := HBoxContainer.new()
 	prow.add_theme_constant_override("separation", 8)
@@ -755,5 +757,7 @@ func _fmt_value(key: String, val: float) -> String:
 			if abs(mn - round(mn)) < 0.01:
 				return "%d min" % int(round(mn))
 			return "%.1f min" % mn
+		"graphics/cave_darkness":
+			return "%d%%" % int(round(val * 100.0))
 		_:
 			return str(val)

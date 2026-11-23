@@ -13,7 +13,7 @@ foreach ($t in "worldgen_test","ghost_test","save_test","walk_test") {
 Remove-Item artifacts/persist_hashes_run1.txt, artifacts/persist_hashes_run2.txt -ErrorAction SilentlyContinue
 if ((Run-Tag "persist_r1" @("--headless","--path",".","--script","tests/persist_test.gd")) -ne 0) { "M11G_HALT persist_r1" | Add-Content $log; exit 1 }
 if ((Run-Tag "persist_r2" @("--headless","--path",".","--script","tests/persist_test.gd")) -ne 0) { "M11G_HALT persist_r2" | Add-Content $log; exit 1 }
-Remove-Item -Recurse -Force artifacts/stream_seed4242 -ErrorAction SilentlyContinue
+Remove-Item -Recurse -Force cache/stream_seed4242 -ErrorAction SilentlyContinue
 Remove-Item artifacts/stream_hashes_run1.txt, artifacts/stream_hashes_run2.txt -ErrorAction SilentlyContinue
 if ((Run-Tag "stream_r1" @("--headless","--path",".","--script","tests/stream_test.gd")) -ne 0) { "M11G_HALT stream_r1" | Add-Content $log; exit 1 }
 if ((Run-Tag "stream_r2" @("--headless","--path",".","--script","tests/stream_test.gd")) -ne 0) { "M11G_HALT stream_r2" | Add-Content $log; exit 1 }

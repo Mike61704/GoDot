@@ -214,6 +214,22 @@ static func _sample(blocks: PackedByteArray, nbars: Array, x: int, y: int, z: in
 	return bs[y + (x << 6) + ((z - 256) << 14)]  # south neighbor's z=0.. row
 
 
+## M13: skylight of the cell a face points INTO (that air cell's light is what
+## the viewer sees illuminating the face). On-the-fly column model from the OWN
+## region's heightmap, with x/z clamped to the region. Deliberately neighbour-
+## INDEPENDENT: a regen (neighbours loaded) and a lone load (no neighbours) must
+## produce byte-identical border-face colors, or the ghost/stream reload gates
+## fail. Clamping to the own border column is exact for interior faces and off
+## by <1 block of depth at the edge (adjacent columns share seamless global
+## noise), which is invisible and keeps regen==loaded unconditional.
+static func _sample_light(hm: PackedByteArray, x: int, y: int, z: int) -> int:
+	if y >= 64:
+		return 15
+	if y < 0:
+		return 0
+	return Lighting.column_light(hm, clampi(x, 0, 255), y, clampi(z, 0, 255))
+
+
 static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 		nbrs: Dictionary = {}) -> Array:
 	# M5a: PURE data entry — returns [opaque_arrays, water_arrays] (an
@@ -228,6 +244,16 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 	# side is foreign/absent -> legacy AIR-wall convention). Built once here,
 	# consumed per-face below, so single-region callers pay nothing extra.
 	var nbars := _neigh_blocks(nbrs)
+	# M13: skylight modulates each face's vertex color by the light of the air
+	# cell it points into (dark caves/underground), computed on-the-fly from the
+	# heightmap. A 16-entry curve LUT avoids a per-face call. Absent heightmap
+	# (legacy/test callers) => every face samples 15 => factor 1.0 => byte-
+	# identical to pre-M13.
+	var hm: PackedByteArray = rd.get("heightmap", PackedByteArray())
+	var lcurve := PackedFloat32Array()
+	lcurve.resize(16)
+	for _lv in 16:
+		lcurve[_lv] = Lighting.light_curve(_lv)
 	# Built by hand instead of via SurfaceTool: the voxel format is exactly
 	# VERTEX/NORMAL/COLOR/TEX_UV/INDEX (slot 12 for INDEX, 4 for TEX_UV in
 	# Godot 4!), and hand-building keeps zero surprise attributes (SurfaceTool
@@ -380,11 +406,18 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					else:
 						oi.resize(oi.size() + 6)
 					# Color*Color isn't an operator in Godot 4: multiply channels.
+					# M13: also multiply by the skylight of the air cell this face
+					# points into (dark caves/underground); level 15 => 1.0 => the
+					# vast majority of sky-exposed surface faces stay byte-identical.
+					var fl := 15
+					if not hm.is_empty():
+						fl = _sample_light(hm, x + int(n.x), y + int(n.y), z + int(n.z))
+					var lf: float = lcurve[fl]
 					var tint_v: Color = face[1]
 					var tint := Color(
-						base_color.r * tint_v.r,
-						base_color.g * tint_v.g,
-						base_color.b * tint_v.b, 1.0)
+						base_color.r * tint_v.r * lf,
+						base_color.g * tint_v.g * lf,
+						base_color.b * tint_v.b * lf, 1.0)
 					# 4 unique verts + (c0,c1,c2)+(c0,c2,c3) indices — dedup is
 					# irrelevant to correctness; SurfaceTool's vertex welding is
 					# what dragged in tangents in the first place.

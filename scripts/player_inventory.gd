@@ -376,7 +376,7 @@ func take_dirty() -> bool:
 	return d
 
 
-func save_to_disk(path: String = "") -> bool:
+func save_to_disk(path: String = "", pos: Variant = null, rot: Variant = null) -> bool:
 	path = path if path != "" else _path()
 	# RegionIO house pattern: the FIRST flush creates the save dir (gate
 	# caches res://cache/mike_<stage>/ may not exist yet at autosave tick;
@@ -387,7 +387,17 @@ func save_to_disk(path: String = "") -> bool:
 	if f == null:
 		push_error("PlayerInventory: cannot open %s (err %d)" % [path, FileAccess.get_open_error()])
 		return false
-	f.store_string(JSON.stringify({"v": 1, "inventory": save_data()}))
+	# M13f (Mike: "the game should remember my last position"): the player
+	# transform rides in the SAME seed-scoped file as the inventory. pos is
+	# the body origin, rot is (view_yaw, view_pitch). Absent for a fresh
+	# world or a legacy v1 file -> read_saved_transform returns {} and the
+	# boot falls back to find_spawn exactly as before.
+	var env := {"v": 1, "inventory": save_data()}
+	if pos is Vector3:
+		env["pos"] = [pos.x, pos.y, pos.z]
+	if rot is Vector2:
+		env["rot"] = [rot.x, rot.y]
+	f.store_string(JSON.stringify(env))
 	f.close()
 	return true
 
@@ -434,3 +444,32 @@ func load_from_disk(path: String = "") -> bool:
 	print("INVLOADPOST dirt=%d nonempty=%d" % [count_of(2), save_data()["slots"].size()])
 	_dirty = false
 	return true
+
+
+## M13f: read ONLY the saved player transform from a player_save.json,
+## without touching the inventory instance. Called from WorldRoot boot
+## (before the deferred inventory load) so the spawn can anchor on the
+## last position and the whole boot-hold / _mount_col / stream-anchor
+## pipeline works on it unchanged. Returns {} when the file is absent,
+## corrupt, or predates M13f (no "pos" key) -> caller falls back to
+## find_spawn. Pure static: no scene/renderer touch, safe on any thread.
+static func read_saved_transform(path: String) -> Dictionary:
+	if not FileAccess.file_exists(path):
+		return {}
+	var f := FileAccess.open(path, FileAccess.READ)
+	if f == null:
+		return {}
+	var raw := f.get_as_text()
+	f.close()
+	var j := JSON.new()
+	if j.parse(raw) != OK or not (j.data is Dictionary):
+		return {}
+	var pv: Variant = (j.data as Dictionary).get("pos", null)
+	if not (pv is Array) or (pv as Array).size() != 3:
+		return {}  # legacy v1 file or fresh world: no stored position
+	var out := {"pos": Vector3(pv[0], pv[1], pv[2]), "yaw": 0.0, "pitch": 0.0}
+	var rv: Variant = (j.data as Dictionary).get("rot", null)
+	if rv is Array and (rv as Array).size() == 2:
+		out["yaw"] = float(rv[0])
+		out["pitch"] = float(rv[1])
+	return out

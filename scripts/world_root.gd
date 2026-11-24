@@ -370,7 +370,27 @@ func _ready() -> void:
 		build_ms = (Time.get_ticks_usec() - t0) / 1000.0
 	if make_player:
 		var sp := spawn_point if spawn_valid else find_spawn(rd)
-		if streaming and not spawn_valid and sp.x < 0.0:
+		# M13f (Mike: "the game should remember my last position"): on a
+		# RESUME (not a pinned test/capture spawn, not a scripted drive),
+		# restore the last position + facing from the seed's player_save.json.
+		# _save_base is already resolved (line 349), so this read follows the
+		# SAME root as the GDR1 regions. Making sp the saved position means the
+		# boot-hold pins there, _mount_col mounts ground under it, and the
+		# streamer anchors on it — the whole existing boot pipeline just works,
+		# no separate teleport path. Fresh world / legacy file -> {} -> the
+		# find_spawn fallback below runs unchanged.
+		var _m13f_yaw := 0.0
+		var _m13f_pitch := 0.0
+		var _m13f_resumed := false
+		if streaming and not spawn_valid and not scripted_drive:
+			var _st := PlayerInventory.read_saved_transform(_seed_save_dir().path_join("player_save.json"))
+			if not _st.is_empty():
+				sp = _st["pos"]
+				_m13f_yaw = _st["yaw"]
+				_m13f_pitch = _st["pitch"]
+				_m13f_resumed = true
+				print("M13F_RESUME pos=%s yaw=%.2f pitch=%.2f" % [str(sp), _m13f_yaw, _m13f_pitch])
+		if streaming and not spawn_valid and not _m13f_resumed and sp.x < 0.0:
 			# non-1337 seeds may lack the corridor predicate's perfect flat
 			# run in region (0,0): fall back to standing on its center column.
 			var tt := WorldGen.top_solid(rd, 128, 128)
@@ -378,6 +398,8 @@ func _ready() -> void:
 		player = PLAYER_SCENE.instantiate()
 		player.external_drive = scripted_drive
 		player.position = sp
+		player.view_yaw = _m13f_yaw
+		player.view_pitch = _m13f_pitch
 		if streaming and not scripted_drive:
 			# M4 boot-hold: see player_held_by_stream doc. Arm one tick
 			# AFTER tree entry inside _physics_process — set_physics_process
@@ -397,8 +419,15 @@ func _ready() -> void:
 			# Scripted drivers never reach this branch (spawn_valid worlds
 			# pin their own positions; captures wait on full drain anyway),
 			# so no pinned pixels move from this line.
-			_mount_col(Vector2i(floori(sp.x) >> 8, floori(sp.z) >> 8),
-				floori(sp.x) >> 4, floori(sp.z) >> 4)
+			var _sc := Vector2i(floori(sp.x) >> 8, floori(sp.z) >> 8)
+			# M13f: a resumed position may sit in a region the boot hasn't
+			# loaded (boot only mounts the spawn region). _mount_col needs
+			# regions[cell] present; for a far region skip the synchronous
+			# mount — the boot-hold keeps the player pinned while the streamer
+			# loads it and _ensure_feet_mounted builds the ground, then the
+			# hold releases. No fall-through, no KeyError.
+			if regions.has(_sc):
+				_mount_col(_sc, floori(sp.x) >> 4, floori(sp.z) >> 4)
 	if show_hud:
 		# M4: crosshair + F3 debug + reach highlight over the streamed world.
 		# setup() before add_child so _ready builds against live references.
@@ -506,7 +535,14 @@ func _tick_drops(_delta: float) -> void:
 		# No hit within 64 => open void => pass the no-sample sentinel (drop
 		# keeps falling via its own velocity but finds no rest plane; rare).
 		var hit := raycast_voxel(d.position, Vector3(0.0, -1.0, 0.0), 64.0)
-		var gt: float = -1.0e9
+		# M13g (Mike 11-23: "not all broken blocks fall to the ground"): a ray
+		# miss used to pass the -1e9 no-sample sentinel, which item_drop reads
+		# as "headless probe => no gravity", so the drop HOVERED over any void
+		# deeper than the 64 m ray (or the world bottom). A real drop must fall,
+		# so on a miss pass a floor far below the world: gravity applies and the
+		# drop falls clean through (recycled below). The -1e9 default stays
+		# reserved for the pinned 2-arg headless contract (inventory_test sec 8).
+		var gt: float = -1000.0
 		if not hit.is_empty():
 			gt = float(int(hit["block"].y) + 1)
 		d.tick(0.016, pp, gt)  # fixed physics-step delta (deterministic feel)
@@ -516,14 +552,33 @@ func _tick_drops(_delta: float) -> void:
 			print("M10_PICKUP item=%d n=%d total=%d" % [d.item_id, d.count, _inventory.count_of(d.item_id)])
 			_drops.remove_at(i)
 			d.queue_free()
+		elif d.position.y < -32.0:  # M13g: fell clean through the world => recycle
+			_drops.remove_at(i)
+			d.queue_free()
 		i -= 1
 
 
 ## Inventory JSON autosave (piggybacks the proven 20 s region-flush
 ## cadence; only writes when dirty — zero disk churn otherwise).
+## M13g (Mike 11-23: "the save is not working"): the inventory/position file
+## must live in the SAME seed_<seed>/ subdir as the GDR1 regions, so two
+## worlds never share one player_save.json. _save_base is the ROOT (the seed
+## subdir is appended by RegionIO.region_path via _cfg_seed), so the inventory
+## path must append it too. The old code gated on _save_base != DEFAULT and
+## omitted the subdir, so the live game (whose _save_base IS the default root)
+## never set the override at all and dropped every seed's save into one shared
+## user://player_save.json. Single source of truth for the per-world dir.
+func _seed_save_dir() -> String:
+	return _save_base.path_join("seed_%d" % _cfg_seed)
+
+
 func _inventory_save_if_dirty() -> void:
 	if _inventory != null and _inventory.take_dirty():
-		_inventory.save_to_disk()
+		# M13f: the transform rides along so a mid-session autosave also
+		# refreshes the resume position, not just the inventory.
+		var _tp: Variant = player.position if player != null else null
+		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
+		_inventory.save_to_disk("", _tp, _tr)
 		print("M10_INV_SAVE slots=%d" % _inventory.save_data()["slots"].size())
 
 
@@ -583,8 +638,10 @@ func _m9_tick(delta: float) -> void:
 	# user://player_save.json.
 	if _inventory != null and not _inv_loaded:
 		_inv_loaded = true
-		if _save_base != WorldConfig.DEFAULT_SAVE_ROOT:
-			_inventory.save_path_override = _save_base.path_join("player_save.json")
+		# M13g: ALWAYS scope to the seed subdir (matches RegionIO.region_path).
+		# The old gate skipped this for the live game (whose _save_base IS the
+		# default root), leaving every seed sharing one root player_save.json.
+		_inventory.save_path_override = _seed_save_dir().path_join("player_save.json")
 		var inv_loaded := _inventory.load_from_disk()
 		print("M10_INV_LOAD loaded=%s creative=%s dirt=%d path=%s" % [str(inv_loaded), str(_inventory.is_creative()), _inventory.count_of(Blocks.Id.DIRT), _inventory._path()])
 	# M10: world drops bob/attract/pickup (interactive-only; _drops empty
@@ -2585,7 +2642,12 @@ func save_and_quit() -> int:
 	# M10: player_save.json rides the same quit-to-save promise as the
 	# GDR1 regions (WM_CLOSE / PREDELETE backstops call through here).
 	if _inventory != null:
-		_inventory.save_to_disk()
+		# M13f: capture the resume position on EVERY save-and-flush path
+		# (ESC-to-menu AND quit/WM_CLOSE/PREDELETE), so the player lands
+		# where they left off regardless of how they left the world.
+		var _tp: Variant = player.position if player != null else null
+		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
+		_inventory.save_to_disk("", _tp, _tr)
 	var n := flush_dirty()
 	get_tree().quit()
 	return n
@@ -2613,7 +2675,12 @@ func _do_menu_return() -> void:
 	# M10: player_save.json joins the quit-to-save promise (the GDR1
 	# region flush below is untouched — separate file, separate format).
 	if _inventory != null:
-		_inventory.save_to_disk()
+		# M13f: capture the resume position on EVERY save-and-flush path
+		# (ESC-to-menu AND quit/WM_CLOSE/PREDELETE), so the player lands
+		# where they left off regardless of how they left the world.
+		var _tp: Variant = player.position if player != null else null
+		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
+		_inventory.save_to_disk("", _tp, _tr)
 	var n := flush_dirty()
 	var st := stream_stats()
 	print("MENU_RETURN_FLUSH flushes=%d seed=%d dirty_left=%d regions=%d" % [

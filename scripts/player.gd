@@ -18,6 +18,8 @@ extends CharacterBody3D
 const LOOK_CLAMP := 1.45  # +-83 deg pitch limit
 
 @export var walk_speed := 5.0
+@export var run_speed := 8.0   # M13i (Mike: "add a run feature when pressing shift"):
+                               # horizontal speed while the sprint action (Shift) is held
 @export var jump_velocity := 8.0
 @export var gravity := 22.0
 @export var step_height := 0.55  # auto-step assist, clears 0.5 m risers
@@ -198,10 +200,10 @@ func _physics_process(delta: float) -> void:
 		s += 1.0
 	if Input.is_action_pressed("move_left"):
 		s -= 1.0
-	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"))
+	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"))
 
 
-func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump: bool = false) -> void:
+func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump: bool = false, sprint: bool = false) -> void:
 	view_yaw = yaw
 	view_pitch = pitch
 	rotation.y = yaw
@@ -211,8 +213,10 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 	var dir := Basis(Vector3.UP, yaw) * Vector3(move_vec.x, 0.0, -move_vec.y)
 	if dir.length_squared() > 1.0:
 		dir = dir.normalized()
-	velocity.x = dir.x * walk_speed
-	velocity.z = dir.z * walk_speed
+	# M13i: Shift (sprint action) doubles into run_speed; default walk otherwise.
+	var speed := run_speed if sprint else walk_speed
+	velocity.x = dir.x * speed
+	velocity.z = dir.z * speed
 	if grounded:
 		velocity.y = jump_velocity if jump else -1.0
 	else:

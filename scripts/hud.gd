@@ -20,6 +20,7 @@ const DEBUG_UPDATE_EVERY := 6 # frames between debug text refreshes
 var world: WorldRoot = null
 var player = null             # CharacterBody3D with view_yaw/pitch (player.gd)
 var _label: Label = null
+var _top_label: Label = null   # M13i: top-centre compass + day/time (always visible)
 var _debug_on := false
 var _fps := 0.0
 var _frames := 0
@@ -84,6 +85,27 @@ func _ready() -> void:
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.visible = false
 	root.add_child(_label)
+	# M13i (Mike: "a simple compass and day/time at the very top middle of the
+	# HUD"): a top-centre strip — a scrolling cardinal compass bar over a
+	# "Day N  HH:MM" clock. Always visible (unlike the F3 debug _label).
+	_top_label = Label.new()
+	_top_label.name = "TopCompass"
+	_top_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_top_label.anchor_left = 0.5
+	_top_label.anchor_right = 0.5
+	_top_label.anchor_top = 0.0
+	_top_label.anchor_bottom = 0.0
+	_top_label.offset_left = -240.0
+	_top_label.offset_right = 240.0
+	_top_label.offset_top = 10.0
+	_top_label.offset_bottom = 70.0
+	_top_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	_top_label.add_theme_color_override("font_color", Color(0.95, 0.96, 1.0, 0.95))
+	_top_label.add_theme_font_size_override("font_size", 18)
+	_top_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
+	_top_label.add_theme_constant_override("shadow_offset_x", 1)
+	_top_label.add_theme_constant_override("shadow_offset_y", 1)
+	root.add_child(_top_label)
 	# M5a: dim veil + centred progress label while the boot ring streams.
 	_load_panel = ColorRect.new()
 	_load_panel.name = "BootVeil"
@@ -493,6 +515,7 @@ func _process(delta: float) -> void:
 		_fps = inst if _fps <= 0.0 else _fps * 0.9 + inst * 0.1
 	_update_highlight()
 	_update_loading()
+	_update_top_hud()
 	# M10: hotbar refresh rides the debug cadence (6 frames) — cheap
 	# dictionary diffing, worst case a dozen property writes.
 	if _inv != null and _frames % DEBUG_UPDATE_EVERY == 0:
@@ -560,8 +583,9 @@ func _debug_text() -> String:
 	# M13h (Mike: "save game state, like time and date"): show the in-world
 	# clock + day so the saved state is visible (and verifiable) on the overlay.
 	var _tm: float = world._time if world != null else 0.0
-	var _hr: int = int(_tm * 24.0)
-	var _mn: int = int(fmod(_tm * 24.0, 1.0) * 60.0)
+	var total_min := int(round(_tm * 1440.0)) % 1440
+	var _hr: int = int(total_min / 60)
+	var _mn: int = total_min % 60
 	var _dy: int = world._day if world != null else 1
 	return "GoDot  fps %.0f\npos %.1f %.1f %.1f\nregion %d,%d   seed %d\nregions %d (gen %d disk %d) cols %d\ndirty %d  flushes %d\nworst frame %.1f ms\nDay %d  %02d:%02d\naim %s" % [
 		_fps, p.x, p.y, p.z, anc.x, anc.y, st["seed"], st["regions"],
@@ -597,9 +621,50 @@ func hud_state() -> Dictionary:
 		# M13h: clock phase + day counter (assertable resume-state proof).
 		"time": world._time if world != null else 0.0,
 		"day": world._day if world != null else 1,
+		# M13i: the top-centre compass string (assertable heading proof).
+		"compass": _compass_text() if (world != null and player != null) else "",
 		"mouse_captured": player != null and bool(player.captured()),
 		"block_target": [_target.x, _target.y, _target.z],
 		# M4: full rendered debug panel text (what the Label shows) so
 		# headless gates can assert content, not just the on/off flag.
 		"debug_text": _debug_text() if (_debug_on and world != null and player != null) else "",
 	}
+
+
+## M13i (Mike: "a simple compass and day/time at the very top middle of the
+## HUD"): refresh the top-centre strip every frame. Line 1 = a scrolling
+## cardinal compass (current heading bracketed); line 2 = "Day N  HH:MM".
+func _update_top_hud() -> void:
+	if _top_label == null or world == null or player == null:
+		return
+	# total-minutes method (round, not truncate) so float drift can't show 14:23
+	# where 14:24 is meant. _time 0..1 -> 0..1440 minutes of the in-world day.
+	var total_min := int(round(world._time * 1440.0)) % 1440
+	var _hr: int = int(total_min / 60)
+	var _mn: int = total_min % 60
+	_top_label.text = _compass_text() + "\nDay %d   %02d:%02d" % [world._day, _hr, _mn]
+
+
+## Heading: forward at yaw=0 is -Z (north), so heading = -yaw wrapped 0..360.
+## Show the 8 cardinals/intercardinals within +-90 deg of the heading, ordered
+## left-to-right, with the one nearest the centre bracketed as the current way.
+func _compass_text() -> String:
+	var heading: float = fmod(rad_to_deg(-player.view_yaw), 360.0)
+	if heading < 0.0:
+		heading += 360.0
+	var dirs := [["N", 0.0], ["NE", 45.0], ["E", 90.0], ["SE", 135.0], ["S", 180.0], ["SW", 225.0], ["W", 270.0], ["NW", 315.0]]
+	var items: Array = []
+	for d in dirs:
+		var off: float = fmod(float(d[1]) - heading + 540.0, 360.0) - 180.0
+		if absf(off) <= 90.0:
+			items.append([off, String(d[0])])
+	items.sort_custom(func(a, b): return float(a[0]) < float(b[0]))
+	var best := 0
+	for i in range(items.size()):
+		if absf(float(items[i][0])) < absf(float(items[best][0])):
+			best = i
+	var parts := PackedStringArray()
+	for i in range(items.size()):
+		var nm: String = String(items[i][1])
+		parts.append(("[" + nm + "]") if i == best else nm)
+	return "   ".join(parts)

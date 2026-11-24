@@ -228,6 +228,9 @@ var _work_us_total := 0                 # cumulative streamer work
 # a water surface; the shimmer then breathes the shared water material.
 var _fx_ticks := 0
 var _has_water := false
+var _day_bright := 1.0   # M13e: current daylight albedo scale (0.30 night .. 1.0
+                         # day), shared with the water shimmer so the per-tick
+                         # shimmer write doesn't clobber the day/night darkening
 
 
 # ---- M12: day/night cycle (sun + moon + sky tint + tracking shadows) ------
@@ -257,6 +260,7 @@ func _apply_daylight() -> void:
 		return
 	var theta := (_time - 0.25) * TAU          # 0 sunrise, pi/2 noon, pi sunset
 	var elev := sin(theta)                    # -1 midnight .. +1 noon
+	var day := clampf(elev * 2.0 + 0.35, 0.0, 1.0)   # 0 night .. 1 day
 	var sun_elev_deg := elev * 70.0
 	# --- sun: elevation arc + east->west azimuth, energy 0 at/below horizon ---
 	_sun.rotation_degrees = Vector3(-sun_elev_deg, (_time - 0.5) * 360.0, 0.0)
@@ -268,9 +272,28 @@ func _apply_daylight() -> void:
 	if _moon != null:
 		_moon.rotation_degrees = Vector3(sun_elev_deg, (_time - 0.5) * 360.0 + 180.0, 0.0)
 		_moon.light_energy = clampf(-elev, 0.0, 1.0) * 0.35
+	# --- unshaded materials (plants + water): M13e (Mike 11-23: "water,
+	# flowers and grass do not change darkness during the day/night cycle").
+	# These ride SHADING_MODE_UNSHADED on purpose (directional light on the
+	# baked-AO quads went muddy), so they ignore the sun/moon entirely and
+	# stayed full-bright at midnight. Shaded blocks dim via the sky-sourced
+	# ambient + sun energy; the fix for the unshaded lane is a GLOBAL albedo
+	# scale (not directional), which keeps the flat billboard look but tracks
+	# the cycle. Floor 0.30 ~= a moonlit opaque surface so plants and ground
+	# darken together. albedo_color multiplies vertex-color-as-albedo, so a
+	# gray albedo_color is a clean brightness knob. At the capture freeze
+	# (_time=0.40) day==1.0 -> scale 1.0 -> captures byte-identical.
+	var bright := 0.30 + 0.70 * day
+	_day_bright = bright   # shared with the water shimmer (see _process)
+	var bc := Color(bright, bright, bright)
+	if _wat != null:
+		_wat.albedo_color = bc
+	if _plt != null:
+		_plt.albedo_color = bc
+	for _k in _plt_by_id:
+		_plt_by_id[_k].albedo_color = bc
 	# --- sky gradient + fog tint by daylight fraction ---
 	if _sky_mat != null and _env != null:
-		var day := clampf(elev * 2.0 + 0.35, 0.0, 1.0)   # 0 night .. 1 day
 		var top := Color(0.02, 0.03, 0.09).lerp(Color(0.28, 0.48, 0.82), day)
 		var hor := Color(0.05, 0.06, 0.13).lerp(Color(0.72, 0.80, 0.90), day)
 		hor = hor.lerp(Color(0.95, 0.5, 0.25), warmth * 0.6)   # dawn/dusk band
@@ -290,7 +313,10 @@ func _process(_dt: float) -> void:
 		return
 	_fx_ticks += 1
 	var s := 1.0 + 0.035 * sin(float(_fx_ticks) * 0.11)
-	_wat.albedo_color = Color(s, s, s, Blocks.PALETTE[Blocks.Id.WATER].a)
+	# M13e: fold the daylight scale in so the shimmer no longer clobbers the
+	# day/night darkening (the shimmer write runs after _apply_daylight).
+	var b := s * _day_bright
+	_wat.albedo_color = Color(b, b, b, Blocks.PALETTE[Blocks.Id.WATER].a)
 
 
 var stream_debug_prints := false  # M5a: routes TEMP perf diagnostics (silent off)
@@ -475,7 +501,15 @@ func _tick_drops(_delta: float) -> void:
 			_drops.remove_at(i)
 			i -= 1
 			continue
-		d.tick(0.016, pp)  # fixed physics-step delta (deterministic feel)
+		# M13e: sample the solid surface directly below the drop so gravity
+		# has a floor. raycast_voxel sees every loaded region (worlds_ref).
+		# No hit within 64 => open void => pass the no-sample sentinel (drop
+		# keeps falling via its own velocity but finds no rest plane; rare).
+		var hit := raycast_voxel(d.position, Vector3(0.0, -1.0, 0.0), 64.0)
+		var gt: float = -1.0e9
+		if not hit.is_empty():
+			gt = float(int(hit["block"].y) + 1)
+		d.tick(0.016, pp, gt)  # fixed physics-step delta (deterministic feel)
 		if d.collected:
 			_inventory.add(d.item_id, d.count)
 			_inventory.mark_dirty()

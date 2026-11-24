@@ -27,7 +27,7 @@ extends SceneTree
 const L := preload("res://scripts/world_root.gd")
 
 const SEED := 4242
-const SPAWN := Vector3(254.5, 33.45, 99.5)    # M3b stream_test corridor
+const SPAWN := Vector3(254.5, 23.45, 99.5)    # M3b stream_test corridor (M13e: top y=21, was 31)
 const YAW0 := -PI / 2.0                        # face down +X corridor
 const SAVE_DIR := "res://cache/m4_play_seed"
 const MARKER := "res://cache/m4_play_seed/.run1"

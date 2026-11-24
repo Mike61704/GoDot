@@ -149,7 +149,7 @@ func _setup(seed: int) -> void:
 	_base.seed = seed
 	_base.noise_type = FastNoiseLite.TYPE_SIMPLEX
 	_base.fractal_type = FastNoiseLite.FRACTAL_FBM
-	_base.fractal_octaves = 4
+	_base.fractal_octaves = 3   # M13e: 4->3, drop the choppiest octave for plains
 	_base.fractal_lacunarity = 2.0
 	_base.fractal_gain = 0.5
 	_base.frequency = 0.0035
@@ -176,11 +176,18 @@ func _setup(seed: int) -> void:
 ## Kept as an instance method so gameplay/dev tools can re-query it cheaply.
 func surface_height(gx: int, gz: int) -> int:
 	var b := _base.get_noise_2d(gx, gz)            # ~[-1,1] rolling terrain
+	# M13e (Mike 11-23: "can't find a decent flat ground anywhere ... balance
+	# hills/water/flat"): compress the base toward 0 with a square law so the
+	# lowlands flatten into broad buildable plains while peaks stay sharp.
+	# Amplitude 40->26 and one fewer base octave (set in _setup) smooth the
+	# rolling; detail 3->1.5 kills the chop. The ridged t^2 term keeps the
+	# mountains dramatic, so we get plains AND peaks, not just hills everywhere.
+	var bc := b * absf(b)   # = sign(b)*b^2: compress toward 0 (plains), keep peaks
 	var mv := _mount.get_noise_2d(gx, gz)
 	var ridge := 1.0 - absf(mv)                    # ridged peaks
-	var t := clampf((ridge - 0.55) / 0.45, 0.0, 1.0)
+	var t := clampf((ridge - 0.72) / 0.28, 0.0, 1.0)  # M13e: rarer, sharper peaks
 	var d := _detail.get_noise_2d(gx, gz)
-	var hf := 20.0 + b * 40.0 + d * 3.0 + t * t * 30.0
+	var hf := 20.0 + bc * 22.0 + d * 1.5 + t * t * 42.0
 	return clampi(int(hf + 0.5), 1, REGION_HEIGHT - 4)  # 1..60
 
 
@@ -193,6 +200,9 @@ func _generate(rx: int, rz: int) -> Dictionary:
 	var heights := PackedByteArray()
 	heights.resize(REGION_SIZE * REGION_SIZE)  # raw terrain h per column (pre-water)
 
+	# M13e perf probe (env VG_GEN_PROFILE=1): per-pass timing, silent otherwise.
+	var _gp := OS.get_environment("VG_GEN_PROFILE") != ""
+	var _t0 := Time.get_ticks_msec()
 	# Pass 1: columns — stone/dirt, grass or sand cap, water fill, heightmap.
 	for z in REGION_SIZE:
 		var gz := rz * REGION_SIZE + z
@@ -200,18 +210,80 @@ func _generate(rx: int, rz: int) -> Dictionary:
 			var gx := rx * REGION_SIZE + x
 			var h := surface_height(gx, gz)
 			var base := (x << 6) + (z << 14)
-			var beach := h < SEA_LEVEL + 2
 			var stone_top := maxi(h - 3, 0)  # y in [0, stone_top) is stone
 			for y in stone_top:
 				blocks[base + y] = Blocks.Id.STONE
-			for y in range(stone_top, h + 1):
-				blocks[base + y] = Blocks.Id.SAND if beach else (Blocks.Id.DIRT if y < h else Blocks.Id.GRASS)
+			for y in range(stone_top, h):
+				blocks[base + y] = Blocks.Id.DIRT
+			# Surface cap: grass on land, sand on the submerged sea floor. The
+			# shoreline sand fringe is applied in pass 1b (it needs neighbour
+			# heights, which only exist once every column is measured).
+			blocks[base + h] = Blocks.Id.SAND if h < SEA_LEVEL else Blocks.Id.GRASS
 			for y in range(h + 1, SEA_LEVEL + 1):
 				blocks[base + y] = Blocks.Id.WATER
 			var i := x + z * REGION_SIZE
 			heights[i] = h
 			hm[i] = maxi(h, SEA_LEVEL)  # water surface is the topmost non-air block
 
+	var _t1 := Time.get_ticks_msec()
+	# Pass 1b (M13e, Mike 11-23: "only have sand go maybe 2 blocks around
+	# water, the rest of the flat areas should be grass"): land tops flip to
+	# SAND only within a 2-block fringe of water. The naive "test every column's
+	# 5x5" version cost ~400 ms of interpreted GDScript loop in a WATER-POOR
+	# region (region (1,0) seed 4242 blew the 500 ms stream budget at 733 ms),
+	# because it paid the full 25-cell probe on every low column regardless of
+	# how far it was from water. Instead DILATE outward from the sea-floor mask:
+	# cost scales with water area, so a flat grass region pays almost nothing.
+	# In-region marks hit the cached heights[]/beach[] arrays; only region-edge
+	# land cells (~4%) consult the pure cross-region surface_height().
+	var beach := PackedByteArray()
+	beach.resize(REGION_SIZE * REGION_SIZE)
+	for z in REGION_SIZE:
+		for x in REGION_SIZE:
+			if heights[x + z * REGION_SIZE] < SEA_LEVEL:
+				beach[x + z * REGION_SIZE] = 1  # submerged sea floor
+	# dilate the sea-floor mask 2 blocks outward -> the beach fringe. Read the
+	# source from the immutable heights[] (NOT beach[], which we are writing):
+	# reading the live array would let freshly-marked cells dilate again as the
+	# sweep passes them and flood-fill the whole region into sand.
+	for z in REGION_SIZE:
+		for x in REGION_SIZE:
+			if heights[x + z * REGION_SIZE] >= SEA_LEVEL:
+				continue
+			for dz in range(-2, 3):
+				var lz := z + dz
+				if lz < 0 or lz >= REGION_SIZE:
+					continue
+				for dx in range(-2, 3):
+					var lx := x + dx
+					if lx >= 0 and lx < REGION_SIZE:
+						beach[lx + lz * REGION_SIZE] = 1
+	# cross-region fringe: land cells hugging a region edge whose NEIGHBOUR
+	# region has water within 2 blocks (the dilation only sees in-region water).
+	for z in REGION_SIZE:
+		for x in REGION_SIZE:
+			if x >= 2 and x <= REGION_SIZE - 3 and z >= 2 and z <= REGION_SIZE - 3:
+				continue
+			var ie := x + z * REGION_SIZE
+			if heights[ie] < SEA_LEVEL:
+				continue  # already sea floor
+			var gxe := rx * REGION_SIZE + x
+			var gze := rz * REGION_SIZE + z
+			for dz in range(-2, 3):
+				for dx in range(-2, 3):
+					if surface_height(gxe + dx, gze + dz) < SEA_LEVEL:
+						beach[ie] = 1
+						break
+				if beach[ie] == 1:
+					break
+	# apply: beach land tops become sand (sea floor was already capped in pass 1)
+	for z in REGION_SIZE:
+		for x in REGION_SIZE:
+			var ia := x + z * REGION_SIZE
+			if beach[ia] == 1 and heights[ia] >= SEA_LEVEL:
+				blocks[(x << 6) + (z << 14) + heights[ia]] = Blocks.Id.SAND
+
+	var _t2 := Time.get_ticks_msec()
 	# Pass 2: caves — 3D noise, carve only underground (keep y=0 bedrock and a
 	# 2-block crust under the surface so caves rarely break the grass/sea floor).
 	# Sampled every 2nd y (cave wavelength >> 2 blocks; halves noise cost).
@@ -233,6 +305,7 @@ func _generate(rx: int, rz: int) -> Dictionary:
 							blocks[base + yy] = Blocks.Id.AIR
 				y += 2
 
+	var _t3 := Time.get_ticks_msec()
 	# Pass 3: sparse trees on grass only, fully inside the region (3-block
 	# margin so the leaf blob never crosses a region border).
 	for z in range(3, REGION_SIZE - 3):
@@ -244,7 +317,13 @@ func _generate(rx: int, rz: int) -> Dictionary:
 			if blocks[base + h] != Blocks.Id.GRASS:
 				continue
 			var hv := _hash2(_seed, rx * REGION_SIZE + x, rz * REGION_SIZE + z)
-			if hv % 100 >= 3:  # ~3% of eligible columns
+			# M13e (Mike 11-23: "we really pack a ton of trees on every seed"):
+			# the sand->grass fringe roughly DOUBLED the tree-eligible area (trees
+			# only spawn on grass, and lowland that used to be sand is now grass),
+			# so the old 3% rate produced a far denser forest than before. Halve
+			# the rate to 1.5% -> back to the density Mike was happy with, plus
+			# less leaf geometry (gen, mesh, and the canopy overdraw he feels).
+			if hv % 200 >= 3:  # ~1.5% of eligible columns (was 3%)
 				continue
 			var trunk := 4 + int((hv >> 8) % 3)  # 4..6
 			var top := h + trunk
@@ -270,6 +349,7 @@ func _generate(rx: int, rz: int) -> Dictionary:
 							if ly > hm[i2]:
 								hm[i2] = ly
 
+	var _t4 := Time.get_ticks_msec()
 	# ---- M11 MEADOW pass (Mike: "grass and flowers of a few different
 	# colors"): deterministic per-column scatter ON TOP of the finished
 	# terrain, same splitmix family as every other seeded decision. Runs
@@ -296,12 +376,15 @@ func _generate(rx: int, rz: int) -> Dictionary:
 			# with the grass all over"): the scatter was correct but too sparse
 			# (~27% of grass columns). Tufts 20%->50%; flowers keep ~2.2% each
 			# as accents. Non-grass terrain (sand/water/stone) still gets none.
+			# M13e (Mike 11-23: "dial back the flowers ... too many"): flower
+			# bands halved 2.2%->1.1% each (11%->5.5% of grass tops). Tufts
+			# stay 50% — he wants the grass, just fewer flowers.
 			if r < 500: pid = Blocks.Id.GRASS_TUFT      # ~50% of grass tops
-			elif r < 522: pid = Blocks.Id.FLOWER_RED
-			elif r < 544: pid = Blocks.Id.FLOWER_BLUE
-			elif r < 566: pid = Blocks.Id.FLOWER_YELLOW
-			elif r < 588: pid = Blocks.Id.FLOWER_PINK
-			elif r < 610: pid = Blocks.Id.FLOWER_ORANGE # ~2.2% per flower
+			elif r < 511: pid = Blocks.Id.FLOWER_RED
+			elif r < 522: pid = Blocks.Id.FLOWER_BLUE
+			elif r < 533: pid = Blocks.Id.FLOWER_YELLOW
+			elif r < 544: pid = Blocks.Id.FLOWER_PINK
+			elif r < 555: pid = Blocks.Id.FLOWER_ORANGE # ~1.1% per flower
 			if pid >= 0:
 				blocks[_idx(x, ty + 1, z)] = pid
 				# heightmap NOT bumped: plants ride on top of grass and the
@@ -312,6 +395,10 @@ func _generate(rx: int, rz: int) -> Dictionary:
 	# (Lighting.column_light), so no light array is stored here — zero gen cost,
 	# and dig/place need no re-propagation because the heightmap is the only
 	# state and it is already maintained by apply_edit_static.
+	if _gp:
+		print("GENPROF rx=%d rz=%d | p1=%d p1b=%d caves=%d trees=%d meadow=%d total=%d" % [
+			rx, rz, _t1 - _t0, _t2 - _t1, _t3 - _t2, _t4 - _t3,
+			Time.get_ticks_msec() - _t4, Time.get_ticks_msec() - _t0])
 	return {
 		"seed": _seed, "rx": rx, "rz": rz,
 		"size": REGION_SIZE, "height": REGION_HEIGHT, "sea": SEA_LEVEL,

@@ -28,12 +28,18 @@ const CUBE_SIZE := Vector3(0.25, 0.25, 0.25)
 const BOB_AMP := 0.05
 const BOB_FREQ := 2.0
 const SPIN_SPEED := 2.5           # rad/s around Y
+const GRAVITY := 22.0             # M13e (Mike 11-23: "the smaller block just
+                                  # hovers in the air ... everything should
+                                  # have gravity"): m/s^2 downward fall
+const REST_OFFSET := 0.18         # drop center rests this far above the solid
 
 var item_id := 0
 var count := 1
 var collected := false            # host polls, then grants + queue_free
 var _age := 0.0
 var _mesh: MeshInstance3D = null
+var _vy := 0.0                    # M13e fall velocity (m/s, downward positive)
+var _resting := false             # M13e true once landed on a solid surface
 
 
 ## Call BEFORE add_child (house pattern: mesh parents to this node; the
@@ -72,13 +78,28 @@ func _build_mesh() -> void:
 ## from WorldRoot._m9_tick; headless probes call this directly). Spin +
 ## bob + attract + pickup in one place so sim == visuals == collection
 ## under ANY host.
-func tick(delta: float, player_pos: Vector3) -> bool:
+func tick(delta: float, player_pos: Vector3, ground_top: float = -1.0e9) -> bool:
 	if collected:
 		return true
 	_age += delta
 	if _mesh != null:
 		_mesh.rotation.y = _age * SPIN_SPEED
 		_mesh.position.y = BOB_AMP * sin(_age * TAU * BOB_FREQ)
+	# M13e gravity: fall until the solid surface below is reached, then rest.
+	# ground_top is the world Y of the top face of the first solid under the
+	# drop (host computes it via raycast_voxel). Default -1e9 => no world
+	# sample (headless probes) => no fall, preserving the pinned 2-arg
+	# contract (inventory_test section 8 calls tick(delta, player_pos)).
+	if not _resting and ground_top > -1.0e8:
+		_vy += GRAVITY * delta
+		var rest_y: float = ground_top + REST_OFFSET
+		var ny: float = position.y - _vy * delta
+		if ny <= rest_y:
+			position.y = rest_y
+			_vy = 0.0
+			_resting = true
+		else:
+			position.y = ny
 	var dist := position.distance_to(player_pos)
 	if dist <= ATTRACT_RADIUS:
 		if dist <= PICKUP_RADIUS:

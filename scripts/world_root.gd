@@ -660,6 +660,8 @@ func _m9_tick(delta: float) -> void:
 		_inventory.save_path_override = _seed_save_dir().path_join("player_save.json")
 		var inv_loaded := _inventory.load_from_disk()
 		print("M10_INV_LOAD loaded=%s creative=%s dirt=%d path=%s" % [str(inv_loaded), str(_inventory.is_creative()), _inventory.count_of(Blocks.Id.DIRT), _inventory._path()])
+		if hud != null and hud.has_method("set_creative_state"):
+			hud.set_creative_state(_inventory.is_creative(), false)  # M13j: show loaded mode, no toast
 	# M10: world drops bob/attract/pickup (interactive-only; _drops empty
 	# for gates). Kept in the same guarded tick as the arm = zero physics
 	# cadence disturbance for scripted paths.
@@ -2332,7 +2334,7 @@ func _build_environment() -> void:
 			env.sky = _flat_sky()
 			_sky_mat = null
 		# M12: day/night tunables (defaults keep capture pixels deterministic)
-		_day_len = float(s.get("graphics/day_length", 300.0))
+		_day_len = float(s.get("graphics/day_length", 900.0))
 		if s.has("graphics/start_time"):
 			_time = float(s.get("graphics/start_time", 0.40))
 		_cycle_on = bool(s.get("graphics/day_night", true))
@@ -2493,6 +2495,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		elif event.keycode == KEY_G:
 			_inventory.set_creative(not _inventory.is_creative())
 			print("WR M10_CREATIVE now=%s" % str(_inventory.is_creative()))
+			if hud != null and hud.has_method("set_creative_state"):
+				hud.set_creative_state(_inventory.is_creative(), true)  # M13j: toast + indicator
 			_inventory.mark_dirty()
 			get_viewport().set_input_as_handled()
 

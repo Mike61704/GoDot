@@ -21,6 +21,9 @@ var world: WorldRoot = null
 var player = null             # CharacterBody3D with view_yaw/pitch (player.gd)
 var _label: Label = null
 var _top_label: Label = null   # M13i: top-centre compass + day/time (always visible)
+var _mode_label: Label = null  # M13j: game-mode indicator (top-right; "CREATIVE" when on)
+var _mode_toast_t := 0.0       # seconds left on the toggle toast (0 = settled)
+var _creative_shown := false   # last creative state pushed from WorldRoot
 var _debug_on := false
 var _fps := 0.0
 var _frames := 0
@@ -106,6 +109,30 @@ func _ready() -> void:
 	_top_label.add_theme_constant_override("shadow_offset_x", 1)
 	_top_label.add_theme_constant_override("shadow_offset_y", 1)
 	root.add_child(_top_label)
+	# M13j (Mike 11-24: "I did not see any toggle or any notification that it
+	# was enabled or disabled"): G flips creative mode, which makes every block
+	# break on one click — but with no on-screen tell it looked like a bug. A
+	# top-right indicator shows the live mode; set_creative_state() also fires a
+	# 2 s "Creative mode ON/OFF" toast on every toggle so the change is obvious.
+	_mode_label = Label.new()
+	_mode_label.name = "ModeLabel"
+	_mode_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_mode_label.anchor_left = 1.0
+	_mode_label.anchor_right = 1.0
+	_mode_label.anchor_top = 0.0
+	_mode_label.anchor_bottom = 0.0
+	_mode_label.offset_left = -260.0
+	_mode_label.offset_right = -14.0
+	_mode_label.offset_top = 12.0
+	_mode_label.offset_bottom = 40.0
+	_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_mode_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.25, 0.98))
+	_mode_label.add_theme_font_size_override("font_size", 17)
+	_mode_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
+	_mode_label.add_theme_constant_override("shadow_offset_x", 1)
+	_mode_label.add_theme_constant_override("shadow_offset_y", 1)
+	_mode_label.visible = false
+	root.add_child(_mode_label)
 	# M5a: dim veil + centred progress label while the boot ring streams.
 	_load_panel = ColorRect.new()
 	_load_panel.name = "BootVeil"
@@ -516,6 +543,10 @@ func _process(delta: float) -> void:
 	_update_highlight()
 	_update_loading()
 	_update_top_hud()
+	if _mode_toast_t > 0.0:
+		_mode_toast_t -= delta
+		if _mode_toast_t <= 0.0:
+			_settle_mode_label()
 	# M10: hotbar refresh rides the debug cadence (6 frames) — cheap
 	# dictionary diffing, worst case a dozen property writes.
 	if _inv != null and _frames % DEBUG_UPDATE_EVERY == 0:
@@ -623,6 +654,7 @@ func hud_state() -> Dictionary:
 		"day": world._day if world != null else 1,
 		# M13i: the top-centre compass string (assertable heading proof).
 		"compass": _compass_text() if (world != null and player != null) else "",
+		"creative": _creative_shown,  # M13j: game-mode indicator state (assertable)
 		"mouse_captured": player != null and bool(player.captured()),
 		"block_target": [_target.x, _target.y, _target.z],
 		# M4: full rendered debug panel text (what the Label shows) so
@@ -643,6 +675,34 @@ func _update_top_hud() -> void:
 	var _hr: int = int(total_min / 60)
 	var _mn: int = total_min % 60
 	_top_label.text = _compass_text() + "\nDay %d   %02d:%02d" % [world._day, _hr, _mn]
+
+
+## M13j: push the live game-mode state from WorldRoot. toast=true flashes a
+## 2 s "Creative mode ON/OFF" banner (on a G toggle); toast=false settles the
+## indicator immediately (boot, from the loaded save). The indicator persists as
+## "CREATIVE" while creative is on and hides in survival, so the mode is always
+## readable — creative breaks every block on one click, which is otherwise
+## indistinguishable from a bug.
+func set_creative_state(on: bool, toast: bool) -> void:
+	_creative_shown = on
+	if _mode_label == null:
+		return
+	if toast:
+		_mode_label.text = "Creative mode ON" if on else "Creative mode OFF"
+		_mode_label.visible = true
+		_mode_toast_t = 2.0
+	else:
+		_settle_mode_label()
+
+
+func _settle_mode_label() -> void:
+	if _mode_label == null:
+		return
+	if _creative_shown:
+		_mode_label.text = "CREATIVE"
+		_mode_label.visible = true
+	else:
+		_mode_label.visible = false
 
 
 ## Heading: forward at yaw=0 is -Z (north), so heading = -yaw wrapped 0..360.

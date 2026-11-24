@@ -44,7 +44,7 @@ const DEFAULTS := {
 	"graphics/fog": false,
 	"graphics/fog_density": 0.004,
 	"graphics/sky": true,
-	"graphics/day_length": 300.0,
+	"graphics/day_length": 900.0,
 	"graphics/cave_darkness": 0.85,
 }
 

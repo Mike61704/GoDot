@@ -376,7 +376,7 @@ func take_dirty() -> bool:
 	return d
 
 
-func save_to_disk(path: String = "", pos: Variant = null, rot: Variant = null) -> bool:
+func save_to_disk(path: String = "", pos: Variant = null, rot: Variant = null, time: float = -1.0, day: int = -1) -> bool:
 	path = path if path != "" else _path()
 	# RegionIO house pattern: the FIRST flush creates the save dir (gate
 	# caches res://cache/mike_<stage>/ may not exist yet at autosave tick;
@@ -397,6 +397,13 @@ func save_to_disk(path: String = "", pos: Variant = null, rot: Variant = null) -
 		env["pos"] = [pos.x, pos.y, pos.z]
 	if rot is Vector2:
 		env["rot"] = [rot.x, rot.y]
+	# M13h (Mike: "save game state, like time and date"): the day/night clock
+	# and day counter ride the same per-seed file. time is the 0..1 cycle phase,
+	# day is full cycles elapsed. Sentinel -1 => omitted (pure inventory save).
+	if time >= 0.0:
+		env["time"] = time
+	if day >= 0:
+		env["day"] = day
 	f.store_string(JSON.stringify(env))
 	f.close()
 	return true
@@ -472,4 +479,11 @@ static func read_saved_transform(path: String) -> Dictionary:
 	if rv is Array and (rv as Array).size() == 2:
 		out["yaw"] = float(rv[0])
 		out["pitch"] = float(rv[1])
+	# M13h (Mike: "save game state, like time and date"): clock phase + day
+	# counter. Absent on pre-M13h files -> sentinel -1, caller keeps the
+	# settings start_time / Day 1. JSON numbers arrive as float.
+	var tv: Variant = (j.data as Dictionary).get("time", null)
+	out["time"] = float(tv) if (tv is float or tv is int) else -1.0
+	var dv: Variant = (j.data as Dictionary).get("day", null)
+	out["day"] = int(dv) if (dv is float or dv is int) else -1
 	return out

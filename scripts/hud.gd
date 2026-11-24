@@ -557,10 +557,17 @@ func _debug_text() -> String:
 	var st := world.stream_stats()
 	var p = player.global_position if player != null else Vector3.ZERO
 	var anc: Vector2i = st.get("anchor", Vector2i.ZERO)
-	return "GoDot  fps %.0f\npos %.1f %.1f %.1f\nregion %d,%d   seed %d\nregions %d (gen %d disk %d) cols %d\ndirty %d  flushes %d\nworst frame %.1f ms\naim %s" % [
+	# M13h (Mike: "save game state, like time and date"): show the in-world
+	# clock + day so the saved state is visible (and verifiable) on the overlay.
+	var _tm: float = world._time if world != null else 0.0
+	var _hr: int = int(_tm * 24.0)
+	var _mn: int = int(fmod(_tm * 24.0, 1.0) * 60.0)
+	var _dy: int = world._day if world != null else 1
+	return "GoDot  fps %.0f\npos %.1f %.1f %.1f\nregion %d,%d   seed %d\nregions %d (gen %d disk %d) cols %d\ndirty %d  flushes %d\nworst frame %.1f ms\nDay %d  %02d:%02d\naim %s" % [
 		_fps, p.x, p.y, p.z, anc.x, anc.y, st["seed"], st["regions"],
 		st["gen"], st["disk"], st["cols"], st["dirty"], st["flushes"],
-		st["worst_frame_ms"], Blocks.NAMES[WorldGen.block_at(
+		st["worst_frame_ms"], _dy, _hr, _mn,
+		Blocks.NAMES[WorldGen.block_at(
 			world.regions.get(Vector2i(_target.x >> 8, _target.z >> 8), {}),
 			_target.x & 255, _target.y, _target.z & 255)]
 		if _target.x > -9000 and world.regions.has(Vector2i(_target.x >> 8, _target.z >> 8))
@@ -587,6 +594,9 @@ func hud_state() -> Dictionary:
 		"cols": st.get("cols", 0),
 		"dirty": st.get("dirty", 0),
 		"worst_frame_ms": st.get("worst_frame_ms", 0.0),
+		# M13h: clock phase + day counter (assertable resume-state proof).
+		"time": world._time if world != null else 0.0,
+		"day": world._day if world != null else 1,
 		"mouse_captured": player != null and bool(player.captured()),
 		"block_target": [_target.x, _target.y, _target.z],
 		# M4: full rendered debug panel text (what the Label shows) so

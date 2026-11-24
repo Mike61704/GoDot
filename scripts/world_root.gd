@@ -245,13 +245,20 @@ var _moon: DirectionalLight3D = null
 var _env: Environment = null
 var _sky_mat: ProceduralSkyMaterial = null
 var _time: float = 0.40
+var _day: int = 1          # M13h (Mike: "save game state, like time and date"):
+                           # full day/night cycles elapsed; Day 1 on a fresh world,
+                           # +1 each time _time wraps past midnight. Saved/restored
+                           # with the position so a resumed world keeps its calendar.
 var _day_len: float = 300.0
 var _cycle_on: bool = true
 
 
 func _tick_daylight(dt: float) -> void:
 	if _cycle_on and not scripted_drive:
-		_time = fmod(_time + dt / maxf(_day_len, 1.0), 1.0)
+		var _nt := _time + dt / maxf(_day_len, 1.0)
+		if _nt >= 1.0:
+			_day += 1  # M13h: wrapped midnight => advance the day counter
+		_time = fmod(_nt, 1.0)
 	_apply_daylight()
 
 
@@ -389,7 +396,16 @@ func _ready() -> void:
 				_m13f_yaw = _st["yaw"]
 				_m13f_pitch = _st["pitch"]
 				_m13f_resumed = true
-				print("M13F_RESUME pos=%s yaw=%.2f pitch=%.2f" % [str(sp), _m13f_yaw, _m13f_pitch])
+				# M13h (Mike: "save game state, like time and date"): restore the
+				# clock phase + day counter alongside the position. Sentinel -1
+				# (pre-M13h save) => keep the settings start_time / Day 1.
+				var _stf: float = _st.get("time", -1.0)
+				if _stf >= 0.0:
+					_time = _stf
+				var _sdi: int = _st.get("day", -1)
+				if _sdi >= 0:
+					_day = _sdi
+				print("M13F_RESUME pos=%s yaw=%.2f pitch=%.2f time=%.3f day=%d" % [str(sp), _m13f_yaw, _m13f_pitch, _time, _day])
 		if streaming and not spawn_valid and not _m13f_resumed and sp.x < 0.0:
 			# non-1337 seeds may lack the corridor predicate's perfect flat
 			# run in region (0,0): fall back to standing on its center column.
@@ -578,7 +594,7 @@ func _inventory_save_if_dirty() -> void:
 		# refreshes the resume position, not just the inventory.
 		var _tp: Variant = player.position if player != null else null
 		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr)
+		_inventory.save_to_disk("", _tp, _tr, _time, _day)
 		print("M10_INV_SAVE slots=%d" % _inventory.save_data()["slots"].size())
 
 
@@ -2647,7 +2663,7 @@ func save_and_quit() -> int:
 		# where they left off regardless of how they left the world.
 		var _tp: Variant = player.position if player != null else null
 		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr)
+		_inventory.save_to_disk("", _tp, _tr, _time, _day)
 	var n := flush_dirty()
 	get_tree().quit()
 	return n
@@ -2680,7 +2696,7 @@ func _do_menu_return() -> void:
 		# where they left off regardless of how they left the world.
 		var _tp: Variant = player.position if player != null else null
 		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr)
+		_inventory.save_to_disk("", _tp, _tr, _time, _day)
 	var n := flush_dirty()
 	var st := stream_stats()
 	print("MENU_RETURN_FLUSH flushes=%d seed=%d dirty_left=%d regions=%d" % [

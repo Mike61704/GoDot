@@ -29,6 +29,8 @@ var _fps := 0.0
 var _frames := 0
 var _highlight: MeshInstance3D = null
 var _target := Vector3i(-9999, -9999, -9999)
+var _target_n := Vector3i.ZERO  # M13k: normal of the aimed face (placement side)
+var _hl_mat: StandardMaterial3D = null  # M13k: reach-highlight material (alpha dimmed while mining)
 # M5a two-phase boot overlay (built in code; capture frames never see
 # it: every capture battery runs its world fully drained, and the panel
 # hides the tick boot_fill_done latches — see _update_loading).
@@ -151,16 +153,20 @@ func _ready() -> void:
 	_load_label.add_theme_font_size_override("font_size", 26)
 	_load_label.text = "Generating world... 0%"
 	_load_panel.add_child(_load_label)
-	# reach highlight: slightly oversized box over the aimed cell. Depth-test
-	# on, unshaded alpha — cheap and it disappears correctly behind terrain.
-	var mesh := BoxMesh.new()
-	mesh.size = Vector3(1.014, 1.014, 1.014)
+	# M13k (Mike 11-24): highlight ONLY the aimed face, not the whole block — a
+	# full-block box made it ambiguous which side a placed block lands on. A 1x1
+	# quad sits on the face the reach ray enters; placement already targets
+	# b+normal (world_root _apply_ray_edit), so the quad shows exactly where the
+	# new block attaches. Depth-test on, unshaded alpha, cull_disabled.
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(1.0, 1.0)
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	mat.albedo_color = Color(1, 1, 1, 0.16)
+	mat.albedo_color = Color(0.7, 0.85, 1.0, 0.2)  # M13k: filled face quad, translucent so the crack reads through
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mesh.material = mat
+	_hl_mat = mat
 	_highlight = MeshInstance3D.new()
 	_highlight.name = "ReachHighlight"
 	_highlight.mesh = mesh
@@ -602,9 +608,26 @@ func _update_highlight() -> void:
 		_highlight.visible = false
 		return
 	_target = hit["block"]
+	var n: Vector3i = hit["normal"]
+	_target_n = n
+	if n == Vector3i.ZERO:
+		# ray started inside a solid block (head in terrain): no face to show.
+		_highlight.visible = false
+		return
 	_highlight.visible = true
-	_highlight.position = Vector3(float(_target.x) + 0.5, float(_target.y) + 0.5,
-		float(_target.z) + 0.5)
+	var bc := Vector3(float(_target.x) + 0.5, float(_target.y) + 0.5, float(_target.z) + 0.5)
+	var nn := Vector3(float(n.x), float(n.y), float(n.z))
+	_highlight.transform = Transform3D(_face_basis(n), bc + nn * 0.505)  # M13k: 0.505 = just behind the crack box (0.51) so the crack draws on top
+
+
+## M13k: orthonormal basis mapping the PlaneMesh local +Y (its normal) onto the
+## aimed face normal n so the 1x1 quad lies flat on that face. col0 x col1 = col2
+## (right-handed, det +1); the quad is symmetric so winding is moot (cull off).
+func _face_basis(n: Vector3i) -> Basis:
+	var nn := Vector3(float(n.x), float(n.y), float(n.z))
+	var u: Vector3 = Vector3(1, 0, 0) if absf(nn.y) > 0.5 else Vector3(0, 1, 0)
+	var v := u.cross(nn)
+	return Basis(u, nn, v)
 
 
 func _debug_text() -> String:
@@ -657,6 +680,7 @@ func hud_state() -> Dictionary:
 		"creative": _creative_shown,  # M13j: game-mode indicator state (assertable)
 		"mouse_captured": player != null and bool(player.captured()),
 		"block_target": [_target.x, _target.y, _target.z],
+		"target_normal": [_target_n.x, _target_n.y, _target_n.z],  # M13k: placement face
 		# M4: full rendered debug panel text (what the Label shows) so
 		# headless gates can assert content, not just the on/off flag.
 		"debug_text": _debug_text() if (_debug_on and world != null and player != null) else "",

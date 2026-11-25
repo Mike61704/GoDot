@@ -1,0 +1,55 @@
+{
+  "id": 115,
+  "name": "Diamond Shovel",
+  "category": "tool",
+  "icon": "res://assets/icons/diamond_shovel.png",
+  "stack": 1,
+  "props": {
+    "tool": {
+      "target": "shovel",
+      "speed": 8.0,
+      "durability": 1561
+    }
+  },
+  "model": [
+    {
+      "pos": [
+        0.0,
+        0.11,
+        0.0
+      ],
+      "size": [
+        0.035,
+        0.26,
+        0.035
+      ],
+      "rot": [
+        0,
+        0,
+        12
+      ],
+      "color": [
+        0.43,
+        0.29,
+        0.16
+      ]
+    },
+    {
+      "pos": [
+        0.0,
+        0.26,
+        0.0
+      ],
+      "size": [
+        0.1,
+        0.13,
+        0.045
+      ],
+      "color": [
+        0.43137254901960786,
+        0.9098039215686274,
+        0.9098039215686274
+      ]
+    }
+  ]
+}

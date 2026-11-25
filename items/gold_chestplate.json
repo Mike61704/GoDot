@@ -1,0 +1,33 @@
+{
+  "id": 259,
+  "name": "Golden Chestplate",
+  "category": "armor",
+  "icon": "res://assets/icons/gold_chestplate.png",
+  "stack": 1,
+  "props": {
+    "armor": {
+      "points": 5,
+      "slot": "chest",
+      "durability": 125
+    }
+  },
+  "model": [
+    {
+      "pos": [
+        0.0,
+        0.12,
+        0.0
+      ],
+      "size": [
+        0.16,
+        0.16,
+        0.16
+      ],
+      "color": [
+        0.9490196078431372,
+        0.8,
+        0.25098039215686274
+      ]
+    }
+  ]
+}

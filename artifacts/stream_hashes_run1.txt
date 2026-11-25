@@ -10,4 +10,4 @@ seam_expected,69
 seam_legacy,2061
 seam_doubles,996
 seam_water,0
-run_stats,12,0,1,406.3
+run_stats,12,0,1,400.8

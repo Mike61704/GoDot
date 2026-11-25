@@ -1,0 +1,14 @@
+{
+  "id": 205,
+  "name": "Bow",
+  "category": "weapon",
+  "icon": "res://assets/icons/bow.png",
+  "stack": 1,
+  "props": {
+    "weapon": {
+      "damage": 0,
+      "ranged": true,
+      "durability": 384
+    }
+  }
+}

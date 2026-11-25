@@ -1,0 +1,10 @@
+{
+  "id": 305,
+  "name": "Emerald",
+  "category": "material",
+  "icon": "res://assets/icons/emerald.png",
+  "stack": 64,
+  "props": {
+    "material": true
+  }
+}

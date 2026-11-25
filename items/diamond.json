@@ -1,0 +1,10 @@
+{
+  "id": 304,
+  "name": "Diamond",
+  "category": "material",
+  "icon": "res://assets/icons/diamond.png",
+  "stack": 64,
+  "props": {
+    "material": true
+  }
+}

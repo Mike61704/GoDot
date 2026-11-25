@@ -1,0 +1,33 @@
+{
+  "id": 251,
+  "name": "Leather Chestplate",
+  "category": "armor",
+  "icon": "res://assets/icons/leather_chestplate.png",
+  "stack": 1,
+  "props": {
+    "armor": {
+      "points": 3,
+      "slot": "chest",
+      "durability": 165
+    }
+  },
+  "model": [
+    {
+      "pos": [
+        0.0,
+        0.12,
+        0.0
+      ],
+      "size": [
+        0.16,
+        0.16,
+        0.16
+      ],
+      "color": [
+        0.7215686274509804,
+        0.5098039215686274,
+        0.20392156862745098
+      ]
+    }
+  ]
+}

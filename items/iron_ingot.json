@@ -1,0 +1,10 @@
+{
+  "id": 302,
+  "name": "Iron Ingot",
+  "category": "material",
+  "icon": "res://assets/icons/iron_ingot.png",
+  "stack": 64,
+  "props": {
+    "material": true
+  }
+}

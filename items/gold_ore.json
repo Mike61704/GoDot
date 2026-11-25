@@ -1,0 +1,10 @@
+{
+  "id": 308,
+  "name": "Gold Ore",
+  "category": "material",
+  "icon": "res://assets/icons/gold_ore.png",
+  "stack": 64,
+  "props": {
+    "material": true
+  }
+}

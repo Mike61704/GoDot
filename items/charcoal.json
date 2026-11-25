@@ -1,0 +1,10 @@
+{
+  "id": 301,
+  "name": "Charcoal",
+  "category": "material",
+  "icon": "res://assets/icons/charcoal.png",
+  "stack": 64,
+  "props": {
+    "material": true
+  }
+}

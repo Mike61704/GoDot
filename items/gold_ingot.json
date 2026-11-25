@@ -1,0 +1,10 @@
+{
+  "id": 303,
+  "name": "Gold Ingot",
+  "category": "material",
+  "icon": "res://assets/icons/gold_ingot.png",
+  "stack": 64,
+  "props": {
+    "material": true
+  }
+}

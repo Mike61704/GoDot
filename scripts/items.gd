@@ -1,0 +1,109 @@
+class_name Items
+extends RefCounted
+
+## M13l item registry — the superset of "things the player can hold."
+##
+## Two id spaces share one integer:
+##   * blocks: 1 .. Blocks.COUNT-1  (auto-registered from Blocks; placeable voxels)
+##   * items:  Items.ITEM_BASE ..   (authored as res://items/<name>.json)
+##
+## The inventory already stores plain ints, so it holds either kind unchanged.
+## Every non-block item is ONE json file + ONE icon png — adding an item never
+## edits shared code, which keeps parallel workers off each other's toes.
+##
+## Item json schema (all keys optional except id/name):
+##   { "id": 100, "name": "Stick", "category": "material",
+##     "icon": "res://assets/icons/stick.png", "stack": 64,
+##     "props": { ... },            # tool:{speed,durability,target} weapon:{damage}
+##                                  # armor:{points,slot} placeable:{entity}
+##     "model": [ {pos,size,color,tex}, ... ] }   # held-view boxes (local, +Y up)
+
+const ITEM_BASE := 100
+
+static var _loaded := false
+static var _meta := {}          # id -> Dictionary (the json, or a synthesized block row)
+static var _icon_cache := {}    # id -> Texture2D (or null)
+
+static func _ensure() -> void:
+	if _loaded:
+		return
+	_loaded = true
+	# Blocks are items too (category "block"); icon comes from the atlas, not a png.
+	for b in range(1, Blocks.COUNT):
+		_meta[b] = {
+			"id": b, "name": String(Blocks.NAMES[b]), "category": "block",
+			"icon": null, "stack": 64, "props": {}, "model": null,
+		}
+	# Non-block items: every res://items/*.json.
+	var dir := DirAccess.open("res://items")
+	if dir == null:
+		return
+	dir.list_dir_begin()
+	var f := dir.get_next()
+	while f != "":
+		if not dir.current_is_dir() and f.ends_with(".json"):
+			var fa := FileAccess.open("res://items/" + f, FileAccess.READ)
+			if fa != null:
+				var d = JSON.parse_string(fa.get_as_text())
+				if d is Dictionary and d.has("id"):
+					_meta[int(d["id"])] = d
+		f = dir.get_next()
+	dir.list_dir_end()
+
+
+static func exists(id: int) -> bool:
+	_ensure()
+	return _meta.has(id)
+
+
+static func is_block(id: int) -> bool:
+	return id > 0 and id < Blocks.COUNT
+
+
+static func is_item(id: int) -> bool:
+	_ensure()
+	return _meta.has(id) and id >= ITEM_BASE
+
+
+static func item_name(id: int) -> String:
+	_ensure()
+	return String(_meta.get(id, {}).get("name", "?"))
+
+
+static func category(id: int) -> String:
+	_ensure()
+	return String(_meta.get(id, {}).get("category", ""))
+
+
+static func stack_size(id: int) -> int:
+	_ensure()
+	return int(_meta.get(id, {}).get("stack", 64))
+
+
+static func props(id: int) -> Dictionary:
+	_ensure()
+	var p = _meta.get(id, {}).get("props", {})
+	return p if p is Dictionary else {}
+
+
+static func prop(id: int, key: String, dflt = null):
+	var p := props(id)
+	return p[key] if p.has(key) else dflt
+
+
+static func model(id: int):
+	_ensure()
+	return _meta.get(id, {}).get("model", null)
+
+
+# Icon for a non-block item (null for blocks — those use the atlas tile).
+static func icon(id: int) -> Texture2D:
+	_ensure()
+	if _icon_cache.has(id):
+		return _icon_cache[id]
+	var tex: Texture2D = null
+	var path = String(_meta.get(id, {}).get("icon", ""))
+	if path != "" and ResourceLoader.exists(path):
+		tex = load(path)
+	_icon_cache[id] = tex
+	return tex

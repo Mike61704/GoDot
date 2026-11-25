@@ -318,8 +318,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 				var y := oy + ly
 				var p0 := Vector3(lx, ly, lz)  # chunk-local origin of this voxel
 				var id: int = blocks[col + y]
-				if id == Blocks.Id.AIR:
-					continue
+				if id == Blocks.Id.AIR or id == Blocks.Id.TORCH:
+					continue  # M13l: TORCH is a model+light ENTITY (world_root), not a voxel cube
 				# M11 MEADOW: plants render as TWO CROSSED QUADS (the MC
 				# X-plane), never cubes. No neighbor culling (they're scenery;
 				# hide nothing, need nothing). Vertex color = PALETTE entry,

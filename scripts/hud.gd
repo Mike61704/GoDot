@@ -334,14 +334,19 @@ func _inv_paint_slot(w: Dictionary, entry: Dictionary, selected: bool) -> void:
 # the SHARED atlas ImageTexture (mesher's own texture() — no second art path).
 var _tile_tex_cache: Dictionary = {}
 
-func _tile_tex(id: int) -> AtlasTexture:
+func _tile_tex(id: int) -> Texture2D:
 	if not _tile_tex_cache.has(id):
-		var at := AtlasTexture.new()
-		at.atlas = TexturesAtlas.texture()
-		at.region = Rect2(float(id * TexturesAtlas.TILE), 0.0,
-			float(TexturesAtlas.TILE), float(TexturesAtlas.TILE))
-		at.filter_clip = CanvasItem.TEXTURE_FILTER_NEAREST
-		_tile_tex_cache[id] = at
+		var tex: Texture2D = null
+		if id >= Blocks.COUNT and Items.exists(id):
+			tex = Items.icon(id)  # M13l: non-block item icon (null if none authored)
+		else:
+			var at := AtlasTexture.new()
+			at.atlas = TexturesAtlas.texture()
+			at.region = Rect2(float(id * TexturesAtlas.TILE), 0.0,
+				float(TexturesAtlas.TILE), float(TexturesAtlas.TILE))
+			at.filter_clip = CanvasItem.TEXTURE_FILTER_NEAREST
+			tex = at
+		_tile_tex_cache[id] = tex
 	return _tile_tex_cache[id]
 
 

@@ -39,6 +39,21 @@ var _hand: Node3D = null
 var _base_pos := Vector3.ZERO  # rest transform (lower-right)
 var _base_rot := Vector3.ZERO
 var _last_hspeed := 0.0
+var _torch: Node3D = null              # M13l: held-torch model (stick+flame), child of _hand
+var _torch_light: OmniLight3D = null  # M13l: warm held light; lights the shaded world
+var _torch_flame: Sprite3D = null     # M13l: billboard flame sprite (flickers)
+const TORCH_ENERGY := 4.0              # base light energy (flicker modulates this)
+const TORCH_RANGE := 12.0              # omni range in meters (1 block = 1 m)
+# M13l: generic held-item rig — any non-block item whose json carries a "model"
+# box list is rendered here (same fist-parented, counter-rotated transform as
+# the torch). Rebuilt only when the held id changes.
+var _held: Node3D = null
+var _held_id: int = -1
+# texture name -> res path, for the "tex" field in a model box spec
+const HELD_TEX := {
+	"wood": "res://assets/textures/wood.png",
+	"flame": "res://assets/textures/flame.png",
+}
 
 
 ## Call BEFORE add_child (WorldRoot._ready pattern).
@@ -88,7 +103,118 @@ func _build_mesh() -> void:
 	hand_mi.mesh = hand_box
 	hand_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_hand.add_child(hand_mi)
+	_build_torch()
+	_build_held()
 	_arm_root.add_child(_hand)
+
+
+## M13l: held torch — stick + self-lit flame + warm point light, parented to the
+## fist so it swings/bobs with the arm. Hidden until set_held_item() selects a
+## torch. The OmniLight3D lights the SHADED opaque world (dark caves glow near
+## the player); the flame box is unshaded+emissive so it reads as self-lit.
+func _build_torch() -> void:
+	_torch = Node3D.new()
+	_torch.name = "Torch"
+	# M13l: sit it right AT the fist (the end of the stump). The earlier +X/+Z
+	# offsets pushed it toward the camera (giant) and off the right edge (clipped)
+	# — Mike 11-24: "placement in the hand is still way off." The counter-rotation
+	# in _apply_transform keeps it upright. The fist itself projects BELOW the
+	# screen bottom, so pull the torch back along -Z (toward the visible forearm,
+	# = up-left on screen) so it hugs the arm end instead of floating off it.
+	_torch.position = Vector3(0.0, 0.0, -0.12)
+	_hand.add_child(_torch)
+	# M13l: round wood-grained handle (Mike 11-24: "its just a rectangle and
+	# kind of ugly"). Low-poly cylinder + bark texture, slight taper to the top.
+	# Kept UNSHADED to match the flat viewmodel arm; the grain does the shading.
+	var stick := CylinderMesh.new()
+	stick.top_radius = 0.028
+	stick.bottom_radius = 0.04
+	stick.height = 0.30
+	stick.radial_segments = 6
+	stick.rings = 2
+	var m_stick := StandardMaterial3D.new()
+	m_stick.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m_stick.albedo_texture = load("res://assets/textures/wood.png")
+	m_stick.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	m_stick.cull_mode = BaseMaterial3D.CULL_DISABLED
+	stick.material = m_stick
+	var stick_mi := MeshInstance3D.new()
+	stick_mi.name = "TorchStick"
+	stick_mi.mesh = stick
+	stick_mi.position = Vector3(0.0, 0.13, 0.0)
+	stick_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_torch.add_child(stick_mi)
+	# M13l: billboard flame sprite (flame.png) instead of a box — Mike 11-24:
+	# "the square block looks pretty awful." Unshaded so it reads self-lit; it
+	# always faces the camera and tick_swing() flickers it for life.
+	_torch_flame = Sprite3D.new()
+	_torch_flame.name = "TorchFlame"
+	_torch_flame.texture = load("res://assets/textures/flame.png")
+	_torch_flame.centered = true
+	_torch_flame.billboard = 1  # BillboardMode int: Disabled=0, Enabled=1, Y-Billboard=2
+	_torch_flame.shaded = false
+	_torch_flame.pixel_size = 0.012
+	_torch_flame.position = Vector3(0.0, 0.33, 0.0)
+	_torch.add_child(_torch_flame)
+	_torch_light = OmniLight3D.new()
+	_torch_light.name = "TorchLight"
+	_torch_light.light_color = Color(1.0, 0.62, 0.32)
+	_torch_light.light_energy = TORCH_ENERGY
+	_torch_light.omni_range = TORCH_RANGE
+	_torch_light.shadow_enabled = false
+	_torch_light.position = Vector3(0.0, 0.35, 0.0)
+	_torch.add_child(_torch_light)
+	_torch.visible = false  # shown only when a torch is the held item
+
+
+## M13l: generic held-item container. Mirrors the torch's fist-parented,
+## counter-rotated transform so any item model sits at the hand end the same way.
+func _build_held() -> void:
+	_held = Node3D.new()
+	_held.name = "HeldItem"
+	_held.position = Vector3(0.0, 0.0, -0.12)
+	_held.visible = false
+	_hand.add_child(_held)
+
+
+## Rebuild the held model from the item's json "model" box list.
+func _rebuild_held_model(id: int) -> void:
+	if _held == null:
+		return
+	for c in _held.get_children():
+		c.queue_free()
+	_held_id = id
+	var spec = Items.model(id)
+	if not (spec is Array):
+		return
+	for box in spec:
+		if not (box is Dictionary):
+			continue
+		var mi := MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		var sz = box.get("size", [0.05, 0.05, 0.05])
+		bm.size = Vector3(float(sz[0]), float(sz[1]), float(sz[2]))
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		var tx = box.get("tex", null)
+		if tx is String and HELD_TEX.has(tx):
+			m.albedo_texture = load(HELD_TEX[tx])
+		else:
+			var col = box.get("color", [0.6, 0.6, 0.6])
+			m.albedo_color = Color(float(col[0]), float(col[1]), float(col[2]))
+		bm.material = m
+		mi.mesh = bm
+		var ps = box.get("pos", [0.0, 0.0, 0.0])
+		mi.position = Vector3(float(ps[0]), float(ps[1]), float(ps[2]))
+		# M13l: optional per-box euler tilt (degrees) so tools can be posed
+		# diagonally / have angled prongs instead of a flat axis-aligned T.
+		var rt = box.get("rot", null)
+		if rt is Array and rt.size() == 3:
+			mi.rotation_degrees = Vector3(float(rt[0]), float(rt[1]), float(rt[2]))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_held.add_child(mi)
 
 
 ## Physics-rate driver: advance the bob clock and, if a swing is in flight,
@@ -100,6 +226,31 @@ func tick_swing(delta: float, hspeed: float, swinging: bool) -> void:
 	_swinging = swinging
 	_last_hspeed = hspeed  # M9-FIX: was in _apply_transform scope (undeclared there)
 	_apply_transform()
+	# M13l: warm flame flicker — deterministic function of the bob clock, only while
+	# the torch is actually held (leaves no-torch captures untouched).
+	if _torch_light != null and _torch != null and _torch.visible:
+		var f := 0.86 + 0.11 * sin(_bob_t * 11.0) + 0.05 * sin(_bob_t * 27.3)
+		_torch_light.light_energy = TORCH_ENERGY * f
+		# M13l: flicker the flame sprite too — height pulse + side-to-side lean,
+		# deterministic in _bob_t so headless captures stay stable.
+		if _torch_flame != null:
+			var sy := 1.0 + 0.15 * sin(_bob_t * 13.0) + 0.08 * sin(_bob_t * 31.7)
+			var sx := 1.0 + 0.06 * sin(_bob_t * 9.3 + 1.0)
+			_torch_flame.scale = Vector3(sx, sy, 1.0)
+			_torch_flame.position.x = 0.007 * sin(_bob_t * 7.1)
+
+
+## M13l: show the held torch + warm light iff the selected item is a torch.
+func set_held_item(id: int) -> void:
+	if _torch != null:
+		_torch.visible = (id == Blocks.Id.TORCH)
+	if _held != null:
+		if id != Blocks.Id.TORCH and Items.is_item(id) and Items.model(id) is Array:
+			if _held_id != id:
+				_rebuild_held_model(id)
+			_held.visible = true
+		else:
+			_held.visible = false
 
 
 ## Recompute arm_root.position/rotation = rest + bob + swing offset.
@@ -122,6 +273,26 @@ func _apply_transform() -> void:
 		off += Vector3(-0.04 * k, -0.05 * k, -0.10 * k)
 	_arm_root.position = _base_pos + off
 	_arm_root.rotation = _base_rot + rot_off
+	# M13l: keep the held torch upright in CAMERA space. The arm's base tilt
+	# (pitch/roll) otherwise maps a +Y-offset torch toward the camera and off to
+	# the right edge (Mike 11-24: "torch should be at the end of his stump so it
+	# should be visible"). Counter-rotating by the arm basis makes the torch's
+	# +Y = screen-up; it still rides the fist (swings/bobs) but stays vertical.
+	if _torch != null:
+		_torch.basis = _arm_root.basis.inverse()
+	if _held != null:
+		var hb := _arm_root.basis.inverse()
+		# M13l: tools/weapons get a real swing arc, not just the arm punch
+		# (Mike 11-24: "there should be a swinging motion for tools, not just
+		# punch forward"). Slash the held tool forward about the camera-right
+		# axis through the swing, composed on top of the upright counter-rotation.
+		if _swinging and _swing_t > 0.0 and _held_id >= Items.ITEM_BASE:
+			var cat := Items.category(_held_id)
+			if cat == "tool" or cat == "weapon":
+				var p2 := clampf(_swing_t / SWING_DURATION, 0.0, 1.0)
+				var ang := -1.45 * sin(p2 * PI)
+				hb = hb * Basis(Vector3(1.0, 0.0, 0.0), ang)
+		_held.basis = hb
 
 
 ## Machine-readable snapshot (headless gate surface).

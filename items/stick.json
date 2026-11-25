@@ -1,0 +1,28 @@
+{
+  "id": 100,
+  "name": "Stick",
+  "category": "material",
+  "icon": "res://assets/icons/stick.png",
+  "stack": 64,
+  "props": {},
+  "model": [
+    {
+      "pos": [
+        0.0,
+        0.1,
+        0.0
+      ],
+      "size": [
+        0.035,
+        0.26,
+        0.035
+      ],
+      "color": [
+        0.45,
+        0.32,
+        0.16
+      ],
+      "tex": "wood"
+    }
+  ]
+}

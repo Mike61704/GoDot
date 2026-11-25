@@ -180,6 +180,23 @@ func cycle_slot(dir: int) -> void:
 	select_slot((_selected + dir + HOTBAR_SIZE) % HOTBAR_SIZE)
 
 
+## M13l: select the first HOTBAR slot holding `id`; true if found+selected.
+func select_item(id: int) -> bool:
+	for i in HOTBAR_SIZE:
+		if int(_slots[i].get("id", 0)) == id:
+			select_slot(i)
+			return true
+	return false
+
+
+## M13l: index of the first empty HOTBAR slot, or -1 if all are occupied.
+func first_empty_slot() -> int:
+	for i in HOTBAR_SIZE:
+		if _slots[i].is_empty():
+			return i
+	return -1
+
+
 ## Click-manipulation primitive for the inventory panel (HUD holds the
 ## "cursor stack"; this applies one click to slot `i`):
 ##   button 0 (LMB): empty held -> pick whole stack up; held empty ->
@@ -290,6 +307,8 @@ static func item_name(id: int) -> String:
 		return "sapling"
 	if id > 0 and id < Blocks.COUNT:
 		return Blocks.NAMES[id]
+	if id >= Items.ITEM_BASE and Items.exists(id):  # M13l: non-block item registry
+		return Items.item_name(id)
 	return "?"
 
 

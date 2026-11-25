@@ -20,6 +20,7 @@ const SOURCES := {
 	Blocks.Id.FLOWER_YELLOW: "res://assets/textures/flower_yellow.png",
 	Blocks.Id.FLOWER_PINK: "res://assets/textures/flower_pink.png",
 	Blocks.Id.FLOWER_ORANGE: "res://assets/textures/flower_orange.png",
+	Blocks.Id.TORCH: "res://assets/textures/torch.png",
 }
 static var _tex: ImageTexture = null
 

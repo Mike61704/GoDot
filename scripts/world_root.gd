@@ -150,6 +150,9 @@ var rd: Dictionary = {}                 # primary region (0,0) — M2 API kept
 var player: CharacterBody3D = null
 var build_ms := 0.0                     # legacy: sync window build time
 var _cols := {}                         # Vector2i world-chunk-col -> {mi, cs, node, cell}
+var _torch_root: Node3D = null          # M13l: container for placed-torch entities
+var _torch_entities := {}               # M13l: Vector3i cell -> Node3D (model + light)
+var _torch_flicker_t := 0.0             # M13l: placed-torch flicker clock
 # M9 (t_b6f138cb): first-person arm + hold-to-mine + crack + particles.
 # Spawned ONLY on the interactive path (show_hud == true) so every
 # scripted/capture/movie harness keeps its exact pre-M9 pixels.
@@ -316,6 +319,21 @@ func _process(_dt: float) -> void:
 	_tick_daylight(_dt)  # M12: BEFORE the water early-return below
 	if menu_return_pending:
 		_do_menu_return()  # M6: deferred flush-save + menu scene switch (first idle tick)
+	# M13l: flicker placed-torch flames + lights (deterministic per-cell phase).
+	_torch_flicker_t += _dt
+	if not _torch_entities.is_empty():
+		for pos in _torch_entities:
+			var nd = _torch_entities[pos]
+			var lt = nd.get_node_or_null("TorchLight")
+			var fl = nd.get_node_or_null("TorchFlame")
+			var ph := float(pos.x) * 0.7 + float(pos.z) * 1.3 + float(pos.y) * 0.37
+			if lt != null:
+				lt.light_energy = 6.0 * (0.86 + 0.11 * sin(_torch_flicker_t * 11.0 + ph) + 0.05 * sin(_torch_flicker_t * 27.3 + ph * 1.7))
+			if fl != null:
+				var sy := 1.0 + 0.15 * sin(_torch_flicker_t * 13.0 + ph) + 0.08 * sin(_torch_flicker_t * 31.7 + ph)
+				var sx := 1.0 + 0.06 * sin(_torch_flicker_t * 9.3 + 1.0 + ph)
+				fl.scale = Vector3(sx, sy, 1.0)
+				fl.position.x = 0.02 * sin(_torch_flicker_t * 7.1 + ph)
 	if not _has_water or _wat == null:
 		return
 	_fx_ticks += 1
@@ -662,6 +680,22 @@ func _m9_tick(delta: float) -> void:
 		print("M10_INV_LOAD loaded=%s creative=%s dirt=%d path=%s" % [str(inv_loaded), str(_inventory.is_creative()), _inventory.count_of(Blocks.Id.DIRT), _inventory._path()])
 		if hud != null and hud.has_method("set_creative_state"):
 			hud.set_creative_state(_inventory.is_creative(), false)  # M13j: show loaded mode, no toast
+		# M13l: interactive-only test grant — put a torch in the hotbar + select it
+		# on load so the held torch + warm light show immediately (no key timing,
+		# no captured() gate). Gated on not scripted_drive so headless gates/pins
+		# never see the extra item. T still toggles it on/off in-game.
+		if not scripted_drive:
+			if _inventory.count_of(Blocks.Id.TORCH) <= 0:
+				_inventory.add(Blocks.Id.TORCH, 1)
+			# M13l: example non-block items to exercise the item framework on
+			# launch — stick (material) + wooden pickaxe (tool with held model).
+			if _inventory.count_of(100) <= 0:
+				_inventory.add(100, 1)
+			if _inventory.count_of(101) <= 0:
+				_inventory.add(101, 1)
+			_inventory.select_item(101)
+			_inventory.mark_dirty()
+			print("WR M13L_GRANT slot=%d held=%d" % [_inventory.selected_index(), _inventory.selected_id()])
 	# M10: world drops bob/attract/pickup (interactive-only; _drops empty
 	# for gates). Kept in the same guarded tick as the arm = zero physics
 	# cadence disturbance for scripted paths.
@@ -678,6 +712,9 @@ func _m9_tick(delta: float) -> void:
 	var hspeed := Vector2(player.velocity.x, player.velocity.z).length()
 	if _arm_view != null:
 		_arm_view.tick_swing(delta, hspeed, _swing.is_swinging())
+		# M13l: show the held torch (+ warm light) iff the selected item is a torch.
+		if _inventory != null and _arm_view.has_method("set_held_item"):
+			_arm_view.set_held_item(_inventory.selected_id())
 	# 2) Hold-to-mine: accumulate while LMB is held and a block is aimed.
 	var held := _lmb_held
 	# M10: creative = NO hold-timer; every physics frame with LMB held
@@ -1387,7 +1424,7 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float,
 	var tmax_y := INF if d.y == 0.0 else ((by + (1.0 if sy > 0 else 0.0)) - from.y) / d.y
 	var tmax_z := INF if d.z == 0.0 else ((bz + (1.0 if sz > 0 else 0.0)) - from.z) / d.z
 	var b0 := _sample_world(bx, by, bz)
-	if b0 >= 0 and (Blocks.is_solid(b0) or (plants and Blocks.is_plant(b0))):
+	if b0 >= 0 and (Blocks.is_solid(b0) or (plants and Blocks.is_plant(b0)) or b0 == Blocks.Id.TORCH):
 		return {"block": Vector3i(bx, by, bz), "normal": Vector3i.ZERO, "dist": 0.0}
 	for _it in 512:  # M6e1: 128 could not see ~100+ blocks over hilly air
 		var axis := 0
@@ -1412,7 +1449,7 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float,
 		if t > max_dist:
 			return {}
 		var id := _sample_world(bx, by, bz)
-		if id >= 0 and (Blocks.is_solid(id) or (plants and Blocks.is_plant(id))):
+		if id >= 0 and (Blocks.is_solid(id) or (plants and Blocks.is_plant(id)) or id == Blocks.Id.TORCH):
 			var nrm := Vector3i.ZERO
 			match axis:
 				0: nrm = Vector3i(-sx, 0, 0)
@@ -1547,6 +1584,8 @@ func _register_region(cell: Vector2i, rdata: Dictionary, src: String) -> void:
 	node.position = Vector3(cell.x * 256.0, 0.0, cell.y * 256.0)
 	add_child(node)
 	_rmeta[cell] = {"dirty": false, "src": src, "node": node, "cols": []}
+	# M13l: spawn entities for any torches saved in this region (interactive only).
+	_spawn_torches_in_region(cell, rdata)
 
 
 ## M5a: does this region's block data contain WATER anywhere? (shimmer
@@ -1671,6 +1710,8 @@ func _unload_far() -> void:
 				kept.append(t)
 		_col_q = kept
 		m["node"].free()
+		# M13l: free this region's torch entities before the data goes.
+		_remove_torches_in_region(cell)
 		regions.erase(cell)
 		_rmeta.erase(cell)
 		for n in nbr_cells:
@@ -2268,6 +2309,12 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 	# pinned drop table.
 	if _inventory != null and id == Blocks.Id.AIR and _pre != Blocks.Id.AIR:
 		_spawn_block_drop(Vector3i(x, y, z), _pre)
+	# M13l: placed-torch entities (interactive-only; see _make_torch_entity).
+	if _inventory != null and not scripted_drive:
+		if id == Blocks.Id.TORCH:
+			_make_torch_entity(Vector3i(x, y, z))
+		elif _pre == Blocks.Id.TORCH:
+			_remove_torch_entity(Vector3i(x, y, z))
 	if streaming:
 		_rmeta[cell]["dirty"] = true
 	for k in cols_local:
@@ -2309,6 +2356,134 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 		_col_stamp[nwk] = int(_col_stamp.get(nwk, 0)) + 1  # M5a stamp (see above)
 		_build_or_rebuild(nwk)  # M6e-MOUNT-NOW: same guarantee across seams
 		_ev(nwk, "MOUNTNOW-NB")
+
+
+# ---- M13l: placed-torch entities -------------------------------------------
+# A torch is NOT a voxel cube: TORCH is non-solid (walk-through, so it can light
+# a 1-wide tunnel without blocking it) + non-opaque (the mesher emits no faces
+# for it). What you see + what lights the area is a small model (stick + emissive
+# flame) + a warm OmniLight3D, spawned per torch cell here. Interactive-only
+# (gated on _inventory != null and not scripted_drive) so headless gates/pins
+# never spawn entities or lights -> persist/stream/capture masters byte-identical.
+func _ensure_torch_root() -> Node3D:
+	if _torch_root == null:
+		_torch_root = Node3D.new()
+		_torch_root.name = "Torches"
+		add_child(_torch_root)
+	return _torch_root
+
+
+func _make_torch_entity(pos: Vector3i) -> void:
+	if _torch_entities.has(pos):
+		return
+	var root := _ensure_torch_root()
+	var node := Node3D.new()
+	node.name = "Torch_%d_%d_%d" % [pos.x, pos.y, pos.z]
+	# local frame: base at origin, +Y up, centered on the cell's X/Z.
+	# M13l: round wood-grained handle (same fix as held). SHADED so the placed
+	# torch's own light warms it + the world reads it as a real stick.
+	var stick := CylinderMesh.new()
+	stick.top_radius = 0.035
+	stick.bottom_radius = 0.05
+	stick.height = 0.45
+	stick.radial_segments = 6
+	stick.rings = 2
+	var ms := StandardMaterial3D.new()
+	ms.albedo_texture = load("res://assets/textures/wood.png")
+	ms.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	ms.cull_mode = BaseMaterial3D.CULL_DISABLED
+	stick.material = ms
+	var smi := MeshInstance3D.new()
+	smi.mesh = stick
+	smi.position = Vector3(0, 0.225, 0)
+	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	node.add_child(smi)
+	# M13l: billboard flame sprite (flame.png) — same fix as the held torch; the
+	# box read as an ugly cube. Unshaded, faces camera, flickered in _process.
+	var fsp := Sprite3D.new()
+	fsp.name = "TorchFlame"
+	fsp.texture = load("res://assets/textures/flame.png")
+	fsp.centered = true
+	fsp.billboard = 1  # BillboardMode int: Disabled=0, Enabled=1, Y-Billboard=2
+	fsp.shaded = false
+	fsp.pixel_size = 0.02
+	fsp.position = Vector3(0, 0.52, 0)
+	node.add_child(fsp)
+	var light := OmniLight3D.new()
+	light.name = "TorchLight"
+	light.light_color = Color(1.0, 0.62, 0.32)
+	light.light_energy = 6.0
+	light.omni_range = 14.0
+	light.shadow_enabled = false
+	light.position = Vector3(0, 0.55, 0)
+	node.add_child(light)
+	# orientation from neighbors (MC-style): solid below -> floor torch standing
+	# straight up; else a solid horizontal side -> wall torch tilted 45 deg out
+	# from that wall; else default upright.
+	var center := Vector3(pos.x + 0.5, pos.y, pos.z + 0.5)
+	node.position = center
+	if not Blocks.is_solid(get_block_world(pos.x, pos.y - 1, pos.z)):
+		var n := _torch_wall_normal(pos)
+		if n != Vector3i.ZERO:
+			node.rotation = _torch_wall_rot(n)
+			node.position = center + Vector3(n.x, 0.0, n.z) * 0.25
+	root.add_child(node)
+	_torch_entities[pos] = node
+
+
+func _torch_wall_normal(pos: Vector3i) -> Vector3i:
+	for n in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+		if Blocks.is_solid(get_block_world(pos.x + n.x, pos.y, pos.z + n.z)):
+			return n
+	return Vector3i.ZERO
+
+
+func _torch_wall_rot(n: Vector3i) -> Vector3:
+	# lean the torch ~45 deg out from the wall (n points into the solid side).
+	var a := 0.785
+	if n.x == 1:
+		return Vector3(0, 0, a)
+	if n.x == -1:
+		return Vector3(0, 0, -a)
+	if n.z == 1:
+		return Vector3(-a, 0, 0)
+	if n.z == -1:
+		return Vector3(a, 0, 0)
+	return Vector3.ZERO
+
+
+func _remove_torch_entity(pos: Vector3i) -> void:
+	var n = _torch_entities.get(pos)
+	if n != null:
+		n.free()
+	_torch_entities.erase(pos)
+
+
+func _spawn_torches_in_region(cell: Vector2i, rdata: Dictionary) -> void:
+	if _inventory == null or scripted_drive:
+		return
+	var blocks: PackedByteArray = rdata.get("blocks", PackedByteArray())
+	if blocks.is_empty() or blocks.find(Blocks.Id.TORCH) < 0:
+		return  # fast C++ scan: no torches in this region
+	var bx := cell.x * 256
+	var bz := cell.y * 256
+	for i in blocks.size():
+		if blocks[i] == Blocks.Id.TORCH:
+			var y := i & 63
+			var x := bx + ((i >> 6) & 255)
+			var z := bz + ((i >> 14) & 255)
+			_make_torch_entity(Vector3i(x, y, z))
+
+
+func _remove_torches_in_region(cell: Vector2i) -> void:
+	if _torch_entities.is_empty():
+		return
+	var doomed: Array = []
+	for pos in _torch_entities:
+		if (pos.x >> 8) == cell.x and (pos.z >> 8) == cell.y:
+			doomed.append(pos)
+	for pos in doomed:
+		_remove_torch_entity(pos)
 
 
 func _build_environment() -> void:
@@ -2498,6 +2673,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			if hud != null and hud.has_method("set_creative_state"):
 				hud.set_creative_state(_inventory.is_creative(), true)  # M13j: toast + indicator
 			_inventory.mark_dirty()
+			get_viewport().set_input_as_handled()
+		elif event.keycode == KEY_T:
+			# M13l: test-grant a torch. Already holding one -> T selects an empty slot
+			# to hide it (item kept); otherwise add a torch + select it. Toggles the
+			# held-torch view so Mike can A/B the warm light against no light.
+			if _inventory.selected_id() == Blocks.Id.TORCH:
+				var fe := _inventory.first_empty_slot()
+				if fe >= 0:
+					_inventory.select_slot(fe)
+			else:
+				if _inventory.count_of(Blocks.Id.TORCH) <= 0:
+					_inventory.add(Blocks.Id.TORCH, 1)
+				_inventory.select_item(Blocks.Id.TORCH)
+			_inventory.mark_dirty()
+			print("WR M13L_TORCH held=%d selected=%d" % [_inventory.count_of(Blocks.Id.TORCH), _inventory.selected_id()])
 			get_viewport().set_input_as_handled()
 
 

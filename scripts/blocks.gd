@@ -195,6 +195,17 @@ static func break_time_name(id: int) -> String:
 		Id.TORCH: return "torch"
 		_: return "water"
 
+## M13l: the tool type that grants a mining-speed bonus on this block ("" = hand
+## only, no tool helps). Minecraft-style affinity: pickaxe on stone, axe on wood,
+## shovel on dirt/sand/grass. world_root's hold-to-mine reads this to apply the
+## held tool's speed multiplier (data-driven, see docs/ITEMS_PLAN.md §5).
+static func required_tool(id: int) -> String:
+	match id:
+		Id.STONE: return "pickaxe"
+		Id.LOG: return "axe"
+		Id.DIRT, Id.GRASS, Id.SAND: return "shovel"
+		_: return ""
+
 ## M9: break-chip particle count for block id (0 = none).
 static func particle_count(id: int) -> int:
 	match id:

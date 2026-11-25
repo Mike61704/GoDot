@@ -764,6 +764,17 @@ func _m9_tick(delta: float) -> void:
 			# Update crack overlay stage from hold progress (centralized in
 			# Blocks.crack_stage — the gate's source of truth).
 			var bt := Blocks.break_time(block_id)
+			# M13l: data-driven mining speed (Mike 11-24 "functioning good"). A
+			# held tool whose target matches the block's required tool divides the
+			# break time by its speed (Minecraft feel: right tool = fast). Bare
+			# hand / wrong tool / non-tool => factor 1.0, so the pinned bare-hand
+			# hold-to-mine gates (play_test digs with a block held) stay identical.
+			if bt > 0.0 and _inventory != null:
+				var hid := _inventory.selected_id()
+				if Items.is_item(hid) and Items.category(hid) == "tool":
+					var tp: Dictionary = Items.prop(hid, "tool", {})
+					if str(tp.get("target", "")) == Blocks.required_tool(block_id) and tp.has("speed"):
+						bt = bt / maxf(float(tp["speed"]), 1.0)
 			if bt > 0.0:
 				_mine_n = ray["normal"]
 				var new_stage := Blocks.crack_stage(_mine_t, bt)

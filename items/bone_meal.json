@@ -1,0 +1,46 @@
+{
+  "id": 406,
+  "name": "Bone Meal",
+  "category": "misc",
+  "icon": "res://assets/icons/bone_meal.png",
+  "stack": 16,
+  "props": {
+    "misc": true
+  },
+  "model": [
+    {
+      "pos": [
+        0,
+        0.055,
+        0
+      ],
+      "size": [
+        0.11,
+        0.11,
+        0.11
+      ],
+      "color": [
+        0.94,
+        0.94,
+        0.91
+      ]
+    },
+    {
+      "pos": [
+        0,
+        0.12,
+        0
+      ],
+      "size": [
+        0.05,
+        0.02,
+        0.05
+      ],
+      "color": [
+        0.63,
+        0.56,
+        0.44
+      ]
+    }
+  ]
+}

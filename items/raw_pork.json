@@ -1,0 +1,12 @@
+{
+  "id": 354,
+  "name": "Raw Pork",
+  "category": "food",
+  "icon": "res://assets/icons/raw_pork.png",
+  "stack": 1,
+  "props": {
+    "food": {
+      "hunger": 3
+    }
+  }
+}

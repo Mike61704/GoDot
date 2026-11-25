@@ -1,0 +1,12 @@
+{
+  "id": 358,
+  "name": "Egg",
+  "category": "food",
+  "icon": "res://assets/icons/egg.png",
+  "stack": 1,
+  "props": {
+    "food": {
+      "hunger": 1
+    }
+  }
+}

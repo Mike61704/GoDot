@@ -1,0 +1,12 @@
+{
+  "id": 353,
+  "name": "Cooked Beef",
+  "category": "food",
+  "icon": "res://assets/icons/cooked_beef.png",
+  "stack": 1,
+  "props": {
+    "food": {
+      "hunger": 8
+    }
+  }
+}

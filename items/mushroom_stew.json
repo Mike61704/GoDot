@@ -1,0 +1,12 @@
+{
+  "id": 356,
+  "name": "Mushroom Stew",
+  "category": "food",
+  "icon": "res://assets/icons/mushroom_stew.png",
+  "stack": 1,
+  "props": {
+    "food": {
+      "hunger": 6
+    }
+  }
+}

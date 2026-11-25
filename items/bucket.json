@@ -1,0 +1,46 @@
+{
+  "id": 400,
+  "name": "Bucket",
+  "category": "misc",
+  "icon": "res://assets/icons/bucket.png",
+  "stack": 1,
+  "props": {
+    "misc": true
+  },
+  "model": [
+    {
+      "pos": [
+        0,
+        0.065,
+        0
+      ],
+      "size": [
+        0.14,
+        0.13,
+        0.14
+      ],
+      "color": [
+        0.72,
+        0.72,
+        0.75
+      ]
+    },
+    {
+      "pos": [
+        0,
+        0.14,
+        0
+      ],
+      "size": [
+        0.16,
+        0.02,
+        0.16
+      ],
+      "color": [
+        0.55,
+        0.55,
+        0.58
+      ]
+    }
+  ]
+}

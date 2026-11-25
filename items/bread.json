@@ -1,0 +1,12 @@
+{
+  "id": 351,
+  "name": "Bread",
+  "category": "food",
+  "icon": "res://assets/icons/bread.png",
+  "stack": 1,
+  "props": {
+    "food": {
+      "hunger": 5
+    }
+  }
+}

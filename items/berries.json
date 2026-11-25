@@ -1,0 +1,12 @@
+{
+  "id": 357,
+  "name": "Berries",
+  "category": "food",
+  "icon": "res://assets/icons/berries.png",
+  "stack": 1,
+  "props": {
+    "food": {
+      "hunger": 2
+    }
+  }
+}

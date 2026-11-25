@@ -1,0 +1,12 @@
+{
+  "id": 355,
+  "name": "Cooked Pork",
+  "category": "food",
+  "icon": "res://assets/icons/cooked_pork.png",
+  "stack": 1,
+  "props": {
+    "food": {
+      "hunger": 8
+    }
+  }
+}

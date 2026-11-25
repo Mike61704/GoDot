@@ -1,0 +1,12 @@
+{
+  "id": 350,
+  "name": "Apple",
+  "category": "food",
+  "icon": "res://assets/icons/apple.png",
+  "stack": 1,
+  "props": {
+    "food": {
+      "hunger": 4
+    }
+  }
+}

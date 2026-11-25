@@ -1,0 +1,12 @@
+{
+  "id": 352,
+  "name": "Raw Beef",
+  "category": "food",
+  "icon": "res://assets/icons/raw_beef.png",
+  "stack": 1,
+  "props": {
+    "food": {
+      "hunger": 3
+    }
+  }
+}

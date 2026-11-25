@@ -107,3 +107,26 @@ static func icon(id: int) -> Texture2D:
 		tex = load(path)
 	_icon_cache[id] = tex
 	return tex
+
+
+# M13l-G (t_897290ff): the entity a "placeable" item spawns when RMB places it
+# ("" = not an entity placer). Data-driven so no script hardcodes an item id:
+# the torch rig + world_root placement both key on place_entity(id) == "torch".
+static func place_entity(id: int) -> String:
+	_ensure()
+	var p: Variant = _meta.get(id, {}).get("props", null)
+	if not (p is Dictionary):
+		return ""
+	var pl: Variant = (p as Dictionary).get("place", null)
+	if not (pl is Dictionary):
+		return ""
+	return String((pl as Dictionary).get("entity", ""))
+
+
+# Reverse lookup: item id whose props.place.entity == ename (-1 if none).
+static func find_entity(ename: String) -> int:
+	_ensure()
+	for k in _meta:
+		if place_entity(int(k)) == ename:
+			return int(k)
+	return -1

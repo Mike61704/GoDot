@@ -32,6 +32,12 @@ row here; everything self-generated gets an explicit note instead).
 - `assets/plants/leaves.png` — same tile bytes as above, kept for the M11d
   plant-bucket experiment's history (no longer referenced by the atlas).
   Authors: this project.
+- `assets/icons/torch.png` — torch ITEM icon (M13l-G, t_897290ff, 11-25):
+  agent-authored CC0 16x16 RGBA (transparent background — item icons live
+  outside the atlas, so alpha is allowed; that is the point of the torch's
+  block→item migration). Deterministic stdlib writer
+  `artifacts/make_torch_icon.py`. Authors: this project. sha256
+  `030b4d2e2f69fe2ca9e50378045340506acb5f74bbb75a6eacc9add69bdbb84f`.
 - Hover/click UI sounds — synthesized at runtime by `GameMenu._mk_sfx_stream`
   (procedural square-ish blips), no audio files shipped. M8 (t_126988be)
   will introduce its CC0 pack with its own rows here.

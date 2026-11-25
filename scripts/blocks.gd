@@ -27,16 +27,16 @@ enum Id {
 	FLOWER_ORANGE,# seeded world's geometry genuinely changes (new faces in
 	          # every hashed column window). Persist/stream pins move to the
 	          # M11 goldens with fresh cross-process determinism proof.
-	TORCH,      # ---- M13l (Mike: "test the torch and the lighting"): a held
-	          # light source. Worldgen NEVER emits it => seeded-world region bytes
-	          # and persist/stream/capture masters stay byte-identical (same law as
-	          # SAPLING). Solid+opaque for now (a placed torch is a warm cube); a
-	          # proper torch model + block-light propagation is phase 2.
+	# M13l-G (t_897290ff): TORCH (was id 15) MIGRATED OUT — it is not a voxel
+	# (non-solid, non-opaque, entity-rendered). It now lives as the non-block
+	# ITEM id 116 (items/torch.json, category "placeable"); placed torches are
+	# world-level entities persisted in player_save.json, never region bytes.
+	# Removing it returns the atlas to W=240 and restores the pre-M13l canopy
+	# pin. Legacy region byte 15 is migrated to AIR + entity on region load.
 }
 
-const COUNT := 16  # ids 0..15 INCLUSIVE (M13l adds TORCH=15). COUNT is array
-# SIZE here: air 0 + stone..orange flower 14 + torch 15 = 16 kinds. (M11 shipped
-# 14 by off-by-one; nothing indexed counts[14] until the M11b sparse law did.)
+const COUNT := 15  # ids 0..14 INCLUSIVE (M13l-G removes TORCH=15). COUNT is
+# array SIZE here: air 0 + stone..orange flower 14 = 15 kinds.
 
 ## Plant ids rendered as crossed quads instead of cubes (mesher branch).
 const PLANT_MIN := Id.GRASS_TUFT
@@ -45,7 +45,7 @@ const PLANT_MAX := Id.FLOWER_ORANGE
 const NAMES: PackedStringArray = [
 	"air", "grass", "dirt", "stone", "sand", "water", "log", "leaf", "sapling",
 	"grass_tuft", "flower_red", "flower_blue", "flower_yellow", "flower_pink",
-	"flower_orange", "torch",
+	"flower_orange",
 ]
 
 # Indexed by Id. RGB + alpha (water is semi-transparent for the mesher later).
@@ -67,11 +67,10 @@ const PALETTE: Array[Color] = [
 	Color(0.92, 0.79, 0.24),    # flower_yellow
 	Color(0.90, 0.48, 0.70),    # flower_pink
 	Color(0.92, 0.53, 0.18),    # flower_orange
-	Color(0.85, 0.55, 0.20),    # torch (warm flame-brown: HUD swatch / drop id)
 ]
 
 # ASCII symbols for debug dumps (tests, dev HUD).
-const CHARS: String = ".gd#s~l*tfRBYPWT"  # f=tuft, R/B/Y/P/W(ild orange) flowers, T=torch
+const CHARS: String = ".gd#s~l*tfRBYPW"  # f=tuft, R/B/Y/P/W(ild orange) flowers (M13l-G: torch left the grid)
 
 ## M9 (t_b6f138cb): hold-to-mine break times in SECONDS, per block class.
 ## Flat constants table = the single source of truth the gate hashes.
@@ -91,7 +90,6 @@ const BREAK_TIME: Dictionary = {
 	"grass_tuft": 0.05,
 	"flower_red": 0.05, "flower_blue": 0.05, "flower_yellow": 0.05,
 	"flower_pink": 0.05, "flower_orange": 0.05,
-	"torch": 0.3,
 }
 
 ## M9: break-chip particle count per block id (gate: spawn count == table).
@@ -107,7 +105,6 @@ const PARTICLE_COUNT: Dictionary = {
 	"grass_tuft": 12,
 	"flower_red": 8, "flower_blue": 8, "flower_yellow": 8,
 	"flower_pink": 8, "flower_orange": 8,
-	"torch": 8,
 }
 
 ## M9: crack overlay stages (deterministic 10-stage pattern).
@@ -134,9 +131,7 @@ static func char_of(id: int) -> String:
 ## reveals the leaf (or solid block) actually behind it. Collision is UNAFFECTED
 ## — is_solid(LEAF) stays true (below), so leaves remain solid blocks (ruling).
 static func is_opaque(id: int) -> bool:
-	# M13l: TORCH is non-opaque -> the mesher emits NO cube for it; a placed
-	# torch is rendered as a small model + light entity (world_root), not a voxel.
-	return id != Id.AIR and id != Id.WATER and id != Id.LEAF and id != Id.TORCH and not is_plant(id)
+	return id != Id.AIR and id != Id.WATER and id != Id.LEAF and not is_plant(id)
 
 ## Solid for gameplay (collision / raycasts). Water is not solid; M11
 ## plants are walk-through, so nothing consumes their (absent) geometry.
@@ -145,10 +140,7 @@ static func is_opaque(id: int) -> bool:
 ## solidity is a GAMEPLAY property (Mike 11-23 07:20 ruling). The two are
 ## deliberately decoupled: is_opaque drives faces, is_solid drives collision.
 static func is_solid(id: int) -> bool:
-	# M13l: TORCH is walk-through (non-solid) so it can light a 1-wide tunnel
-	# without blocking the player. It stays breakable/targetable because
-	# raycast_voxel special-cases TORCH (world_root).
-	return id != Id.AIR and id != Id.WATER and id != Id.TORCH and not is_plant(id)
+	return id != Id.AIR and id != Id.WATER and not is_plant(id)
 
 ## M11: crossed-quad decoration (tuft + flowers). The MESHER renders these
 ## as X-planes; sapling (id 8) is deliberately NOT a plant — Mike signed
@@ -181,7 +173,6 @@ static func break_time(id: int) -> float:
 		Id.SAPLING: return 0.1
 		Id.GRASS_TUFT, Id.FLOWER_RED, Id.FLOWER_BLUE, Id.FLOWER_YELLOW, \
 		Id.FLOWER_PINK, Id.FLOWER_ORANGE: return 0.05  # M11: plants pop
-		Id.TORCH: return 0.3  # M13l: torch snaps quickly
 		_: return -1.0
 
 static func break_time_name(id: int) -> String:
@@ -192,7 +183,6 @@ static func break_time_name(id: int) -> String:
 		Id.SAND: return "sand"
 		Id.LOG: return "wood"
 		Id.LEAF: return "leaf"
-		Id.TORCH: return "torch"
 		_: return "water"
 
 ## M13l: the tool type that grants a mining-speed bonus on this block ("" = hand
@@ -215,7 +205,6 @@ static func particle_count(id: int) -> int:
 		Id.SAND: return 24
 		Id.LOG: return 20
 		Id.LEAF: return 16
-		Id.TORCH: return 8
 		_: return 0
 
 ## M9: crack stage 0..9 from hold elapsed t and break_time bt.

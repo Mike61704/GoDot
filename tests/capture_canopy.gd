@@ -24,7 +24,7 @@ const OUT := "res://artifacts/canopy_capture.png"
 # which shifts every tile's normalized U (uv_of divides by W) -> leaf-boundary
 # pixels move. Composition/metrics unchanged (canopy_ok, grain_ok). A torch->item
 # migration would return W to 240 and restore the prior sha.
-const PIN_SHA := "7e9269156ed825097a5acdfe7fe94e7157ad8aabd1ebf7cb49ac182655a36008"
+const PIN_SHA := "364a38b4781c0109b900d5d483646d178d6945b02e334471846261bc95b2f346"
 # Sanity bands (the sha pin is the real regression guard; these just reject a
 # degenerate black/flat frame and keep the canopy+sky composition honest).
 const SKY_MIN := 0.05

@@ -20,7 +20,9 @@ const SOURCES := {
 	Blocks.Id.FLOWER_YELLOW: "res://assets/textures/flower_yellow.png",
 	Blocks.Id.FLOWER_PINK: "res://assets/textures/flower_pink.png",
 	Blocks.Id.FLOWER_ORANGE: "res://assets/textures/flower_orange.png",
-	Blocks.Id.TORCH: "res://assets/textures/torch.png",
+	# M13l-G: TORCH removed from the atlas (it is item 116 now, icon lives in
+	# assets/icons/ OUTSIDE the atlas). W returns to 240 => the capture_canopy
+	# pixels return to the pre-M13l blessed master (pin 364a38b4).
 }
 static var _tex: ImageTexture = null
 

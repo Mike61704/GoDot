@@ -607,7 +607,9 @@ func _update_highlight() -> void:
 		_highlight.visible = false
 		return
 	var hit: Dictionary = WorldRoot.raycast_voxel(
-		cam.global_position, -cam.global_transform.basis.z, WorldRoot.REACH)
+		cam.global_position, -cam.global_transform.basis.z, WorldRoot.REACH,
+		false, true)  # M13l-G: torch_stop — the highlight must sit on the
+	# torch cell the LMB ray will actually break, not the wall behind it.
 	if hit.is_empty():
 		_target = Vector3i(-9999, -9999, -9999)
 		_highlight.visible = false

@@ -7,7 +7,7 @@ func _init() -> void:
 	var aff := {
 		Blocks.Id.STONE: "pickaxe", Blocks.Id.LOG: "axe",
 		Blocks.Id.DIRT: "shovel", Blocks.Id.GRASS: "shovel", Blocks.Id.SAND: "shovel",
-		Blocks.Id.LEAF: "", Blocks.Id.TORCH: "", Blocks.Id.SAPLING: "",
+		Blocks.Id.LEAF: "", Blocks.Id.SAPLING: "",
 	}
 	for bid in aff:
 		var got := Blocks.required_tool(bid)

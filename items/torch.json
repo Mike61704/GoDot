@@ -1,0 +1,14 @@
+{
+  "id": 116,
+  "name": "Torch",
+  "category": "placeable",
+  "icon": "res://assets/icons/torch.png",
+  "stack": 64,
+  "props": {
+    "place": { "entity": "torch" }
+  },
+  "model": [
+    { "pos": [0.0, 0.13, 0.0], "size": [0.05, 0.30, 0.05], "tex": "wood" },
+    { "pos": [0.0, 0.33, 0.0], "size": [0.10, 0.13, 0.10], "tex": "flame" }
+  ]
+}

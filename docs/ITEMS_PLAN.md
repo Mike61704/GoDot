@@ -198,6 +198,14 @@ me / one card (they touch shared files), NOT the parallel data cards:
 
 ## 6. Torch migration (high priority, card #1)
 
+> **DONE (M13l-G, t_897290ff):** shipped as item **id 116** (102 was taken by
+> the tool batch). Torch left the block grid entirely; atlas back to 240;
+> canopy pin restored to `364a38b4…`; placed torches persist as
+> `"torches": [[x,y,z],…]` in `player_save.json` (world-level, per-seed).
+> Legacy saves self-heal: region byte 15 → AIR + world cell on region mount,
+> inventory slot id 15 → item 116 on load. `tests/torch_probe.gd` covers all
+> of it. Details below kept for the historical record.
+
 The torch is currently `Blocks.Id.TORCH` (15) — a fake block (non-solid,
 non-opaque, entity-rendered). It forced the atlas to 256 and moved the canopy
 pin. Migrating it to an item:

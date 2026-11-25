@@ -2518,10 +2518,16 @@ func _spawn_torches_in_region(cell: Vector2i, rdata: Dictionary) -> void:
 	# M13l-G: torches are world-level entities (item 116), never region bytes.
 	# LEGACY MIGRATION first: pre-migration saves stored placed torches as
 	# voxel byte 15 (the old fake block). Convert them to AIR + world cells
-	# HERE, before any column of this region meshes (id 15 is no longer in
-	# Blocks — meshing it would draw a garbage cube). Worldgen never emits 15
+	# HERE, before any column of this region meshes. Worldgen never emits 15
 	# => the scan is a no-op for every fresh/pinned world (masters untouched).
-	var moved := _migrate_torch_voxels(cell, rdata)
+	# M13l-F (t_0bc69b33) VERSION GATE: byte 15 is a REAL block now (PLANKS,
+	# id 15), so only v1 region files (torch-era) may be migrated -- v2+ files
+	# and fresh worldgen regions (no version key -> current) keep byte 15 as a
+	# plank voxel, else freshly placed planks would vanish into torches on
+	# reload. RegionIO stamps the version on load; saves write v2.
+	var moved := 0
+	if int(rdata.get("version", RegionIO.VERSION)) < 2:
+		moved = _migrate_torch_voxels(cell, rdata)
 	if moved > 0:
 		_rmeta[cell]["dirty"] = true
 		if _inventory != null:
@@ -2554,7 +2560,9 @@ func _remove_torches_in_region(cell: Vector2i) -> void:
 # persist/stream/ghost/save masters stay byte-identical with torches afloat.
 const TORCH_BREAK_TIME := 0.3   # was Blocks.BREAK_TIME["torch"] (M13l)
 const TORCH_CHIP_COLOR := Color(1.0, 0.62, 0.32)  # flame-brown break chips
-const LEGACY_TORCH_BYTE := 15   # pre-migration region byte (old Blocks.Id.TORCH)
+const LEGACY_TORCH_BYTE := 15   # pre-migration region byte (old Blocks.Id.TORCH).
+# M13l-F: id 15 is PLANKS now -- this constant is meaningful ONLY for v1
+# region files (see the version gate in _spawn_torches_in_region).
 
 
 func _torch_supported(t: Vector3i) -> bool:
@@ -2609,9 +2617,9 @@ func _torch_save_list() -> Array:
 	return out
 
 
-## Legacy byte-15 -> world cell + AIR. Returns count moved. Pure data op:
-## runs for every registered region (a fresh worldgen region never contains
-## 15, so pinned worlds see zero change).
+## Legacy byte-15 -> world cell + AIR. Returns count moved. Pure data op.
+## M13l-F: the CALLER version-gates this (v1 region files only) -- byte 15 is
+## PLANKS in v2+, and a fresh worldgen region never contains 15 anyway.
 func _migrate_torch_voxels(cell: Vector2i, rdata: Dictionary) -> int:
 	var blocks: PackedByteArray = rdata.get("blocks", PackedByteArray())
 	var hm: PackedByteArray = rdata.get("heightmap", PackedByteArray())

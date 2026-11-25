@@ -10,7 +10,8 @@ extends RefCounted
 ## ============================================================================
 ##   offset  size  field
 ##   0       4     magic  'GDR1'
-##   4       1     format version (currently 1)
+##   4       1     format version (v1 = torch-era byte 15; v2 = byte 15
+##                 is the PLANKS block, M13l-F; loads accept v1..v2)
 ##   5       3     reserved (zero)
 ##   8       8     seed (int64, signed)
 ##   16      4     rx (int32, signed — region coords may be negative)
@@ -42,7 +43,12 @@ extends RefCounted
 ## ============================================================================
 
 const MAGIC := 0x31524447  # bytes 'G','D','R','1' on disk (encode_u32 is LE)
-const VERSION := 1
+# M13l-F (t_0bc69b33): v2 -- region byte 15 became a REAL block (PLANKS).
+# v1 files predate that: their byte 15 is the legacy torch fake-block, so the
+# WorldRoot byte-15 -> torch-entity migration must run ONLY for v1 loads.
+# v2+ loads keep byte 15 as planks. Saves always write v2; loads accept v1+v2.
+const VERSION := 2
+const MIN_READABLE_VERSION := 1
 const HEADER_SIZE := 40
 const COMPMODE := FileAccess.COMPRESSION_GZIP  # 3 on 4.7.2; real gzip stream
 const REGION_BASE := "r_%d_%d.gdr"
@@ -120,8 +126,8 @@ static func load_region(path: String) -> Dictionary:
 		push_error("RegionIO.load_region: %s is not a GoDot region file (magic '%s')" % [path, all.slice(0, 4).get_string_from_ascii()])
 		return {}
 	var ver := all[4]
-	if ver != VERSION:
-		push_error("RegionIO.load_region: %s has format version %d, this build supports v%d" % [path, ver, VERSION])
+	if ver < MIN_READABLE_VERSION or ver > VERSION:
+		push_error("RegionIO.load_region: %s has format version %d, this build supports v%d..v%d" % [path, ver, MIN_READABLE_VERSION, VERSION])
 		return {}
 	if all[30] != COMPMODE:
 		push_error("RegionIO.load_region: %s payload compression id %d unsupported (want %d)" % [path, all[30], COMPMODE])
@@ -154,6 +160,7 @@ static func load_region(path: String) -> Dictionary:
 	# nothing extra is stored or recomputed here — the .gdr stays v1 and a
 	# loaded region lights identically to a generated one (same heightmap).
 	return {
+		"version": ver,  # M13l-F: v1 => byte 15 is a legacy torch (WorldRoot gates its migration on this)
 		"seed": all.decode_s64(8),
 		"rx": all.decode_s32(16),
 		"rz": all.decode_s32(20),

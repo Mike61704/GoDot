@@ -23,6 +23,21 @@ const SOURCES := {
 	# M13l-G: TORCH removed from the atlas (it is item 116 now, icon lives in
 	# assets/icons/ OUTSIDE the atlas). W returns to 240 => the capture_canopy
 	# pixels return to the pre-M13l blessed master (pin 364a38b4).
+	# M13l-F (t_0bc69b33): 11 building-block tiles, ids 15..25. All FULLY
+	# OPAQUE (leaf_probe alpha law: only the LEAF column may carry alpha —
+	# glass is a pale translucent-LOOKING but opaque pane). W grows 240 -> 416,
+	# which re-shifts every tile's normalized U => capture_canopy re-blessed ONCE.
+	Blocks.Id.PLANKS: "res://assets/textures/planks.png",
+	Blocks.Id.COBBLESTONE: "res://assets/textures/cobblestone.png",
+	Blocks.Id.GLASS: "res://assets/textures/glass.png",
+	Blocks.Id.BRICK: "res://assets/textures/brick.png",
+	Blocks.Id.STONE_BRICKS: "res://assets/textures/stone_bricks.png",
+	Blocks.Id.SANDSTONE: "res://assets/textures/sandstone.png",
+	Blocks.Id.GRAVEL: "res://assets/textures/gravel.png",
+	Blocks.Id.OBSIDIAN: "res://assets/textures/obsidian.png",
+	Blocks.Id.IRON_BLOCK: "res://assets/textures/iron_block.png",
+	Blocks.Id.GOLD_BLOCK: "res://assets/textures/gold_block.png",
+	Blocks.Id.DIAMOND_BLOCK: "res://assets/textures/diamond_block.png",
 }
 static var _tex: ImageTexture = null
 

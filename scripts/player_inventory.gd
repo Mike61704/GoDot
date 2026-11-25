@@ -359,7 +359,9 @@ func save_data() -> Dictionary:
 		var s: Dictionary = _slots[i]
 		if not s.is_empty():
 			slots_out.append({"i": i, "id": int(s["id"]), "n": int(s["count"])})
-	return {"v": 1, "sel": _selected, "creative": _creative, "slots": slots_out}
+	# M13l-F (t_0bc69b33): payload v2 -- slot id 15 is PLANKS now. v1 payloads
+	# (torch era) stored the torch as block id 15; load_data remaps ONLY v1.
+	return {"v": 2, "sel": _selected, "creative": _creative, "slots": slots_out}
 
 
 func load_data(d: Dictionary) -> void:
@@ -367,7 +369,8 @@ func load_data(d: Dictionary) -> void:
 	_creative = false
 	if d.is_empty():
 		return
-	if int(d.get("v", 0)) != 1:
+	var ver := int(d.get("v", 0))
+	if ver < 1 or ver > 2:
 		return  # unknown version: fresh start (documented policy)
 	_selected = clampi(int(d.get("sel", 0)), 0, HOTBAR_SIZE - 1)
 	_creative = bool(d.get("creative", false))
@@ -380,7 +383,8 @@ func load_data(d: Dictionary) -> void:
 		# M13l-G MIGRATION: pre-migration saves hold the torch as BLOCK id 15
 		# (it was never a real voxel). 15 is no longer a block and no item uses
 		# it -> remap to the torch ITEM so hotbar + drops keep working.
-		if id == 15:
+		# M13l-F: id 15 is PLANKS in v2 payloads -- remap fires ONLY for v1.
+		if ver == 1 and id == 15:
 			id = Items.find_entity("torch")
 		if idx < 0 or idx >= TOTAL_SLOTS or id <= 0 or n <= 0:
 			continue

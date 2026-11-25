@@ -24,7 +24,14 @@ const OUT := "res://artifacts/canopy_capture.png"
 # which shifts every tile's normalized U (uv_of divides by W) -> leaf-boundary
 # pixels move. Composition/metrics unchanged (canopy_ok, grain_ok). A torch->item
 # migration would return W to 240 and restore the prior sha.
-const PIN_SHA := "364a38b4781c0109b900d5d483646d178d6945b02e334471846261bc95b2f346"
+# RE-BLESSED M13l-G (t_897290ff): the torch->item migration landed exactly as
+# predicted -- W back to 240, this pin restored to the pre-M13l value.
+# RE-BLESSED M13l-F (t_0bc69b33, 11-25): 11 building-block tiles (ids 15..25)
+# grew the atlas W 240->416 -> every tile's normalized U shifts again -> new
+# pixels. Worldgen untouched (ids 1..7 only), so composition/metrics are the
+# same scene: leaf_frac 0.4208 > 0.12, grain_ok, canopy_ok. sha byte-identical
+# across two --force-serial runs before blessing.
+const PIN_SHA := "316a364c414118bbea9d3e333746718ea07f5c605edfb0cd86eb194eac2d5bae"
 # Sanity bands (the sha pin is the real regression guard; these just reject a
 # degenerate black/flat frame and keep the canopy+sky composition honest).
 const SKY_MIN := 0.05

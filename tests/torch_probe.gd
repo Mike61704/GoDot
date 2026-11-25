@@ -41,9 +41,11 @@ func _init() -> void:
 	#    "only LEAF carries atlas alpha" law now passes without the opaque
 	#    torch.png workaround; the item icon lives OUTSIDE the atlas)
 	var img := TexturesAtlas.build_image()
-	print("P4_ATLAS w=%d h=%d count=%d (want w=240, count=15)" % [
+	# M13l-F (t_0bc69b33): 11 building-block tiles joined the atlas
+	# (W 240->416, COUNT 15->26). Bump this pin with the next atlas batch.
+	print("P4_ATLAS w=%d h=%d count=%d (want w=416, count=26)" % [
 		img.get_width(), img.get_height(), Blocks.COUNT])
-	ok = ok and img.get_width() == 240 and Blocks.COUNT == 15
+	ok = ok and img.get_width() == 416 and Blocks.COUNT == 26
 
 	# 4) Inventory helpers on the item id
 	var inv := PlayerInventory.new()
@@ -63,6 +65,11 @@ func _init() -> void:
 	var s0: Dictionary = inv2.hotbar_display()[0]
 	print("P5B_MIGRATE slot0=%s (want id=%d n=3)" % [str(s0), tid])
 	ok = ok and int(s0["id"]) == tid and int(s0["count"]) == 3
+	# M13l-F: a v2 payload's id 15 is PLANKS -- must NOT remap to the torch.
+	inv2.load_data({"v": 2, "slots": [{"i": 0, "id": 15, "n": 4}]})
+	var s0b: Dictionary = inv2.hotbar_display()[0]
+	print("P5B2_V2PLANK slot0=%s (want id=15 n=4)" % str(s0b))
+	ok = ok and int(s0b["id"]) == 15 and int(s0b["count"]) == 4
 	inv2.free()
 
 	# 6) Raycast targets a torch cell (AIR voxel) only when torch_stop is set
@@ -119,6 +126,61 @@ func _init() -> void:
 	print("P9_LIST %s (want [[1,2,3],[5,5,5],[10,20,30]])" % str(lst))
 	ok = ok and str(lst) == str([[1, 2, 3], [5, 5, 5], [10, 20, 30]])
 	wr.free()
+
+	# 11) M13l-F (t_0bc69b33) VERSION GATE: byte 15 is PLANKS (id 15) now, so
+	# the legacy torch migration must fire ONLY for v1 region files. Without
+	# this gate, freshly placed planks silently turn into torches on reload.
+	var wr2 := WorldRoot.new()
+	var rd_v2 := WorldGen.generate_region(1337, 0, 0)
+	var b2: PackedByteArray = rd_v2["blocks"]
+	var hm2: PackedByteArray = rd_v2["heightmap"]
+	var tyy := int(hm2[5 + 9 * 256])
+	var tcell11 := Vector3i(5, tyy, 9)
+	var idx2 := (5 << 6) + (9 << 14) + tyy
+	b2[idx2] = 15  # a placed plank in a v2-era region (no version key = current)
+	# moved == 0 here, so the gate path never touches _rmeta -- no mount needed.
+	wr2._spawn_torches_in_region(Vector2i(0, 0), rd_v2)
+	print("P11_V2GATE voxel=%d torch_cell=%s (want 15, false)" % [
+		int(b2[idx2]), str(wr2._torch_cells.has(tcell11))])
+	ok = ok and int(b2[idx2]) == 15 and not wr2._torch_cells.has(tcell11)
+	# v1 file: the same byte migrates to AIR + world cell
+	var rd_v1 := WorldGen.generate_region(1337, 0, 0)
+	rd_v1["version"] = 1  # simulate a torch-era file loaded from disk
+	var b1: PackedByteArray = rd_v1["blocks"]
+	b1[idx2] = 15
+	# moved > 0 here: _spawn_torches_in_region marks the region dirty, so the
+	# _rmeta entry must exist (same shape _register_region writes, line 1644).
+	wr2._rmeta[Vector2i(0, 0)] = {"dirty": false, "src": "probe", "node": null, "cols": []}
+	wr2._spawn_torches_in_region(Vector2i(0, 0), rd_v1)
+	print("P11B_V1GATE voxel=%d torch_cell=%s (want 0, true)" % [
+		int(b1[idx2]), str(wr2._torch_cells.has(tcell11))])
+	ok = ok and int(b1[idx2]) == 0 and wr2._torch_cells.has(tcell11)
+	# RegionIO stamps v2 on save and byte 15 survives the round-trip; a v1
+	# file still loads (Mike's existing worlds are not orphaned by the bump).
+	var pv2 := "user://m13l_f_v2.gdr"
+	var pv1 := "user://m13l_f_v1.gdr"
+	var rd_rt := WorldGen.generate_region(1337, 0, 0)
+	rd_rt["blocks"][(5 << 6) + (9 << 14) + int(rd_rt["heightmap"][5 + 9 * 256])] = 15
+	var rt_rc := RegionIO.save_region(pv2, rd_rt)  # -> int error code (OK == 0)
+	var rt_ok := rt_rc == OK
+	var back2 := RegionIO.load_region(pv2)
+	print("P11C_IO saved=%s version=%s byte15=%s (want true, 2, 15)" % [
+		str(rt_ok), str(int(back2.get("version", 0))), str(int(back2.get("blocks", PackedByteArray())[idx2]))])
+	ok = ok and rt_ok and int(back2.get("version", 0)) == 2 and int(back2.get("blocks", PackedByteArray())[idx2]) == 15
+	var raw := FileAccess.get_file_as_bytes(pv2)
+	raw[4] = 1  # rewind the version byte -> legacy file
+	var f1 := FileAccess.open(pv1, FileAccess.WRITE)
+	if f1 != null:
+		f1.store_buffer(raw)
+		f1 = null
+	var back1 := RegionIO.load_region(pv1)
+	print("P11D_V1READ version=%s empty=%s (want 1, false)" % [
+		str(int(back1.get("version", 0))), str(back1.is_empty())])
+	ok = ok and int(back1.get("version", 0)) == 1 and not back1.is_empty()
+	for fpath in [pv2, pv1]:
+		if FileAccess.file_exists(fpath):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(fpath))
+	wr2.free()
 	av.free()
 
 	print("TORCH_PROBE %s" % ("OK" if ok else "FAIL"))

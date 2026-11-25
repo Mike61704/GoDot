@@ -33,10 +33,30 @@ enum Id {
 	# world-level entities persisted in player_save.json, never region bytes.
 	# Removing it returns the atlas to W=240 and restores the pre-M13l canopy
 	# pin. Legacy region byte 15 is migrated to AIR + entity on region load.
+	# ---- M13l-F (t_0bc69b33): 11 new full-cube building blocks, ids 15..25.
+	# Batched into ONE atlas growth (ITEMS_PLAN §2): W 240 -> 416, canopy pin
+	# re-blessed ONCE. Worldgen still emits ids 1..7 only, so region bytes +
+	# persist/stream/ghost/save geometry masters stay byte-identical — only
+	# player-placed cells carry the new byte values.
+	# ID-15 COORDINATION: byte 15 is ALSO the legacy torch byte (see above).
+	# PLANKS now legitimately owns it, so the legacy migration is version-gated
+	# (region files v1 = torch era -> migrate; v2+ = 15 is planks -> leave).
+	# Same gate on the inventory slot remap (player_inventory, payload v2).
+	PLANKS,          # 15 oak planks (was the legacy torch byte — see note)
+	COBBLESTONE,     # 16
+	GLASS,           # 17 opaque pale pane (atlas alpha law: only LEAF has alpha)
+	BRICK,           # 18
+	STONE_BRICKS,    # 19
+	SANDSTONE,       # 20
+	GRAVEL,          # 21
+	OBSIDIAN,        # 22
+	IRON_BLOCK,      # 23
+	GOLD_BLOCK,      # 24
+	DIAMOND_BLOCK,   # 25
 }
 
-const COUNT := 15  # ids 0..14 INCLUSIVE (M13l-G removes TORCH=15). COUNT is
-# array SIZE here: air 0 + stone..orange flower 14 = 15 kinds.
+const COUNT := 26  # ids 0..25 INCLUSIVE (M13l-F adds 15..25). COUNT is array
+# SIZE here: air 0 + grass..flower_orange 14 + planks..diamond_block 25.
 
 ## Plant ids rendered as crossed quads instead of cubes (mesher branch).
 const PLANT_MIN := Id.GRASS_TUFT
@@ -46,9 +66,14 @@ const NAMES: PackedStringArray = [
 	"air", "grass", "dirt", "stone", "sand", "water", "log", "leaf", "sapling",
 	"grass_tuft", "flower_red", "flower_blue", "flower_yellow", "flower_pink",
 	"flower_orange",
+	# M13l-F building blocks (drop = self via PlayerInventory.resolve_drop `_`)
+	"planks", "cobblestone", "glass", "brick", "stone_bricks", "sandstone",
+	"gravel", "obsidian", "iron_block", "gold_block", "diamond_block",
 ]
 
 # Indexed by Id. RGB + alpha (water is semi-transparent for the mesher later).
+# M13l-F: the new palettes are LIGHT multipliers — the tile art carries the
+# material color, the palette only tints/shades it (same split as stone).
 const PALETTE: Array[Color] = [
 	Color(0, 0, 0, 0),          # air
 	Color(0.35, 0.60, 0.26),    # grass
@@ -67,16 +92,32 @@ const PALETTE: Array[Color] = [
 	Color(0.92, 0.79, 0.24),    # flower_yellow
 	Color(0.90, 0.48, 0.70),    # flower_pink
 	Color(0.92, 0.53, 0.18),    # flower_orange
+	# M13l-F: light multipliers over fully-colored 16x16 tile art.
+	Color(0.72, 0.62, 0.45),    # planks (warm oak)
+	Color(0.62, 0.62, 0.64),    # cobblestone (neutral gray, like stone)
+	Color(0.80, 0.88, 0.92),    # glass (pale blue-white; OPAQUE tile, alpha law)
+	Color(0.72, 0.45, 0.38),    # brick (terracotta)
+	Color(0.66, 0.66, 0.68),    # stone_bricks (neutral gray masonry)
+	Color(0.82, 0.76, 0.55),    # sandstone (tan layers)
+	Color(0.60, 0.57, 0.53),    # gravel (warm gray pebbles)
+	Color(0.30, 0.24, 0.36),    # obsidian (deep purple-black)
+	Color(0.85, 0.85, 0.88),    # iron_block (bright neutral metal)
+	Color(0.90, 0.78, 0.35),    # gold_block (yellow metal)
+	Color(0.55, 0.85, 0.88),    # diamond_block (cyan gem metal)
 ]
 
 # ASCII symbols for debug dumps (tests, dev HUD).
-const CHARS: String = ".gd#s~l*tfRBYPW"  # f=tuft, R/B/Y/P/W(ild orange) flowers (M13l-G: torch left the grid)
+# M13l-F: p=planks c=cobblestone G=glass b=brick B=stone_bricks S=sandstone
+# v=gravel (V-oid pebbles) o=obsidian I=iron A=gold (Aurum) D=diamond.
+const CHARS: String = ".gd#s~l*tfRBYPWpcGbBSvoIAD"  # 26 chars, id-indexed
 
 ## M9 (t_b6f138cb): hold-to-mine break times in SECONDS, per block class.
 ## Flat constants table = the single source of truth the gate hashes.
 ## M10 tool-speed hook: break_time() is the ONE place mining reads these —
 ## a tool multiplier divides the return value (see docs/M9_HANDOFF.md).
 ## Water is n/a (not breakable) and returns -1.
+## M13l-F: new blocks on the existing scale (stone 1.2 / log 0.9 / dirt 0.5);
+## obsidian is the slowest thing in the world, glass the fastest solid.
 const BREAK_TIME: Dictionary = {
 	"grass": 0.5,
 	"dirt": 0.5,
@@ -90,6 +131,18 @@ const BREAK_TIME: Dictionary = {
 	"grass_tuft": 0.05,
 	"flower_red": 0.05, "flower_blue": 0.05, "flower_yellow": 0.05,
 	"flower_pink": 0.05, "flower_orange": 0.05,
+	# M13l-F building blocks
+	"planks": 0.8,
+	"cobblestone": 1.2,
+	"glass": 0.3,
+	"brick": 1.3,
+	"stone_bricks": 1.2,
+	"sandstone": 1.0,
+	"gravel": 0.5,
+	"obsidian": 2.5,
+	"iron_block": 1.8,
+	"gold_block": 1.5,
+	"diamond_block": 1.8,
 }
 
 ## M9: break-chip particle count per block id (gate: spawn count == table).
@@ -105,6 +158,19 @@ const PARTICLE_COUNT: Dictionary = {
 	"grass_tuft": 12,
 	"flower_red": 8, "flower_blue": 8, "flower_yellow": 8,
 	"flower_pink": 8, "flower_orange": 8,
+	# M13l-F: chunky masonry/wood = stone-class 20; glass = fine 12;
+	# loose gravel/sandstone = sand-class 24; metal/gem blocks = dense 16.
+	"planks": 20,
+	"cobblestone": 20,
+	"glass": 12,
+	"brick": 20,
+	"stone_bricks": 20,
+	"sandstone": 22,
+	"gravel": 24,
+	"obsidian": 16,
+	"iron_block": 16,
+	"gold_block": 16,
+	"diamond_block": 16,
 }
 
 ## M9: crack overlay stages (deterministic 10-stage pattern).
@@ -130,6 +196,9 @@ static func char_of(id: int) -> String:
 ## face into buried rock / open sky. Emitting those faces means a leaf hole
 ## reveals the leaf (or solid block) actually behind it. Collision is UNAFFECTED
 ## — is_solid(LEAF) stays true (below), so leaves remain solid blocks (ruling).
+## M13l-F: every new block is a FULLY OPAQUE cube (glass included — its tile
+## is an opaque pale pane, so neighbour faces cull against it exactly like
+## MC glass). The default below already covers ids 15..25: no change needed.
 static func is_opaque(id: int) -> bool:
 	return id != Id.AIR and id != Id.WATER and id != Id.LEAF and not is_plant(id)
 
@@ -139,6 +208,7 @@ static func is_opaque(id: int) -> bool:
 ## mesher cull — see-through is a RENDER property (atlas alpha + scissor),
 ## solidity is a GAMEPLAY property (Mike 11-23 07:20 ruling). The two are
 ## deliberately decoupled: is_opaque drives faces, is_solid drives collision.
+## M13l-F: all 11 new blocks are solid cubes (default covers them).
 static func is_solid(id: int) -> bool:
 	return id != Id.AIR and id != Id.WATER and not is_plant(id)
 
@@ -173,6 +243,18 @@ static func break_time(id: int) -> float:
 		Id.SAPLING: return 0.1
 		Id.GRASS_TUFT, Id.FLOWER_RED, Id.FLOWER_BLUE, Id.FLOWER_YELLOW, \
 		Id.FLOWER_PINK, Id.FLOWER_ORANGE: return 0.05  # M11: plants pop
+		# M13l-F building blocks (values == BREAK_TIME table, kept in lockstep)
+		Id.PLANKS: return 0.8
+		Id.COBBLESTONE: return 1.2
+		Id.GLASS: return 0.3
+		Id.BRICK: return 1.3
+		Id.STONE_BRICKS: return 1.2
+		Id.SANDSTONE: return 1.0
+		Id.GRAVEL: return 0.5
+		Id.OBSIDIAN: return 2.5
+		Id.IRON_BLOCK: return 1.8
+		Id.GOLD_BLOCK: return 1.5
+		Id.DIAMOND_BLOCK: return 1.8
 		_: return -1.0
 
 static func break_time_name(id: int) -> String:
@@ -183,17 +265,35 @@ static func break_time_name(id: int) -> String:
 		Id.SAND: return "sand"
 		Id.LOG: return "wood"
 		Id.LEAF: return "leaf"
+		# M13l-F: keys match the BREAK_TIME table entries added above.
+		Id.PLANKS: return "planks"
+		Id.COBBLESTONE: return "cobblestone"
+		Id.GLASS: return "glass"
+		Id.BRICK: return "brick"
+		Id.STONE_BRICKS: return "stone_bricks"
+		Id.SANDSTONE: return "sandstone"
+		Id.GRAVEL: return "gravel"
+		Id.OBSIDIAN: return "obsidian"
+		Id.IRON_BLOCK: return "iron_block"
+		Id.GOLD_BLOCK: return "gold_block"
+		Id.DIAMOND_BLOCK: return "diamond_block"
 		_: return "water"
 
 ## M13l: the tool type that grants a mining-speed bonus on this block ("" = hand
 ## only, no tool helps). Minecraft-style affinity: pickaxe on stone, axe on wood,
 ## shovel on dirt/sand/grass. world_root's hold-to-mine reads this to apply the
 ## held tool's speed multiplier (data-driven, see docs/ITEMS_PLAN.md §5).
+## M13l-F: MC affinity for the new blocks — pickaxe on every stone/metal,
+## axe on planks, shovel on gravel; glass is a hand block (no correct tool).
 static func required_tool(id: int) -> String:
 	match id:
 		Id.STONE: return "pickaxe"
 		Id.LOG: return "axe"
 		Id.DIRT, Id.GRASS, Id.SAND: return "shovel"
+		Id.PLANKS: return "axe"
+		Id.COBBLESTONE, Id.BRICK, Id.STONE_BRICKS, Id.SANDSTONE, \
+		Id.OBSIDIAN, Id.IRON_BLOCK, Id.GOLD_BLOCK, Id.DIAMOND_BLOCK: return "pickaxe"
+		Id.GRAVEL: return "shovel"
 		_: return ""
 
 ## M9: break-chip particle count for block id (0 = none).
@@ -205,6 +305,18 @@ static func particle_count(id: int) -> int:
 		Id.SAND: return 24
 		Id.LOG: return 20
 		Id.LEAF: return 16
+		# M13l-F (values == PARTICLE_COUNT table)
+		Id.PLANKS: return 20
+		Id.COBBLESTONE: return 20
+		Id.GLASS: return 12
+		Id.BRICK: return 20
+		Id.STONE_BRICKS: return 20
+		Id.SANDSTONE: return 22
+		Id.GRAVEL: return 24
+		Id.OBSIDIAN: return 16
+		Id.IRON_BLOCK: return 16
+		Id.GOLD_BLOCK: return 16
+		Id.DIAMOND_BLOCK: return 16
 		_: return 0
 
 ## M9: crack stage 0..9 from hold elapsed t and break_time bt.

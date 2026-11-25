@@ -687,13 +687,14 @@ func _m9_tick(delta: float) -> void:
 		if not scripted_drive:
 			if _inventory.count_of(Blocks.Id.TORCH) <= 0:
 				_inventory.add(Blocks.Id.TORCH, 1)
-			# M13l: example non-block items to exercise the item framework on
-			# launch — stick (material) + wooden pickaxe (tool with held model).
-			if _inventory.count_of(100) <= 0:
-				_inventory.add(100, 1)
-			if _inventory.count_of(101) <= 0:
-				_inventory.add(101, 1)
-			_inventory.select_item(101)
+			# M13l: showcase starter kit exercising the item framework on launch
+			# (interactive-only, never in scripted/battery runs). One representative
+			# tool/weapon/armor/material per hotbar slot so the new items are visible
+			# without opening a menu. Iron tier reads best against the world.
+			for _sid in [103, 108, 113, 202, 254, 302, 304, 100]:
+				if _inventory.count_of(_sid) <= 0:
+					_inventory.add(_sid, 1)
+			_inventory.select_item(103)
 			_inventory.mark_dirty()
 			print("WR M13L_GRANT slot=%d held=%d" % [_inventory.selected_index(), _inventory.selected_id()])
 	# M10: world drops bob/attract/pickup (interactive-only; _drops empty

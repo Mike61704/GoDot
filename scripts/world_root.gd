@@ -152,6 +152,9 @@ var build_ms := 0.0                     # legacy: sync window build time
 var _cols := {}                         # Vector2i world-chunk-col -> {mi, cs, node, cell}
 var _torch_root: Node3D = null          # M13l: container for placed-torch entities
 var _torch_entities := {}               # M13l: Vector3i cell -> Node3D (model + light)
+var _torch_cells := {}                  # M13l-G: Vector3i -> true WORLD-level torch
+                                        # list (the persisted truth; entities are its
+                                        # live subset inside registered regions)
 var _torch_flicker_t := 0.0             # M13l: placed-torch flicker clock
 # M9 (t_b6f138cb): first-person arm + hold-to-mine + crack + particles.
 # Spawned ONLY on the interactive path (show_hud == true) so every
@@ -382,6 +385,7 @@ func _ready() -> void:
 			_register_region(c00, r00, _last_src)
 		rd = regions[c00]
 		worlds_ref = regions          # static ray sampling sees all loaded regions
+		torch_cells_ref = _torch_cells  # M13l-G: static DDA sees torch cells too
 		_build_environment()
 	else:
 		# ---- legacy M2 path, semantics frozen ----
@@ -423,6 +427,18 @@ func _ready() -> void:
 				var _sdi: int = _st.get("day", -1)
 				if _sdi >= 0:
 					_day = _sdi
+				# M13l-G: restore the WORLD-level torch list (item 116 entities,
+				# never region bytes). Cells whose region is already registered
+				# spawn now; the rest spawn as their regions mount.
+				var _tl: Variant = _st.get("torches", null)
+				if _tl is Array:
+					for e in _tl:
+						if e is Array and e.size() == 3:
+							_torch_cells[Vector3i(int(e[0]), int(e[1]), int(e[2]))] = true
+					for _tp in _torch_cells:
+						if regions.has(Vector2i(_tp.x >> 8, _tp.z >> 8)):
+							_make_torch_entity(_tp)
+					print("M13LG_TORCH loaded=%d" % _torch_cells.size())
 				print("M13F_RESUME pos=%s yaw=%.2f pitch=%.2f time=%.3f day=%d" % [str(sp), _m13f_yaw, _m13f_pitch, _time, _day])
 		if streaming and not spawn_valid and not _m13f_resumed and sp.x < 0.0:
 			# non-1337 seeds may lack the corridor predicate's perfect flat
@@ -612,7 +628,7 @@ func _inventory_save_if_dirty() -> void:
 		# refreshes the resume position, not just the inventory.
 		var _tp: Variant = player.position if player != null else null
 		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr, _time, _day)
+		_inventory.save_to_disk("", _tp, _tr, _time, _day, _torch_save_list())
 		print("M10_INV_SAVE slots=%d" % _inventory.save_data()["slots"].size())
 
 
@@ -685,8 +701,9 @@ func _m9_tick(delta: float) -> void:
 		# no captured() gate). Gated on not scripted_drive so headless gates/pins
 		# never see the extra item. T still toggles it on/off in-game.
 		if not scripted_drive:
-			if _inventory.count_of(Blocks.Id.TORCH) <= 0:
-				_inventory.add(Blocks.Id.TORCH, 1)
+			var _tid := Items.find_entity("torch")  # M13l-G: torch is item 116 now
+			if _tid > 0 and _inventory.count_of(_tid) <= 0:
+				_inventory.add(_tid, 1)
 			# M13l: showcase starter kit exercising the item framework on launch
 			# (interactive-only, never in scripted/battery runs). One representative
 			# tool/weapon/armor/material per hotbar slot so the new items are visible
@@ -728,7 +745,7 @@ func _m9_tick(delta: float) -> void:
 	var cam9 := player.get_node("Camera3D") as Camera3D
 	var ray: Dictionary = {}
 	if cam9 != null:
-		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true)
+		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true, true)
 	if creative and held and not ray.is_empty():
 		var cc: Vector3i = ray["block"]
 		var cid := get_block_world(cc.x, cc.y, cc.z)
@@ -741,11 +758,23 @@ func _m9_tick(delta: float) -> void:
 			_mine_block_id = cid
 			_break_mine(cc, cid)
 			_mine_cell = Vector3i(-999999, -999999, -999999)
+		elif cc.y > 0 and _torch_cells.has(cc):
+			# M13l-G: creative one-click break of a torch ENTITY (AIR voxel).
+			_mine_t = 0.0
+			_mine_cell = cc
+			_mine_block_id = -1
+			_break_mine(cc, -1)
+			_mine_cell = Vector3i(-999999, -999999, -999999)
 		return
 	if held and not ray.is_empty():
 		var cell: Vector3i = ray["block"]
 		var block_id := get_block_world(cell.x, cell.y, cell.z)
-		if block_id > 0 and block_id != Blocks.Id.WATER and cell.y > 0:
+		# M13l-G: a torch entity occupies an AIR cell — breakable like any
+		# target (TORCH_BREAK_TIME), but no region byte ever changes. The -1
+		# sentinel in _mine_block_id keeps the "== 0 means fresh mine"
+		# re-target law intact (block_id 0 would re-arm the timer every tick).
+		var torch_cell := _torch_cells.has(cell)
+		if cell.y > 0 and (torch_cell or (block_id > 0 and block_id != Blocks.Id.WATER)):
 			# MIKE DESIGN LAW (M9 sheet): everything breakable EXCEPT the
 			# y=0 floor shell — the world floor is one layer thick, so
 			# punching it opens a hole into unloaded void (fall forever).
@@ -756,7 +785,7 @@ func _m9_tick(delta: float) -> void:
 				# when the crosshair cell changed, not when the same cell
 				# became a fresh block face after collapse.
 				_mine_cell = cell
-				_mine_block_id = block_id
+				_mine_block_id = -1 if torch_cell else block_id
 				_mine_t = 0.0
 				_mine_n = ray["normal"]
 				_crack_stage = 0
@@ -764,7 +793,7 @@ func _m9_tick(delta: float) -> void:
 			_mine_t += delta
 			# Update crack overlay stage from hold progress (centralized in
 			# Blocks.crack_stage — the gate's source of truth).
-			var bt := Blocks.break_time(block_id)
+			var bt := TORCH_BREAK_TIME if torch_cell else Blocks.break_time(block_id)
 			# M13l: data-driven mining speed (Mike 11-24 "functioning good"). A
 			# held tool whose target matches the block's required tool divides the
 			# break time by its speed (Minecraft feel: right tool = fast). Bare
@@ -821,21 +850,29 @@ func _mine_cancel() -> void:
 ## A block's break_time was reached: break it + fire break particles.
 func _break_mine(cell: Vector3i, block_id: int) -> void:
 	var n := _mine_n
-	# Actually break the block via the existing edit path.
-	# M9-FIX (orchestrator): edit_block's real signature is (x, y, z, id).
-	edit_block(cell.x, cell.y, cell.z, Blocks.Id.AIR)
-	# M11b UPROOT LAW (Mike 11-22: plants must not float): when a SOLID
-	# support breaks, a plant rooted directly above it breaks too —
-	# world-gen never stacks plants (scatter writes one per column top),
-	# so one look-up is complete, no recursion. Re-entrancy guard: the
-	# recursive _break_mine skips this block (block_id is a plant).
-	if not Blocks.is_plant(block_id):
-		var up := get_block_world(cell.x, cell.y + 1, cell.z)
-		if Blocks.is_plant(up):
-			var nsv := _mine_n
-			_mine_n = Vector3i(0, 0, 0)
-			_break_mine(cell + Vector3i.UP, up)
-			_mine_n = nsv
+	# M13l-G: a torch is an ENTITY in an AIR cell (block_id 0, or the -1
+	# creative sentinel). Breaking it despawns the entity + drops the torch
+	# ITEM — no region byte is ever touched, so the persist/stream masters
+	# stay byte-identical with torches in the world.
+	var torch := block_id < 0 or _torch_cells.has(cell)
+	if torch:
+		_break_torch_cell(cell)
+	else:
+		# Actually break the block via the existing edit path.
+		# M9-FIX (orchestrator): edit_block's real signature is (x, y, z, id).
+		edit_block(cell.x, cell.y, cell.z, Blocks.Id.AIR)
+		# M11b UPROOT LAW (Mike 11-22: plants must not float): when a SOLID
+		# support breaks, a plant rooted directly above it breaks too —
+		# world-gen never stacks plants (scatter writes one per column top),
+		# so one look-up is complete, no recursion. Re-entrancy guard: the
+		# recursive _break_mine skips this block (block_id is a plant).
+		if not Blocks.is_plant(block_id):
+			var up := get_block_world(cell.x, cell.y + 1, cell.z)
+			if Blocks.is_plant(up):
+				var nsv := _mine_n
+				_mine_n = Vector3i(0, 0, 0)
+				_break_mine(cell + Vector3i.UP, up)
+				_mine_n = nsv
 	# Fire break-particles at the block center, colored from the palette.
 	if _particles != null:
 		var center := Vector3(float(cell.x) + 0.5, float(cell.y) + 0.5, float(cell.z) + 0.5)
@@ -843,7 +880,7 @@ func _break_mine(cell: Vector3i, block_id: int) -> void:
 		# Color the chips from the block palette (deterministic per block id).
 		# Tint the shared chip material albedo so every emitted chip reads as
 		# the broken block's color (gate verifies COUNT + colors).
-		var col := Blocks.color(block_id)
+		var col := TORCH_CHIP_COLOR if torch else Blocks.color(block_id)
 		if _chip_mat != null:
 			_chip_mat.albedo_color = col
 		_particles.restart()
@@ -1419,7 +1456,7 @@ static func _col_along_path(rdata: Dictionary, x: int, z: int, t_ref: int) -> bo
 ## non-solid but TARGETABLE (plants=true) for mine/place/aim paths only;
 ## movement + every legacy caller keep the solid-only law untouched.
 static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float,
-		plants: bool = false) -> Dictionary:
+		plants: bool = false, torch_stop: bool = false) -> Dictionary:
 	if dir.length_squared() < 1e-12 or (worlds_ref.is_empty() and rd_static.is_empty()):
 		return {}
 	var d := dir.normalized()
@@ -1436,7 +1473,11 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float,
 	var tmax_y := INF if d.y == 0.0 else ((by + (1.0 if sy > 0 else 0.0)) - from.y) / d.y
 	var tmax_z := INF if d.z == 0.0 else ((bz + (1.0 if sz > 0 else 0.0)) - from.z) / d.z
 	var b0 := _sample_world(bx, by, bz)
-	if b0 >= 0 and (Blocks.is_solid(b0) or (plants and Blocks.is_plant(b0)) or b0 == Blocks.Id.TORCH):
+	# M13l-G: a torch entity occupies a cell that is otherwise AIR. The DDA
+	# targets it via the live world's cell set (torch_cells_ref mirrors the
+	# worlds_ref static pattern); torch_stop opts in, legacy callers unaffected.
+	if (b0 >= 0 and (Blocks.is_solid(b0) or (plants and Blocks.is_plant(b0)))) \
+			or (torch_stop and b0 >= 0 and torch_cells_ref.has(Vector3i(bx, by, bz))):
 		return {"block": Vector3i(bx, by, bz), "normal": Vector3i.ZERO, "dist": 0.0}
 	for _it in 512:  # M6e1: 128 could not see ~100+ blocks over hilly air
 		var axis := 0
@@ -1461,7 +1502,8 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float,
 		if t > max_dist:
 			return {}
 		var id := _sample_world(bx, by, bz)
-		if id >= 0 and (Blocks.is_solid(id) or (plants and Blocks.is_plant(id)) or id == Blocks.Id.TORCH):
+		if (id >= 0 and (Blocks.is_solid(id) or (plants and Blocks.is_plant(id)))) \
+				or (torch_stop and id >= 0 and torch_cells_ref.has(Vector3i(bx, by, bz))):
 			var nrm := Vector3i.ZERO
 			match axis:
 				0: nrm = Vector3i(-sx, 0, 0)
@@ -1477,6 +1519,10 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float,
 # region-local, which is identity for region (0,0) — so M2 behavior verbatim).
 static var rd_static: Dictionary = {}
 static var worlds_ref: Dictionary = {}
+# M13l-G: the live world's torch-cell set (Vector3i -> true). Mirrors the
+# worlds_ref pattern: assigned by reference at streaming boot, so the static
+# DDA can TARGET torch entities (AIR cells) when torch_stop is requested.
+static var torch_cells_ref: Dictionary = {}
 
 static func set_ray_world(rdata: Dictionary) -> void:
 	rd_static = rdata
@@ -2321,12 +2367,8 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 	# pinned drop table.
 	if _inventory != null and id == Blocks.Id.AIR and _pre != Blocks.Id.AIR:
 		_spawn_block_drop(Vector3i(x, y, z), _pre)
-	# M13l: placed-torch entities (interactive-only; see _make_torch_entity).
-	if _inventory != null and not scripted_drive:
-		if id == Blocks.Id.TORCH:
-			_make_torch_entity(Vector3i(x, y, z))
-		elif _pre == Blocks.Id.TORCH:
-			_remove_torch_entity(Vector3i(x, y, z))
+	# M13l-G: torches left the voxel grid (item 116 -> entity, see the
+	# torch section) — edit_block no longer special-cases them.
 	if streaming:
 		_rmeta[cell]["dirty"] = true
 	for k in cols_local:
@@ -2370,11 +2412,12 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 		_ev(nwk, "MOUNTNOW-NB")
 
 
-# ---- M13l: placed-torch entities -------------------------------------------
-# A torch is NOT a voxel cube: TORCH is non-solid (walk-through, so it can light
-# a 1-wide tunnel without blocking it) + non-opaque (the mesher emits no faces
-# for it). What you see + what lights the area is a small model (stick + emissive
-# flame) + a warm OmniLight3D, spawned per torch cell here. Interactive-only
+# ---- M13l-G: placed-torch entities (torch = non-block ITEM 116) -----------
+# A torch is NOT a voxel cube: it left the block grid entirely (t_897290ff —
+# the fake Blocks.Id.TORCH grew the atlas to 256 and broke the leaf alpha
+# law; both hacks are gone). What you see + what lights the area is a small
+# model (stick + emissive flame) + a warm OmniLight3D, spawned per torch
+# CELL (world-level list, persisted in player_save.json). Interactive-only
 # (gated on _inventory != null and not scripted_drive) so headless gates/pins
 # never spawn entities or lights -> persist/stream/capture masters byte-identical.
 func _ensure_torch_root() -> Node3D:
@@ -2472,19 +2515,23 @@ func _remove_torch_entity(pos: Vector3i) -> void:
 
 
 func _spawn_torches_in_region(cell: Vector2i, rdata: Dictionary) -> void:
+	# M13l-G: torches are world-level entities (item 116), never region bytes.
+	# LEGACY MIGRATION first: pre-migration saves stored placed torches as
+	# voxel byte 15 (the old fake block). Convert them to AIR + world cells
+	# HERE, before any column of this region meshes (id 15 is no longer in
+	# Blocks — meshing it would draw a garbage cube). Worldgen never emits 15
+	# => the scan is a no-op for every fresh/pinned world (masters untouched).
+	var moved := _migrate_torch_voxels(cell, rdata)
+	if moved > 0:
+		_rmeta[cell]["dirty"] = true
+		if _inventory != null:
+			_inventory.mark_dirty()
+		print("WR M13LG_MIGRATE region=%s legacy_torch_voxels=%d" % [str(cell), moved])
 	if _inventory == null or scripted_drive:
-		return
-	var blocks: PackedByteArray = rdata.get("blocks", PackedByteArray())
-	if blocks.is_empty() or blocks.find(Blocks.Id.TORCH) < 0:
-		return  # fast C++ scan: no torches in this region
-	var bx := cell.x * 256
-	var bz := cell.y * 256
-	for i in blocks.size():
-		if blocks[i] == Blocks.Id.TORCH:
-			var y := i & 63
-			var x := bx + ((i >> 6) & 255)
-			var z := bz + ((i >> 14) & 255)
-			_make_torch_entity(Vector3i(x, y, z))
+		return  # entities are interactive-only (pin discipline)
+	for pos in _torch_cells:
+		if (pos.x >> 8) == cell.x and (pos.z >> 8) == cell.y:
+			_make_torch_entity(pos)
 
 
 func _remove_torches_in_region(cell: Vector2i) -> void:
@@ -2496,6 +2543,100 @@ func _remove_torches_in_region(cell: Vector2i) -> void:
 			doomed.append(pos)
 	for pos in doomed:
 		_remove_torch_entity(pos)
+
+
+# ---- M13l-G: torch = non-block ITEM (items/torch.json) placed as entity ----
+# The torch left the block grid (Blocks.Id.TORCH is gone; t_897290ff restores
+# the blessed 240-wide atlas). Placing the item records the cell in
+# _torch_cells — the WORLD-level truth, persisted in player_save.json as
+# "torches": [[x,y,z],...] next to pos/rot/time/day — and spawns the entity.
+# Breaking it despawns + drops the item. Region bytes never change, so the
+# persist/stream/ghost/save masters stay byte-identical with torches afloat.
+const TORCH_BREAK_TIME := 0.3   # was Blocks.BREAK_TIME["torch"] (M13l)
+const TORCH_CHIP_COLOR := Color(1.0, 0.62, 0.32)  # flame-brown break chips
+const LEGACY_TORCH_BYTE := 15   # pre-migration region byte (old Blocks.Id.TORCH)
+
+
+func _torch_supported(t: Vector3i) -> bool:
+	# MC-style support: solid below OR a solid horizontal neighbor (wall
+	# torch). y=0 floor-shell law keeps the world floor intact.
+	if t.y <= 0 or t.y >= CHUNKS_Y * 16:
+		return false
+	if Blocks.is_solid(get_block_world(t.x, t.y - 1, t.z)):
+		return true
+	for d in [Vector3i(1, 0, 0), Vector3i(-1, 0, 0), Vector3i(0, 0, 1), Vector3i(0, 0, -1)]:
+		if Blocks.is_solid(get_block_world(t.x + d.x, t.y, t.z + d.z)):
+			return true
+	return false
+
+
+func _place_torch(t: Vector3i) -> void:
+	_torch_cells[t] = true
+	if not scripted_drive:
+		_make_torch_entity(t)  # walkable: never blocks the player capsule
+	if _inventory != null:
+		_inventory.mark_dirty()  # autosave flushes the torches list
+
+
+func _break_torch_cell(pos: Vector3i) -> void:
+	if not _torch_cells.erase(pos):
+		return  # double-break guard (creative click + release race)
+	_remove_torch_entity(pos)
+	if _inventory != null:
+		_inventory.mark_dirty()
+		var tid := Items.find_entity("torch")
+		if tid > 0:
+			var drop := ItemDrop.new()
+			add_child(drop)
+			drop.setup(tid, 1, Vector3(float(pos.x) + 0.5, float(pos.y) + 0.55, float(pos.z) + 0.5))
+			_drops.append(drop)
+			print("M13LG_DROP item=%d at (%d,%d,%d)" % [tid, pos.x, pos.y, pos.z])
+
+
+func _try_break_torch(pos: Vector3i) -> bool:
+	if not _torch_cells.has(pos):
+		return false
+	_break_torch_cell(pos)
+	return true
+
+
+## Deterministic save list: [[x,y,z],...] sorted x,y,z (JSON order stable).
+func _torch_save_list() -> Array:
+	var out: Array = []
+	for pos in _torch_cells:
+		out.append([pos.x, pos.y, pos.z])
+	out.sort_custom(func(a, b): return [a[0], a[1], a[2]] < [b[0], b[1], b[2]])
+	return out
+
+
+## Legacy byte-15 -> world cell + AIR. Returns count moved. Pure data op:
+## runs for every registered region (a fresh worldgen region never contains
+## 15, so pinned worlds see zero change).
+func _migrate_torch_voxels(cell: Vector2i, rdata: Dictionary) -> int:
+	var blocks: PackedByteArray = rdata.get("blocks", PackedByteArray())
+	var hm: PackedByteArray = rdata.get("heightmap", PackedByteArray())
+	if blocks.is_empty():
+		return 0
+	var n := 0
+	var i := blocks.find(LEGACY_TORCH_BYTE)
+	while i >= 0:
+		var y := i & 63
+		var lx := (i >> 6) & 255
+		var lz := (i >> 14) & 255
+		blocks[i] = Blocks.Id.AIR
+		if not hm.is_empty():
+			# keep the column heightmap honest after clearing the voxel
+			var colbase := (lx << 6) + (lz << 14)
+			var top := 0
+			for yy in range(63, 0, -1):
+				if blocks[colbase + yy] != Blocks.Id.AIR:
+					top = yy
+					break
+			hm[lx + lz * 256] = top
+		_torch_cells[Vector3i(cell.x * 256 + lx, y, cell.y * 256 + lz)] = true
+		n += 1
+		i = blocks.find(LEGACY_TORCH_BYTE, i + 1)
+	return n
 
 
 func _build_environment() -> void:
@@ -2619,11 +2760,13 @@ func _unhandled_input(event: InputEvent) -> void:
 			var m9ray: Dictionary = {}
 			var cam9 := player.get_node("Camera3D") as Camera3D
 			if cam9 != null:
-				m9ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true)
+				m9ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true, true)
 			var skip_instant := false
 			if not m9ray.is_empty():
 				var c9: Vector3i = m9ray["block"]
-				var bt9 := Blocks.break_time(get_block_world(c9.x, c9.y, c9.z))
+				# M13l-G: a torch entity is hold-mined (TORCH_BREAK_TIME) like
+				# any breakable target, never click-instant on press.
+				var bt9 := TORCH_BREAK_TIME if _torch_cells.has(c9) else Blocks.break_time(get_block_world(c9.x, c9.y, c9.z))
 				# MIKE DESIGN LAW (M9): y=0 floor shell is UNBREAKABLE, via
 				# both the click-instant path and the hold-timer path.
 				if bt9 > 0.0 or c9.y == 0:
@@ -2687,19 +2830,21 @@ func _unhandled_input(event: InputEvent) -> void:
 			_inventory.mark_dirty()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == KEY_T:
-			# M13l: test-grant a torch. Already holding one -> T selects an empty slot
-			# to hide it (item kept); otherwise add a torch + select it. Toggles the
-			# held-torch view so Mike can A/B the warm light against no light.
-			if _inventory.selected_id() == Blocks.Id.TORCH:
+			# M13l-G: the torch is a non-block ITEM now (was Blocks.Id.TORCH).
+			# Test-grant one. Already holding one -> T selects an empty slot
+			# to hide it (item kept); otherwise add a torch + select it. Toggles
+			# the held-torch view so Mike can A/B the warm light against no light.
+			var tid := Items.find_entity("torch")
+			if _inventory.selected_id() == tid:
 				var fe := _inventory.first_empty_slot()
 				if fe >= 0:
 					_inventory.select_slot(fe)
 			else:
-				if _inventory.count_of(Blocks.Id.TORCH) <= 0:
-					_inventory.add(Blocks.Id.TORCH, 1)
-				_inventory.select_item(Blocks.Id.TORCH)
+				if _inventory.count_of(tid) <= 0:
+					_inventory.add(tid, 1)
+				_inventory.select_item(tid)
 			_inventory.mark_dirty()
-			print("WR M13L_TORCH held=%d selected=%d" % [_inventory.count_of(Blocks.Id.TORCH), _inventory.selected_id()])
+			print("WR M13L_TORCH held=%d selected=%d" % [_inventory.count_of(tid), _inventory.selected_id()])
 			get_viewport().set_input_as_handled()
 
 
@@ -2716,17 +2861,47 @@ func _apply_ray_edit(new_id: int) -> void:
 		return
 	if not streaming:
 		set_ray_world(rd)  # legacy single-region sampling (worlds_ref stays empty)
-	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH, true)
+	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH, true, true)
 	if hit.is_empty():
 		print("M6E_CLICK RAY_MISS dist=%.1f origin=%s" % [REACH, str(cam.global_position)])
 		return
 	var b: Vector3i = hit["block"]
 	print("M6E_CLICK RAY_HIT b=(%d, %d, %d) n=(%d, %d, %d) d=%.2f eye=%s" % [b.x, b.y, b.z, hit.get("normal", Vector3i.ZERO).x, hit.get("normal", Vector3i.ZERO).y, hit.get("normal", Vector3i.ZERO).z, float(hit.get("dist", 0.0)), str(_eye_pos())])
 	if new_id == Blocks.Id.AIR:
+		# M13l-G: breaking at a torch-entity cell despawns the entity (the
+		# voxel there is AIR — edit_block would be a no-op write).
+		if _try_break_torch(b):
+			print("WR M13LG_BREAK torch=(%d,%d,%d)" % [b.x, b.y, b.z])
+			return
 		edit_block(b.x, b.y, b.z, Blocks.Id.AIR)
 	else:
 		var n: Vector3i = hit["normal"]
 		var t := b + n
+		# M13l-G: "placeable" items (torch, props.place.entity) spawn an
+		# ENTITY, never a voxel. Walkable: the player-capsule check that
+		# governs blocks does not apply; support + occupancy do.
+		var ent := Items.place_entity(new_id)
+		if ent != "":
+			if ent != "torch":
+				print("M13LG_PLACE denied unknown_entity=%s id=%d" % [ent, new_id])
+				return
+			if get_block_world(t.x, t.y, t.z) != Blocks.Id.AIR:
+				print("M6E_CLICK PLACE_BLOCKED occupied t=%s" % str(t))
+				return
+			if _torch_cells.has(t):
+				print("M13LG_PLACE blocked torch_exists t=%s" % str(t))
+				return
+			if not _torch_supported(t):
+				print("M13LG_PLACE blocked no_support t=%s" % str(t))
+				return
+			# Consume BEFORE spawning (creative consume = no-op true, pinned).
+			if _inventory != null and not _inventory.consume_place(new_id):
+				print("M10_PLACE denied id=%d (no item)" % new_id)
+				return
+			_place_torch(t)
+			print("M13LG_PLACE ok torch=(%d,%d,%d) item=%d left=%d" % [
+				t.x, t.y, t.z, new_id, _inventory.count_of(new_id) if _inventory != null else -1])
+			return
 		if get_block_world(t.x, t.y, t.z) != Blocks.Id.AIR:
 			print("M6E_CLICK PLACE_BLOCKED occupied t=%s" % str(t))
 			return
@@ -2869,7 +3044,7 @@ func save_and_quit() -> int:
 		# where they left off regardless of how they left the world.
 		var _tp: Variant = player.position if player != null else null
 		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr, _time, _day)
+		_inventory.save_to_disk("", _tp, _tr, _time, _day, _torch_save_list())
 	var n := flush_dirty()
 	get_tree().quit()
 	return n
@@ -2902,7 +3077,7 @@ func _do_menu_return() -> void:
 		# where they left off regardless of how they left the world.
 		var _tp: Variant = player.position if player != null else null
 		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr, _time, _day)
+		_inventory.save_to_disk("", _tp, _tr, _time, _day, _torch_save_list())
 	var n := flush_dirty()
 	var st := stream_stats()
 	print("MENU_RETURN_FLUSH flushes=%d seed=%d dirty_left=%d regions=%d" % [

@@ -240,12 +240,16 @@ func tick_swing(delta: float, hspeed: float, swinging: bool) -> void:
 			_torch_flame.position.x = 0.007 * sin(_bob_t * 7.1)
 
 
-## M13l: show the held torch + warm light iff the selected item is a torch.
+## M13l-G: show the held torch + warm light iff the selected item is the
+## torch ITEM (items/torch.json, props.place.entity == "torch"). The torch
+## left the block grid (Blocks.Id.TORCH is gone) but keeps its SPECIAL rig:
+## the generic box rig cannot do the billboard flame + OmniLight + flicker.
 func set_held_item(id: int) -> void:
+	var is_torch := Items.place_entity(id) == "torch"
 	if _torch != null:
-		_torch.visible = (id == Blocks.Id.TORCH)
+		_torch.visible = is_torch
 	if _held != null:
-		if id != Blocks.Id.TORCH and Items.is_item(id) and Items.model(id) is Array:
+		if not is_torch and Items.is_item(id) and Items.model(id) is Array:
 			if _held_id != id:
 				_rebuild_held_model(id)
 			_held.visible = true

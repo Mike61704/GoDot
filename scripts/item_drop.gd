@@ -64,10 +64,18 @@ func _build_mesh() -> void:
 	var mat := StandardMaterial3D.new()
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# Flat palette color = the game's debug-swatch idiom; the sapling item
-	# id resolves through the M10 branch in Blocks.color (single palette
-	# source of truth).
-	mat.albedo_color = Blocks.color(item_id)
+	# M13l-G: non-block ITEMS (torch 116, future placeables) have no palette
+	# entry — Blocks.color would fall to magenta. Render the item's own icon
+	# on the cube instead (icon lives OUTSIDE the atlas, alpha allowed).
+	var icon: Texture2D = Items.icon(item_id) if Items.is_item(item_id) else null
+	if icon != null:
+		mat.albedo_texture = icon
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	else:
+		# Flat palette color = the game's debug-swatch idiom; the sapling item
+		# id resolves through the M10 branch in Blocks.color (single palette
+		# source of truth).
+		mat.albedo_color = Blocks.color(item_id)
 	mat.roughness = 0.8
 	box.material = mat
 	_mesh.mesh = box

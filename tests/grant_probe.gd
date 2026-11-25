@@ -5,7 +5,8 @@ extends SceneTree
 func _init() -> void:
 	var inv := PlayerInventory.new()
 	inv.ensure_ready()  # raw new() skips _ready(); _slots must exist first
-	inv.add(Blocks.Id.TORCH, 1)
+	var tid := Items.find_entity("torch")  # M13l-G: torch is item 116, not a block
+	inv.add(tid, 1)
 	for sid in [103, 108, 113, 202, 254, 302, 304, 100]:
 		if inv.count_of(sid) <= 0:
 			inv.add(sid, 1)
@@ -19,7 +20,7 @@ func _init() -> void:
 		if id > 0:
 			present[id] = i
 			names.append("%d:%s" % [id, PlayerInventory.item_name(id)])
-	var want := [Blocks.Id.TORCH, 103, 108, 113, 202, 254, 302, 304, 100]
+	var want := [tid, 103, 108, 113, 202, 254, 302, 304, 100]
 	var missing := []
 	for id in want:
 		if not present.has(id):

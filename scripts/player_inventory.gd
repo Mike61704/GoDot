@@ -377,6 +377,11 @@ func load_data(d: Dictionary) -> void:
 		var idx := int(entry.get("i", -1))
 		var id := int(entry.get("id", 0))
 		var n := int(entry.get("n", 0))
+		# M13l-G MIGRATION: pre-migration saves hold the torch as BLOCK id 15
+		# (it was never a real voxel). 15 is no longer a block and no item uses
+		# it -> remap to the torch ITEM so hotbar + drops keep working.
+		if id == 15:
+			id = Items.find_entity("torch")
 		if idx < 0 or idx >= TOTAL_SLOTS or id <= 0 or n <= 0:
 			continue
 		_slots[idx]["id"] = id
@@ -395,7 +400,7 @@ func take_dirty() -> bool:
 	return d
 
 
-func save_to_disk(path: String = "", pos: Variant = null, rot: Variant = null, time: float = -1.0, day: int = -1) -> bool:
+func save_to_disk(path: String = "", pos: Variant = null, rot: Variant = null, time: float = -1.0, day: int = -1, torches: Variant = null) -> bool:
 	path = path if path != "" else _path()
 	# RegionIO house pattern: the FIRST flush creates the save dir (gate
 	# caches res://cache/mike_<stage>/ may not exist yet at autosave tick;
@@ -423,6 +428,11 @@ func save_to_disk(path: String = "", pos: Variant = null, rot: Variant = null, t
 		env["time"] = time
 	if day >= 0:
 		env["day"] = day
+	# M13l-G (t_897290ff): placed torches are WORLD-level entities, not region
+	# bytes — they ride this same per-seed file as "torches": [[x,y,z],...].
+	# null => key omitted (pure inventory save, pre-M13lG files unchanged).
+	if torches is Array:
+		env["torches"] = torches
 	f.store_string(JSON.stringify(env))
 	f.close()
 	return true
@@ -505,4 +515,8 @@ static func read_saved_transform(path: String) -> Dictionary:
 	out["time"] = float(tv) if (tv is float or tv is int) else -1.0
 	var dv: Variant = (j.data as Dictionary).get("day", null)
 	out["day"] = int(dv) if (dv is float or dv is int) else -1
+	# M13l-G: world-level torch entity list (item 116 placements). Absent on
+	# pre-migration files -> [] (the caller keeps an empty cell set).
+	var tv2: Variant = (j.data as Dictionary).get("torches", null)
+	out["torches"] = tv2 if tv2 is Array else []
 	return out

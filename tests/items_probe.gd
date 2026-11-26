@@ -15,10 +15,10 @@ func _init() -> void:
 	print("I3_ICON stick=%s pick=%s" % [str(ic != null), str(Items.icon(101) != null)])
 	ok = ok and ic != null and Items.icon(101) != null
 
-	# 3) Held-model spec present for the tool
-	var m = Items.model(101)
-	print("I4_MODEL pick_is_array=%s boxes=%d" % [str(m is Array), (m as Array).size() if m is Array else -1])
-	ok = ok and m is Array and (m as Array).size() == 4
+	# 3) Held item renders from its ICON (M13l-FIX: 2D sprite, not 3D boxes)
+	var pick_ic: Texture2D = Items.icon(101)
+	print("I4_ICON pick_icon_resolves=%s" % str(pick_ic != null))
+	ok = ok and pick_ic != null
 
 	# 4) Blocks auto-register as items (category block, no png icon)
 	print("I5_BLOCK stone=%s is_block=%s is_item=%s" % [Items.item_name(Blocks.Id.STONE), str(Items.is_block(Blocks.Id.STONE)), str(Items.is_item(Blocks.Id.STONE))])
@@ -32,14 +32,15 @@ func _init() -> void:
 	print("I6_INV stick=%d pick=%d name101=%s" % [inv.count_of(100), inv.count_of(101), PlayerInventory.item_name(101)])
 	ok = ok and inv.count_of(100) == 1 and inv.count_of(101) == 1 and PlayerInventory.item_name(101) == "Wooden Pickaxe"
 
-	# 6) arm_view builds a generic held model for the tool (4 boxes: handle,
-	# head bar, two down-prongs)
+	# 6) arm_view builds a held ICON SPRITE for the tool (one textured quad)
 	var av := ArmView.new()
 	av.setup()
 	av.set_held_item(101)
 	var held: Node3D = av._held
+	var quad_ok := held.get_child_count() == 1 and held.get_child(0) is MeshInstance3D \
+		and (held.get_child(0) as MeshInstance3D).mesh is QuadMesh
 	print("I7_HELD vis=%s children=%d id=%d" % [str(held.visible), held.get_child_count(), av._held_id])
-	ok = ok and held.visible and held.get_child_count() == 4
+	ok = ok and held.visible and quad_ok
 
 	# 6b) tool swing: mid-swing the held basis must rotate off the upright pose
 	var upright := held.basis

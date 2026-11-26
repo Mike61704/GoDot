@@ -49,6 +49,23 @@ const TORCH_RANGE := 12.0              # omni range in meters (1 block = 1 m)
 # the torch). Rebuilt only when the held id changes.
 var _held: Node3D = null
 var _held_id: int = -1
+var _held_sprite: MeshInstance3D = null   # the icon quad; animated for the chop
+# M13l-FIX: held items render as a flat icon sprite (Minecraft-style), not 3D
+# boxes. Size = quad edge in meters (~a hand-sized tool); Y lifts it out of the
+# fist so it reads as gripped rather than floating at the knuckles.
+# M13l-FIX (Mike 11-26: "tools take up a big portion of the screen"): shrank the
+# held sprite ~10% (0.52 -> 0.47). His "2%" would've been 0.51, invisible; this
+# is a visible reduction. One constant to dial up/down from here.
+const HELD_SPRITE_SIZE := 0.47
+# M13l-FIX (Mike 11-26: "the hand grips middle-to-top of tool; it should grip
+# the bottom"): the sprite center sat just above the fist, so the hand landed on
+# the tool's middle. Raise it so the fist meets the handle END (bottom of the
+# icon). This also puts the chop pivot (at the hand) at the grip, where it belongs.
+const HELD_SPRITE_Y := 0.24
+# M13l (Mike 11-26: "oriented better and maybe slightly bigger"): the pack
+# icons are drawn at a shallow ~30deg diagonal; Minecraft holds tools steeper
+# (~45deg, head up-right). A rest tilt steepens the sprite toward that angle.
+const HELD_TILT_DEG := 18.0
 # texture name -> res path, for the "tex" field in a model box spec
 const HELD_TEX := {
 	"wood": "res://assets/textures/wood.png",
@@ -177,44 +194,44 @@ func _build_held() -> void:
 	_hand.add_child(_held)
 
 
-## Rebuild the held model from the item's json "model" box list.
+## Rebuild the held item as a flat 2D sprite using the item's own icon.
+## M13l-FIX (Mike 11-25: "each tool is awful, they dont look anything like
+## tools"): the old path sculpted tools from 3-4 flat-colored BoxMeshes, which
+## read as abstract shapes, not tools. Minecraft does NOT hold tools/food/items
+## as 3D models — only blocks are 3D; every other item is held as the same 2D
+## sprite you see in the inventory, tilted in the hand with a swing arc. So we
+## render the icon (which already reads correctly) as a single textured quad.
+## The _held node is already counter-rotated to camera space + gets the tool
+## swing in _apply_transform, so the quad faces the camera at rest and slashes
+## on mine — no extra orientation code needed here.
 func _rebuild_held_model(id: int) -> void:
 	if _held == null:
 		return
 	for c in _held.get_children():
 		c.queue_free()
 	_held_id = id
-	var spec = Items.model(id)
-	if not (spec is Array):
+	var tex: Texture2D = Items.icon(id)
+	if tex == null:
 		return
-	for box in spec:
-		if not (box is Dictionary):
-			continue
-		var mi := MeshInstance3D.new()
-		var bm := BoxMesh.new()
-		var sz = box.get("size", [0.05, 0.05, 0.05])
-		bm.size = Vector3(float(sz[0]), float(sz[1]), float(sz[2]))
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-		var tx = box.get("tex", null)
-		if tx is String and HELD_TEX.has(tx):
-			m.albedo_texture = load(HELD_TEX[tx])
-		else:
-			var col = box.get("color", [0.6, 0.6, 0.6])
-			m.albedo_color = Color(float(col[0]), float(col[1]), float(col[2]))
-		bm.material = m
-		mi.mesh = bm
-		var ps = box.get("pos", [0.0, 0.0, 0.0])
-		mi.position = Vector3(float(ps[0]), float(ps[1]), float(ps[2]))
-		# M13l: optional per-box euler tilt (degrees) so tools can be posed
-		# diagonally / have angled prongs instead of a flat axis-aligned T.
-		var rt = box.get("rot", null)
-		if rt is Array and rt.size() == 3:
-			mi.rotation_degrees = Vector3(float(rt[0]), float(rt[1]), float(rt[2]))
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		_held.add_child(mi)
+	var mi := MeshInstance3D.new()
+	var q := QuadMesh.new()
+	q.size = Vector2(HELD_SPRITE_SIZE, HELD_SPRITE_SIZE)
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	# Alpha-cutout (scissor) keeps pixel-art edges crisp with no sort artifacts.
+	m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	m.alpha_scissor_threshold = 0.5
+	m.albedo_texture = tex
+	q.material = m
+	mi.mesh = q
+	# Rise it out of the fist so it reads as gripped, not floating at the knuckles.
+	mi.position = Vector3(0.0, HELD_SPRITE_Y, 0.0)
+	mi.rotation.z = deg_to_rad(HELD_TILT_DEG)   # steepen toward Minecraft's held angle
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_held_sprite = mi
+	_held.add_child(mi)
 
 
 ## Physics-rate driver: advance the bob clock and, if a swing is in flight,
@@ -249,7 +266,7 @@ func set_held_item(id: int) -> void:
 	if _torch != null:
 		_torch.visible = is_torch
 	if _held != null:
-		if not is_torch and Items.is_item(id) and Items.model(id) is Array:
+		if not is_torch and Items.is_item(id) and Items.icon(id) != null:
 			if _held_id != id:
 				_rebuild_held_model(id)
 			_held.visible = true
@@ -272,9 +289,16 @@ func _apply_transform() -> void:
 		var p := clampf(_swing_t / SWING_DURATION, 0.0, 1.0)
 		# smooth 0->1->0 bump via sin(pi*p): rises to full at p=0.5.
 		var k := sin(p * PI)
-		rot_off.x = -0.55 * k   # pitch forward (swing down toward target)
-		rot_off.z = 0.25 * k    # roll (across)
-		off += Vector3(-0.04 * k, -0.05 * k, -0.10 * k)
+		# M13l-FIX (Mike 11-26: "swing away DIAGONALLY from the player — top right
+		# toward the middle but going AWAY from the player"): the chop is a
+		# diagonal RECEDE. The hand swings up-left toward center (the top-right ->
+		# middle line) AND forward into the screen (away from the player) at the
+		# same time. The forward (-Z) travel is what makes it recede; the up-left
+		# (x,y) travel is the diagonal. The tool's own pitch (below) foreshortens
+		# it so the recede reads as depth, not a sideways slide.
+		rot_off.x = -0.35 * k   # modest shoulder pitch
+		rot_off.z = 0.45 * k    # across-body sweep (top-right toward middle)
+		off += Vector3(-0.15 * k, 0.0 * k, -0.16 * k)   # LEFT + forward (away); no up-push
 	_arm_root.position = _base_pos + off
 	_arm_root.rotation = _base_rot + rot_off
 	# M13l: keep the held torch upright in CAMERA space. The arm's base tilt
@@ -285,18 +309,28 @@ func _apply_transform() -> void:
 	if _torch != null:
 		_torch.basis = _arm_root.basis.inverse()
 	if _held != null:
-		var hb := _arm_root.basis.inverse()
-		# M13l: tools/weapons get a real swing arc, not just the arm punch
-		# (Mike 11-24: "there should be a swinging motion for tools, not just
-		# punch forward"). Slash the held tool forward about the camera-right
-		# axis through the swing, composed on top of the upright counter-rotation.
+		# The tool is a child of the fist, so it is gripped by construction and
+		# rides the arm's travel for POSITION (no independent slide — that detached
+		# it, Mike 11-26). Counter-rotation keeps it facing the camera at rest.
+		_held.basis = _arm_root.basis.inverse()
 		if _swinging and _swing_t > 0.0 and _held_id >= Items.ITEM_BASE:
 			var cat := Items.category(_held_id)
 			if cat == "tool" or cat == "weapon":
 				var p2 := clampf(_swing_t / SWING_DURATION, 0.0, 1.0)
-				var ang := -1.45 * sin(p2 * PI)
-				hb = hb * Basis(Vector3(1.0, 0.0, 0.0), ang)
-		_held.basis = hb
+				var k := sin(p2 * PI)
+				# M13l-FIX (Mike 11-26: "swing away DIAGONALLY from the player —
+				# top right toward the middle but going AWAY"): the whole tool
+				# rotates about the HAND (the grip), so it never detaches — the old
+				# sprite-centered spin pivoted 0.24 above the fist and lifted the
+				# shaft clean out of the hand at mid-swing. CCW (Z) swings the head
+				# down-left toward center; pitch (X) tilts it INTO the screen so it
+				# foreshortens = the "away from the player" depth cue. With the
+				# arm's left+forward travel the head arcs diagonally away into the
+				# middle, then back. Peaks mid-swing, flat at rest.
+				_held.basis = _held.basis * Basis(Vector3(0.0, 0.0, 1.0), 0.6 * k) * Basis(Vector3(1.0, 0.0, 0.0), -0.7 * k)
+		if _held_sprite != null:
+			_held_sprite.position = Vector3(0.0, HELD_SPRITE_Y, 0.0)
+			_held_sprite.rotation = Vector3(0.0, 0.0, deg_to_rad(HELD_TILT_DEG))
 
 
 ## Machine-readable snapshot (headless gate surface).

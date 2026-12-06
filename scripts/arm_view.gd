@@ -254,11 +254,18 @@ func _rebuild_held_model(id: int) -> void:
 	_held.add_child(mi)
 
 
-## M13m (Mike 12-05/06): iron pickaxe held model. Primary = Blender 5.3 mesh
-## authored by Qwen4 (bpy script from icon-measured spec; beveled, tapered
-## prongs; silhouette tol-IoU 0.82 vs assets/icons/iron_pickaxe.png, 100%
-## coverage both directions at +/-1 icon px). Fallback = the Qwen4 BoxMesh
-## assembly (v4) if the glb import is missing.
+## M13m (Mike 12-05/06; asset swap 12-06): iron pickaxe held model =
+## ZaddyFi "Voxel Survival Camp" pickaxe.glb (CC0; vendored under
+## assets/vendor/voxel_survival_camp/ with LICENSE.txt — Mike picked it
+## over our Qwen4-authored GLB and the Kyrise pack in a 3-way in-hand
+## compare). The pack model is upright with pivot at bottom, so auto-fit
+## normalizes scale to our local size (~1.15 max dim), centers it, and
+## tilts -45 deg so it rides the icon diagonal (Mike 12-06: "not held in
+## a diagonal position"). Pack materials are used as-is — they import
+## correctly (unlike the old self-authored GLB whose glTF-flattened
+## near-white albedos needed overrides; that hack is gone). Verified in
+## held_capture: handle -44.8 deg, head perpendicular upper-right.
+## Fallback = the Qwen4 BoxMesh assembly (v4) if the glb import is missing.
 func _build_pickaxe_3d() -> Node3D:
 	if ResourceLoader.exists("res://assets/models/iron_pickaxe.glb"):
 		var sc: PackedScene = load("res://assets/models/iron_pickaxe.glb")
@@ -267,32 +274,34 @@ func _build_pickaxe_3d() -> Node3D:
 			if inst is Node3D:
 				for g in inst.find_children("*", "GeometryInstance3D"):
 					(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-					# Mike 12-06: see-through triangles at the eye — the arc tube
-					# is a single-sided shell and the shaft doesn't plug its hole,
-					# so backface culling punches holes. Disable culling.
-					var gi: GeometryInstance3D = g
-					if gi is MeshInstance3D:
-						var msh: Mesh = (gi as MeshInstance3D).mesh
-						if msh != null:
-							# M13m-FIX (Mike 12-06 "inconsistencies with the handle"):
-							# the GLB's own materials import as near-WHITE (Wood
-							# albedo 0.87,0.71,0.68 / Iron 0.94,0.95,0.96 — the bpy
-							# base colors get flattened by the glTF export path), so
-							# the tool rendered as a pale blob. Geometry is verified
-							# correct (surf 0 = handle verts x,y[-0.65,0.33], surf 1 =
-							# arc verts x,y[-0.20,0.50]); override both with explicit
-							# icon-sampled colors + cull off (eye-gap triangles).
-							var icon_cols: Array[Color] = [
-								Color(0.55, 0.36, 0.18),  # handle: icon wood
-								Color(0.42, 0.47, 0.55),  # arc: icon iron
-							]
-							for s in msh.get_surface_count():
-								var mat := StandardMaterial3D.new()
-								mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-								mat.albedo_color = icon_cols[s] if s < icon_cols.size() else Color(0.8, 0.8, 0.8)
-								mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-								(gi as MeshInstance3D).set_surface_override_material(s, mat)
-				return inst as Node3D
+				var acc := AABB()
+				var have := false
+				for p in inst.find_children("*", "GeometryInstance3D"):
+					if p is MeshInstance3D and (p as MeshInstance3D).mesh == null:
+						continue
+					var t := Transform3D.IDENTITY
+					var n: Node = p
+					while n != null and n != inst:
+						t = (n as Node3D).transform * t
+						n = n.get_parent()
+					var b: AABB = t * (p as GeometryInstance3D).get_aabb()
+					if have:
+						acc = acc.merge(b)
+					else:
+						acc = b
+						have = true
+				if have and acc.size.length() > 0.001:
+					var fit := 1.15 / maxf(acc.size.x, maxf(acc.size.y, acc.size.z))
+					var wrap := Node3D.new()
+					wrap.name = "PickFit"
+					var ctr := Node3D.new()
+					var tilt := Basis(Vector3(0, 0, 1), deg_to_rad(-45.0))
+					ctr.basis = Basis(tilt * Vector3.RIGHT * fit, tilt * Vector3.UP * fit, tilt * Vector3.FORWARD * fit)
+					ctr.position = tilt * (-(acc.position + acc.size * 0.5) * fit)
+					ctr.add_child(inst)
+					wrap.add_child(ctr)
+					return wrap
+			return inst as Node3D
 	return _build_pickaxe_boxes()
 
 

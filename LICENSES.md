@@ -41,6 +41,15 @@ row here; everything self-generated gets an explicit note instead).
 - Hover/click UI sounds — synthesized at runtime by `GameMenu._mk_sfx_stream`
   (procedural square-ish blips), no audio files shipped. M8 (t_126988be)
   will introduce its CC0 pack with its own rows here.
+- `assets/vendor/voxel_survival_camp/` — "Voxel Survival Camp" free tier,
+  116 GLB voxel models + LICENSE.txt/README.txt, by ZaddyFi (zaddy99999),
+  https://zaddyfi.itch.io/survival-camp — CC0 1.0 Universal (public domain;
+  credit appreciated, not required). Vendored 12-06 (Mike picked it over the
+  self-authored GLB and Kyrise's CC-BY mines pack in a 3-way in-hand
+  compare). `assets/models/iron_pickaxe.glb` is a copy of
+  `GLB/pickaxe.glb` (sha256 `2d7ebf19645ee47f9b4604cc27d73964a98263d34a5efe34bf0e81159d5fc5ce`);
+  the rest of the pack (axe/shovel/hoe/sword tiers, resources, building)
+  is staged for M13n+ tool/icon work.
 
 M5b's CC0 texture pack (t_fce6fe67) will add `assets/textures/*` rows when
 that card lands; see docs/M5a/M6 handoffs for its assembler contract.

@@ -17,8 +17,31 @@ func _ready() -> void:
 	light.rotation_degrees = Vector3(-30, -30, 0)
 	light.light_energy = 1.2
 	add_child(light)
-	var sc: PackedScene = load("res://assets/models/iron_pickaxe.glb")
+	var model_path := "res://assets/models/iron_pickaxe.glb"
+	if OS.has_environment("GLB_ISO_MODEL"):
+		model_path = OS.get_environment("GLB_ISO_MODEL")
+	var out_path := "res://artifacts/held/glb_iso.png"
+	if OS.has_environment("GLB_ISO_OUT"):
+		out_path = OS.get_environment("GLB_ISO_OUT")
+	var sc: PackedScene = load(model_path)
 	var inst: Node3D = sc.instantiate()
+	# auto-fit: center + scale max AABB dim to 1.6 so any pack's scale normalizes
+	var aabb := AABB()
+	var first := true
+	for g in inst.find_children("*", "GeometryInstance3D"):
+		if g is MeshInstance3D and (g as MeshInstance3D).mesh != null:
+			var gi: GeometryInstance3D = g
+			var gb: AABB = gi.get_aabb()
+			var xf: Transform3D = inst.global_transform.affine_inverse() * gi.global_transform
+			gb = xf * gb
+			if first:
+				aabb = gb; first = false
+			else:
+				aabb = aabb.merge(gb)
+	if not first and aabb.size.length() > 0.001:
+		var s := 1.6 / maxf(aabb.size.x, maxf(aabb.size.y, aabb.size.z))
+		inst.scale *= s
+		inst.position = -(aabb.position + aabb.size / 2.0) * s
 	# TEST: apply the same cull-override the game does
 	for g in inst.find_children("*", "GeometryInstance3D"):
 		if g is MeshInstance3D:
@@ -35,6 +58,6 @@ func _ready() -> void:
 	await get_tree().process_frame
 	await get_tree().process_frame
 	var img := get_viewport().get_texture().get_image()
-	img.save_png("res://artifacts/held/glb_iso.png")
+	img.save_png(out_path)
 	print("GLB_ISO_DONE")
 	get_tree().quit(0)

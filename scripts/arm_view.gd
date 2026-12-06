@@ -50,6 +50,7 @@ const TORCH_RANGE := 12.0              # omni range in meters (1 block = 1 m)
 var _held: Node3D = null
 var _held_id: int = -1
 var _held_sprite: MeshInstance3D = null   # the icon quad; animated for the chop
+var _held_is_3d := false                  # true = real 3D mesh (GLB): swing stays in-plane
 # M13l-FIX: held items render as a flat icon sprite (Minecraft-style), not 3D
 # boxes. Size = quad edge in meters (~a hand-sized tool); Y lifts it out of the
 # fist so it reads as gripped rather than floating at the knuckles.
@@ -210,6 +211,25 @@ func _rebuild_held_model(id: int) -> void:
 	for c in _held.get_children():
 		c.queue_free()
 	_held_id = id
+	_held_is_3d = false
+	if id == 103:
+		# M13m (Mike 12-05/06): Blender/Qwen4 GLB pickaxe. Mike's live-game
+		# review (12-06): "+18 tilt rides too steep vs the icon's 45, the swing
+		# pitch tips the arc edge-on (not diagonal), and backface culling shows
+		# see-through triangles at the eye." GLB geometry is icon-diagonal in
+		# its own verts (wood 45deg / iron 135deg, verified by mesh PCA), so
+		# NO extra tilt here, and cull is disabled on every surface.
+		var pk := _build_pickaxe_3d()
+		# z=+0.03: toward camera. The fist lives at z=0 and is ~0.5 wide; a
+		# coplanar shaft gets swallowed by the hand blob (Mike 12-06: handle
+		# "inconsistent" = only 334px of shaft visible through the fist).
+		pk.position = Vector3(0.02, HELD_SPRITE_Y, 0.03)
+		pk.scale = Vector3(0.47, 0.47, 0.47)
+		pk.rotation_degrees = Vector3(0.0, 0.0, 0.0)
+		_held_sprite = null
+		_held_is_3d = true
+		_held.add_child(pk)
+		return
 	var tex: Texture2D = Items.icon(id)
 	if tex == null:
 		return
@@ -232,6 +252,99 @@ func _rebuild_held_model(id: int) -> void:
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_held_sprite = mi
 	_held.add_child(mi)
+
+
+## M13m (Mike 12-05/06): iron pickaxe held model. Primary = Blender 5.3 mesh
+## authored by Qwen4 (bpy script from icon-measured spec; beveled, tapered
+## prongs; silhouette tol-IoU 0.82 vs assets/icons/iron_pickaxe.png, 100%
+## coverage both directions at +/-1 icon px). Fallback = the Qwen4 BoxMesh
+## assembly (v4) if the glb import is missing.
+func _build_pickaxe_3d() -> Node3D:
+	if ResourceLoader.exists("res://assets/models/iron_pickaxe.glb"):
+		var sc: PackedScene = load("res://assets/models/iron_pickaxe.glb")
+		if sc != null:
+			var inst: Node = sc.instantiate()
+			if inst is Node3D:
+				for g in inst.find_children("*", "GeometryInstance3D"):
+					(g as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+					# Mike 12-06: see-through triangles at the eye — the arc tube
+					# is a single-sided shell and the shaft doesn't plug its hole,
+					# so backface culling punches holes. Disable culling.
+					var gi: GeometryInstance3D = g
+					if gi is MeshInstance3D:
+						var msh: Mesh = (gi as MeshInstance3D).mesh
+						if msh != null:
+							# M13m-FIX (Mike 12-06 "inconsistencies with the handle"):
+							# the GLB's own materials import as near-WHITE (Wood
+							# albedo 0.87,0.71,0.68 / Iron 0.94,0.95,0.96 — the bpy
+							# base colors get flattened by the glTF export path), so
+							# the tool rendered as a pale blob. Geometry is verified
+							# correct (surf 0 = handle verts x,y[-0.65,0.33], surf 1 =
+							# arc verts x,y[-0.20,0.50]); override both with explicit
+							# icon-sampled colors + cull off (eye-gap triangles).
+							var icon_cols: Array[Color] = [
+								Color(0.55, 0.36, 0.18),  # handle: icon wood
+								Color(0.42, 0.47, 0.55),  # arc: icon iron
+							]
+							for s in msh.get_surface_count():
+								var mat := StandardMaterial3D.new()
+								mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+								mat.albedo_color = icon_cols[s] if s < icon_cols.size() else Color(0.8, 0.8, 0.8)
+								mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+								(gi as MeshInstance3D).set_surface_override_material(s, mat)
+				return inst as Node3D
+	return _build_pickaxe_boxes()
+
+
+func _build_pickaxe_boxes() -> Node3D:
+	var root: Node3D = Node3D.new()
+	root.name = "Pickaxe"
+	var make_box := func(p_name: String, size: Vector3, rot_z: float, center: Vector3, col: Color) -> MeshInstance3D:
+		var mi: MeshInstance3D = MeshInstance3D.new()
+		mi.name = p_name
+		var bm: BoxMesh = BoxMesh.new()
+		bm.size = size
+		mi.mesh = bm
+		var mat: StandardMaterial3D = StandardMaterial3D.new()
+		mat.albedo_color = col
+		mi.material_override = mat
+		mi.position = center
+		mi.rotation_degrees = Vector3(0.0, 0.0, rot_z)
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.add_child(mi)
+		return mi
+	var _handle: MeshInstance3D = make_box.call("Handle", Vector3(0.16, 1.02, 0.16), -45.0, Vector3(-0.18, -0.11, 0), Color(0.73, 0.46, 0.42))
+	var _head_bar: MeshInstance3D = make_box.call("HeadBar", Vector3(0.72, 0.32, 0.14), -25.0, Vector3(0.0, 0.29, 0), Color(0.86, 0.88, 0.92))
+	var _left_prong: MeshInstance3D = make_box.call("LeftProng", Vector3(0.12, 0.78, 0.12), -45.0, Vector3(-0.21, -0.03, 0), Color(0.75, 0.78, 0.84))
+	var _right_prong: MeshInstance3D = make_box.call("RightProng", Vector3(0.24, 0.50, 0.14), 34.0, Vector3(0.29, -0.02, 0), Color(0.75, 0.78, 0.84))
+	return root
+
+
+func _make_wood_tex() -> ImageTexture:
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	for y in range(16):
+		for x in range(16):
+			var h := (x * 73856093) % 7
+			var bright := 0.82 + float(h) * 0.055
+			var c := Color(0.55 * bright, 0.35 * bright, 0.18 * bright, 1.0)
+			if (x == 4 and y == 6) or (x == 11 and y == 12) or (x == 8 and y == 3):
+				c = Color(0.32, 0.20, 0.11, 1.0)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
+
+
+func _make_metal_tex() -> ImageTexture:
+	var img := Image.create(16, 16, false, Image.FORMAT_RGBA8)
+	for y in range(16):
+		for x in range(16):
+			var h := (x * 73856093 + y * 19349663) % 9
+			var c := Color(0.70, 0.70, 0.72, 1.0)
+			if y < 3:
+				c = Color(0.86, 0.86, 0.88, 1.0)
+			elif h % 5 == 0:
+				c = Color(0.48, 0.48, 0.52, 1.0)
+			img.set_pixel(x, y, c)
+	return ImageTexture.create_from_image(img)
 
 
 ## Physics-rate driver: advance the bob clock and, if a swing is in flight,
@@ -327,7 +440,16 @@ func _apply_transform() -> void:
 				# foreshortens = the "away from the player" depth cue. With the
 				# arm's left+forward travel the head arcs diagonally away into the
 				# middle, then back. Peaks mid-swing, flat at rest.
-				_held.basis = _held.basis * Basis(Vector3(0.0, 0.0, 1.0), 0.6 * k) * Basis(Vector3(1.0, 0.0, 0.0), -0.7 * k)
+				# M13m-FIX (Mike 12-06: "the swing is not diagonal"): the -0.7 rad
+				# pitch was tuned for the flat billboard sprite (it foreshortened =
+				# depth cue). On the real 3D model it tips the arc edge-on and the
+				# chop reads as a forward tilt, not a diagonal. For 3D-held tools
+				# keep the sweep in the camera plane (Z) with only a whisper of
+				# pitch; sprites keep the old recipe.
+				if _held_is_3d:
+					_held.basis = _held.basis * Basis(Vector3(0.0, 0.0, 1.0), 0.85 * k) * Basis(Vector3(1.0, 0.0, 0.0), -0.1 * k)
+				else:
+					_held.basis = _held.basis * Basis(Vector3(0.0, 0.0, 1.0), 0.6 * k) * Basis(Vector3(1.0, 0.0, 0.0), -0.7 * k)
 		if _held_sprite != null:
 			_held_sprite.position = Vector3(0.0, HELD_SPRITE_Y, 0.0)
 			_held_sprite.rotation = Vector3(0.0, 0.0, deg_to_rad(HELD_TILT_DEG))

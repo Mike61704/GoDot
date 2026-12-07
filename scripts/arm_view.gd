@@ -459,6 +459,19 @@ func _apply_transform() -> void:
 					_held.basis = _held.basis * Basis(Vector3(0.0, 0.0, 1.0), 0.85 * k) * Basis(Vector3(1.0, 0.0, 0.0), -0.1 * k)
 				else:
 					_held.basis = _held.basis * Basis(Vector3(0.0, 0.0, 1.0), 0.6 * k) * Basis(Vector3(1.0, 0.0, 0.0), -0.7 * k)
+		if _held_is_3d:
+			# M13m-FIX2 (Mike 12-06: "the pickaxe separates from the hand during
+			# the swing"): the camp-pack auto-fit CENTERS the AABB, so the grip
+			# sits ~0.25 above the _held origin and the swing arc (0.85 rad about
+			# the origin) walked the handle out of the fist — the exact failure
+			# the M13l-H law warns about, re-introduced by re-centering. The old
+			# self-authored GLB hid it by having its grip land on the pivot.
+			# Re-anchor: solve _held.position so the grip point stays at its rest
+			# _hand-space spot for ANY basis = rotation pivots AT the grip.
+			var grip := Vector3(0.02, HELD_SPRITE_Y, 0.03)
+			_held.position = Vector3(0.0, 0.0, -0.12) + _arm_root.basis.inverse() * grip - _held.basis * grip
+		else:
+			_held.position = Vector3(0.0, 0.0, -0.12)
 		if _held_sprite != null:
 			_held_sprite.position = Vector3(0.0, HELD_SPRITE_Y, 0.0)
 			_held_sprite.rotation = Vector3(0.0, 0.0, deg_to_rad(HELD_TILT_DEG))

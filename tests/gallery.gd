@@ -15,7 +15,7 @@ extends Node3D
 # Prints GALLERY_BUILD_V3, SHOT lines (path + sha256), then GALLERY_OK.
 
 const PBR := "res://assets/textures/pbr"
-const BUILD_STAMP := "GALLERY_BUILD_V3"
+const BUILD_STAMP := "GALLERY_BUILD_V4"
 const BLOCKS := ["dirt", "stone", "cobblestone", "grass", "sand", "sandstone", "gravel", "log",
                  "planks", "brick", "stone_bricks", "obsidian", "glass", "iron_block",
                  "gold_block", "diamond_block",
@@ -27,8 +27,11 @@ const PARALLAX := {  # relief-heavy only (Mike 12-16: normal-map for flat stuff)
 	"brick": true, "stone_bricks": true, "sandstone": true,
 	"ore_coal": true, "ore_iron": true, "ore_gold": true, "ore_diamond": true }
 # Multi-face blocks (Mike 12-17 walk): log rings belong on ±Y, bark on sides;
-# grass block = grass top, dirt+fringe sides, dirt bottom. BoxMesh surface
-# order is px, nx, pz, nz, +Y, -Y -- W2 mesher must mirror this convention.
+# grass block = grass top, dirt+fringe sides, dirt bottom. Rendered via six
+# explicit quads (_face_cube) -- BoxMesh per-face overrides do NOT render in
+# 4.7.2 (pixel-proven). W2 mesher: emit each visible face as its own surface
+# with the matching material; a face's texture "up" must stay world-up on
+# sides and may rotate freely on ±Y.
 const PERFACE := {
 	"log": {"side": "log", "top": "log_top", "bottom": "log_top"},
 	"grass": {"side": "grass_side", "top": "grass", "bottom": "dirt"},
@@ -48,10 +51,12 @@ var _pitch := 0.0
 var _blk := -1
 var _nd := 2.5              # live normal_depth dial, -/= keys
 var _hud: Label
-var _angles := [Vector3(-10.5, 6.5, -13.5), Vector3(-5.2, 1.9, -4.4), Vector3(6.8, 2.4, -4.8)]
-var _look := [Vector3(0, 0.7, 0), Vector3(-5.5, 0.9, 1.3), Vector3(4.4, 0.9, -1.3)]
+var _angles := [Vector3(-10.5, 6.5, -13.5), Vector3(-5.2, 1.9, -4.4), Vector3(6.8, 2.4, -4.8),
+	Vector3(-0.4, 2.3, -3.1), Vector3(8.4, 2.3, -3.1)]
+var _look := [Vector3(0, 0.7, 0), Vector3(-5.5, 0.9, 1.3), Vector3(4.4, 0.9, -1.3),
+	Vector3(-1.1, 0.7, -1.3), Vector3(7.7, 0.7, -1.3)]
 
-const SHOTS := [40, 95, 150]
+const SHOTS := [40, 95, 150, 205, 260]  # wide, row0-left, row0-right, GRASS close, LOG close
 const WATCHDOG := 420
 
 
@@ -119,6 +124,31 @@ func _ground_mesh() -> MeshInstance3D:
 	return mi
 
 
+func _face_cube(bp: Vector3, side: Material, top: Material, bottom: Material) -> Node3D:
+	# Six OUTWARD-facing quads (QuadMesh normal = +Z; rotations verified by
+	# the 12-shot face oracle + pixel audit). Side quads rotate about Y only,
+	# so texture-up stays world-up (grass fringe hangs at the top edge).
+	var n := Node3D.new()
+	n.position = bp
+	var q := QuadMesh.new()
+	q.size = Vector2(1.6, 1.6)
+	var faces := [
+		[Vector3(0.8, 0, 0), Vector3(0, 90, 180), side],
+		[Vector3(-0.8, 0, 0), Vector3(0, -90, 180), side],
+		[Vector3(0, 0.8, 0), Vector3(-90, 0, 0), top],
+		[Vector3(0, -0.8, 0), Vector3(90, 0, 0), bottom],
+		[Vector3(0, 0, 0.8), Vector3(0, 0, 180), side],
+		[Vector3(0, 0, -0.8), Vector3(0, 180, 180), side],
+	]
+	for f in faces:
+		var m := MeshInstance3D.new()
+		m.mesh = q
+		m.position = f[0]
+		m.rotation_degrees = f[1]
+		m.material_override = f[2]
+		n.add_child(m)
+	return n
+
 func _ready() -> void:
 	print(BUILD_STAMP)
 	_fps = OS.has_environment("GALLERY_FPS")
@@ -170,22 +200,18 @@ func _ready() -> void:
 		mi.mesh = bm
 		mi.position = bp
 		if PERFACE.has(BLOCKS[i]):
+			# BoxMesh per-face materials are DEAD on 4.7.2: surface_material_override/N
+			# stores without error but never renders (pixel-proven 12-17: zero red px
+			# across all 12 oracle shots; the built box is one single surface and the
+			# engine's material groups are script-invisible). So multi-face blocks are
+			# built as SIX outward-facing quads -- explicit orientation, zero magic,
+			# and exactly what the W2 ArrayMesh mesher will do with real materials.
 			var sp: Dictionary = PERFACE[BLOCKS[i]]
-			var sm := _mat(String(sp["side"]))
-			var tm := _mat(String(sp["top"]))
-			var bmm := _mat(String(sp["bottom"]))
-			# Godot 4.7.2 MeshInstance3D has NO bulk surface_materials array --
-			# per-surface materials are indexed sub-properties, verified via
-			# property list: surface_material_override/0 .. /5. Surface order:
-			# px nx pz nz +Y -Y. (W2 mesher: same path scheme, or bake 6 faces
-			# into one ArrayMesh with material indices.)
-			mi.material_override = sm
-			for s in 6:
-				mi.set("surface_material_override/%d" % s,
-				       tm if s == 4 else (bmm if s == 5 else sm))
+			add_child(_face_cube(bp, _mat(String(sp["side"])),
+				_mat(String(sp["top"])), _mat(String(sp["bottom"]))))
 		else:
 			mi.material_override = _mat(BLOCKS[i])
-		add_child(mi)
+			add_child(mi)
 		var lab := Label3D.new()
 		lab.text = BLOCKS[i]
 		lab.position = bp + Vector3(0, 1.25, 0)
@@ -300,6 +326,10 @@ func _process(dt: float) -> void:
 		var k := SHOTS.find(_n)
 		_cam.position = _angles[k]
 		_cam.look_at(_look[k], Vector3.UP)
+		# MUST await post-draw: get_texture() read synchronously in the same
+		# frame returns the PREVIOUS camera's composition (measured 12-17:
+		# every close-up shot was one angle behind).
+		await RenderingServer.frame_post_draw
 		_shoot(str(k))
 		if _n == SHOTS[-1]:
 			print("GALLERY_OK out=", OUT_DIR)

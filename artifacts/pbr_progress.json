@@ -74,5 +74,12 @@
   "accepted": false,
   "flagged": true,
   "flattened": false
+ },
+ "ore_coal": {
+  "score": 8,
+  "seed": 770200,
+  "accepted": true,
+  "committed": true,
+  "flattened": false
  }
 }

@@ -56,9 +56,13 @@ func _make_mat(use_normal_rough: bool) -> StandardMaterial3D:
 		# normal slot. If the normal CHANNEL is wired, this lights up hard,
 		# proving the placeholder's flat look is its low amplitude, not a bug.
 		m.normal_texture = _tex("dirt_rough.png" if OS.has_environment("BLOCK_ISO_NORMALPROBE") else "dirt_normal.png")
-		m.normal_depth = 3.0
+		m.normal_depth = 2.5
 		m.roughness_enabled = true
 		m.roughness_texture = _tex("dirt_rough.png")
+		# DECISION (Mike, W0): pixel-parallax REJECTED. It's a viewpoint/motion
+		# cue -- invisible in a static block-face screenshot, and cranking it
+		# actually LOWERED the Qwen4 still score (edge-smear read as noise).
+		# Normal mapping is the cheap bump tier we ship. No depth/parallax here.
 	return m
 
 
@@ -100,15 +104,35 @@ func _ready() -> void:
 	print("BLOCK_ISO_MODE=", "flat" if flatonly else "pbr")
 
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.7, 0.9)
+	var sky := Sky.new()
+	var psm := ProceduralSkyMaterial.new()
+	psm.sky_top_color = Color(0.28, 0.46, 0.78)
+	psm.sky_horizon_color = Color(0.66, 0.72, 0.78)
+	psm.ground_horizon_color = Color(0.32, 0.26, 0.2)
+	sky.sky_material = psm
+	env.background_mode = Environment.BG_SKY
+	env.sky = sky
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+	env.ambient_light_color = Color(1.0, 0.9, 0.76)
+	env.ambient_light_energy = 0.35
+	env.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.tonemap_exposure = 0.92
+	env.ssao_enabled = true
+	env.ssao_radius = 0.4
+	env.ssil_enabled = true
 	var we := WorldEnvironment.new(); we.environment = env
 	add_child(we)
 
 	var light := DirectionalLight3D.new()
-	light.rotation_degrees = Vector3(-42.0, 35.0, 0.0)
-	light.light_energy = 1.4
+	light.rotation_degrees = Vector3(-34.0, 35.0, 0.0)
+	light.light_energy = 2.6
+	light.shadow_enabled = true
 	add_child(light)
+
+	var fill := DirectionalLight3D.new()
+	fill.rotation_degrees = Vector3(-30.0, -140.0, 0.0)
+	fill.light_energy = 0.3
+	add_child(fill)
 
 	_mat_pbr = _make_mat(true and not flatonly)
 	_mat_flat = _make_mat(false)

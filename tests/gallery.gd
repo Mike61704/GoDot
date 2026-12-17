@@ -174,8 +174,15 @@ func _ready() -> void:
 			var sm := _mat(String(sp["side"]))
 			var tm := _mat(String(sp["top"]))
 			var bmm := _mat(String(sp["bottom"]))
+			# Godot 4.7.2 MeshInstance3D has NO bulk surface_materials array --
+			# per-surface materials are indexed sub-properties, verified via
+			# property list: surface_material_override/0 .. /5. Surface order:
+			# px nx pz nz +Y -Y. (W2 mesher: same path scheme, or bake 6 faces
+			# into one ArrayMesh with material indices.)
+			mi.material_override = sm
 			for s in 6:
-				mi.set_surface_material(s, tm if s == 4 else (bmm if s == 5 else sm))
+				mi.set("surface_material_override/%d" % s,
+				       tm if s == 4 else (bmm if s == 5 else sm))
 		else:
 			mi.material_override = _mat(BLOCKS[i])
 		add_child(mi)

@@ -103,5 +103,12 @@
   "accepted": true,
   "flagged": false,
   "note": "B: stone-base i2i 0.66 + numpy chroma boost (g-r>0.06 & b-r>0.06 & sat>0.10 -> sat x2.0, val x1.12) + glossy rough; gates 7,7,7,7,7 vs 3 for every plain/prompt variant incl gem-prompt @0.70"
+ },
+ "dirt": {
+  "score": 8,
+  "seed": 770311,
+  "accepted": true,
+  "flagged": false,
+  "note": "REBUILT 12-17 per Mike: sliced from grass_side_albedo rows 0-870 (soil above fringe) -> dirt/grass share identical pixels by construction (mean diff 0.76/255). Highest gate yet [7,8,8]. Old W1 roll parked at artifacts/pbr_gen/dirt_old_W1.png"
  }
 }

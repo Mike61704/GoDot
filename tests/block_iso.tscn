@@ -1,0 +1,6 @@
+[gd_scene load_steps=2 format=3 uid="uid://w0blockiso0x1"]
+
+[ext_resource type="Script" path="res://tests/block_iso.gd" id="1_biso"]
+
+[node name="BlockIsoRoot" type="Node3D"]
+script = ExtResource("1_biso")

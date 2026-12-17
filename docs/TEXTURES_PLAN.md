@@ -155,6 +155,11 @@ Not an asset. Land the plumbing so every W1+ asset just drops in:
 
 ## 5. Per-block recipe (the Blender workflow, one block at a time)
 
+> Authoritative bake rules (resolution, color space, filenames, seam check)
+> live in **`docs/BAKE_SPEC.md`** — that is the Blender->Godot contract.
+> Start **W1 with dirt** (single face) as the first full pipeline round-trip;
+> grass (3 faces) is the second proof. Reordered from the original doc.
+
 1. **Author** a procedural node material in Blender for the block (e.g. stone:
    noise voronoi + bump). Procedural = resolution-independent.
 2. **Bake** to maps: base-color, normal, roughness. Bake at 4K, downsample to

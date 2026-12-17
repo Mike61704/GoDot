@@ -95,5 +95,12 @@
   "accepted": true,
   "committed": true,
   "flattened": false
+ },
+ "ore_diamond": {
+  "score": 6,
+  "seed": 770200,
+  "accepted": true,
+  "committed": true,
+  "flattened": false
  }
 }

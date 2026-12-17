@@ -4,5 +4,12 @@
   "seed": 770200,
   "accepted": true,
   "committed": true
+ },
+ "flower_red": {
+  "score": 3,
+  "seed": 770200,
+  "accepted": false,
+  "flagged": true,
+  "flattened": false
  }
 }

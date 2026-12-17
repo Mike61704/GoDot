@@ -9,13 +9,13 @@ extends Node3D
 #   <godot> --path <repo> --position 60,60 --resolution 1280x800 res://tests/gallery.tscn
 #   env GALLERY_CAPTURE=1 GALLERY_OUT=res://artifacts/gallery
 # Interactive (Mike's build): GALLERY_CAPTURE unset → slow auto-orbit, ESC quits.
-#   GALLERY_FPS=1 → first-person fly-walk: WASD+mouse, Space/C up-down, Shift
+#   GALLERY_FPS=1 → first-person fly-walk: WASD+mouse, Space/C up/down, Shift
 #   sprint, N/P cycle to face each labeled block, -/= live normal_depth dial
-#   (2.5 default), ESC quits. Prints GALLERY_BUILD_V2.
-# Prints GALLERY_BUILD_V2, SHOT lines (path + sha256), then GALLERY_OK.
+#   (2.5 default), ESC quits. Prints GALLERY_BUILD_V3.
+# Prints GALLERY_BUILD_V3, SHOT lines (path + sha256), then GALLERY_OK.
 
 const PBR := "res://assets/textures/pbr"
-const BUILD_STAMP := "GALLERY_BUILD_V2"
+const BUILD_STAMP := "GALLERY_BUILD_V3"
 const BLOCKS := ["dirt", "stone", "cobblestone", "grass", "sand", "sandstone", "gravel", "log",
                  "planks", "brick", "stone_bricks", "obsidian", "glass", "iron_block",
                  "gold_block", "diamond_block",
@@ -26,6 +26,13 @@ const PARALLAX := {  # relief-heavy only (Mike 12-16: normal-map for flat stuff)
 	"cobblestone": true, "gravel": true, "log": true, "planks": true,
 	"brick": true, "stone_bricks": true, "sandstone": true,
 	"ore_coal": true, "ore_iron": true, "ore_gold": true, "ore_diamond": true }
+# Multi-face blocks (Mike 12-17 walk): log rings belong on ±Y, bark on sides;
+# grass block = grass top, dirt+fringe sides, dirt bottom. BoxMesh surface
+# order is px, nx, pz, nz, +Y, -Y -- W2 mesher must mirror this convention.
+const PERFACE := {
+	"log": {"side": "log", "top": "log_top", "bottom": "log_top"},
+	"grass": {"side": "grass_side", "top": "grass", "bottom": "dirt"},
+}
 const METAL := { "iron_block": 1.0, "gold_block": 0.35, "diamond_block": 1.0 }
 
 var OUT_DIR := "res://artifacts/gallery"
@@ -162,7 +169,15 @@ func _ready() -> void:
 		var bm := BoxMesh.new(); bm.size = Vector3(1.6, 1.6, 1.6)
 		mi.mesh = bm
 		mi.position = bp
-		mi.material_override = _mat(BLOCKS[i])
+		if PERFACE.has(BLOCKS[i]):
+			var sp: Dictionary = PERFACE[BLOCKS[i]]
+			var sm := _mat(String(sp["side"]))
+			var tm := _mat(String(sp["top"]))
+			var bmm := _mat(String(sp["bottom"]))
+			for s in 6:
+				mi.set_surface_material(s, tm if s == 4 else (bmm if s == 5 else sm))
+		else:
+			mi.material_override = _mat(BLOCKS[i])
 		add_child(mi)
 		var lab := Label3D.new()
 		lab.text = BLOCKS[i]

@@ -1,9 +1,10 @@
 {
  "grass_side": {
   "score": 7,
-  "seed": 770200,
+  "seed": 770311,
   "accepted": true,
-  "committed": true
+  "flagged": false,
+  "note": "REBUILT 12-17: img2img derived from dirt_albedo (base-inheritance rule, Mike walk); supersedes W1b independent roll"
  },
  "leaf": {
   "score": 7,
@@ -76,31 +77,31 @@
   "flattened": false
  },
  "ore_coal": {
-  "score": 8,
-  "seed": 770200,
-  "accepted": true,
-  "committed": true,
-  "flattened": false
+  "score": 3,
+  "seed": 770320,
+  "accepted": false,
+  "flagged": true,
+  "note": "derived@0.62 gates 3/10 (mineral hides in stone cracks); retry @0.70 chunky prompts pending"
  },
  "ore_iron": {
-  "score": 8,
-  "seed": 770200,
-  "accepted": true,
-  "committed": true,
-  "flattened": false
+  "score": 3,
+  "seed": 770320,
+  "accepted": false,
+  "flagged": true,
+  "note": "derived@0.62 gates 3/10 (mineral hides in stone cracks); retry @0.70 chunky prompts pending"
  },
  "ore_gold": {
   "score": 7,
-  "seed": 770200,
+  "seed": 770320,
   "accepted": true,
-  "committed": true,
-  "flattened": false
+  "flagged": false,
+  "note": "REBUILT 12-17: img2img derived from stone_albedo denoise 0.62"
  },
  "ore_diamond": {
-  "score": 6,
-  "seed": 770200,
+  "score": 7,
+  "seed": 770320,
   "accepted": true,
-  "committed": true,
-  "flattened": false
+  "flagged": false,
+  "note": "REBUILT 12-17: img2img derived from stone_albedo denoise 0.62"
  }
 }

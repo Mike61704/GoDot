@@ -46,5 +46,12 @@
   "accepted": false,
   "flagged": true,
   "flattened": false
+ },
+ "flower_yellow": {
+  "score": 2,
+  "seed": 770200,
+  "accepted": false,
+  "flagged": true,
+  "flattened": false
  }
 }

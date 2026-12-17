@@ -5,27 +5,6 @@
   "accepted": true,
   "committed": true
  },
- "flower_blue": {
-  "score": 2,
-  "seed": 770200,
-  "accepted": false,
-  "flagged": true,
-  "flattened": false
- },
- "flower_red": {
-  "score": 3,
-  "seed": 770200,
-  "accepted": false,
-  "flagged": true,
-  "flattened": false
- },
- "log_top": {
-  "score": 3,
-  "seed": 770202,
-  "accepted": false,
-  "flagged": true,
-  "flattened": false
- },
  "leaf": {
   "score": 7,
   "seed": 770200,
@@ -38,27 +17,6 @@
   "seed": 770200,
   "accepted": true,
   "committed": true,
-  "flattened": false
- },
- "flower_pink": {
-  "score": 2,
-  "seed": 770200,
-  "accepted": false,
-  "flagged": true,
-  "flattened": false
- },
- "flower_yellow": {
-  "score": 2,
-  "seed": 770200,
-  "accepted": false,
-  "flagged": true,
-  "flattened": false
- },
- "flower_orange": {
-  "score": 2,
-  "seed": 770200,
-  "accepted": false,
-  "flagged": true,
   "flattened": false
  },
  "sapling": {

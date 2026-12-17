@@ -208,7 +208,7 @@ OrePROMPTS = {
     "ore_coal":    "photorealistic grey natural stone rock surface with LARGE angular matte-black coal boulders embedded, thick chunky clusters with sharp edges and subtle glossy highlights, high contrast against the grey stone, clearly raised above the surface",
     "ore_iron":    "photorealistic grey natural stone rock surface with LARGE clustered tan-orange iron ore boulders embedded, thick chunky rounded clusters with metallic rusty-brown faces and dark edges, high contrast against the grey stone, clearly raised above the surface",
     "ore_gold":    "photorealistic grey natural stone rock surface with scattered bright golden-yellow metal nuggets embedded in it",
-    "ore_diamond": "photorealistic grey natural stone rock surface with scattered pale cyan diamond crystals embedded in it",
+    "ore_diamond": "photorealistic grey natural stone rock surface with LARGE faceted translucent pale-cyan diamond crystals embedded, sharp geometric gemstone facets, glassy brilliant reflections, glowing ice-blue, strong contrast against the grey stone",
 }
 
 

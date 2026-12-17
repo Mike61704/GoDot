@@ -99,9 +99,9 @@
  },
  "ore_diamond": {
   "score": 7,
-  "seed": 770320,
+  "seed": 770323,
   "accepted": true,
   "flagged": false,
-  "note": "REBUILT 12-17: img2img derived from stone_albedo denoise 0.62"
+  "note": "B: stone-base i2i 0.66 + numpy chroma boost (g-r>0.06 & b-r>0.06 & sat>0.10 -> sat x2.0, val x1.12) + glossy rough; gates 7,7,7,7,7 vs 3 for every plain/prompt variant incl gem-prompt @0.70"
  }
 }

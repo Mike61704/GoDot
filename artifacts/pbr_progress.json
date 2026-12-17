@@ -11,5 +11,12 @@
   "accepted": false,
   "flagged": true,
   "flattened": false
+ },
+ "log_top": {
+  "score": 7,
+  "seed": 770202,
+  "accepted": true,
+  "committed": true,
+  "flattened": false
  }
 }

@@ -18,5 +18,12 @@
   "accepted": true,
   "committed": true,
   "flattened": false
+ },
+ "water": {
+  "score": 7,
+  "seed": 770200,
+  "accepted": true,
+  "committed": true,
+  "flattened": false
  }
 }

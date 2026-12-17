@@ -4,7 +4,7 @@ config_version=5
 [application]
 
 config/name="VoxelCraft"
-run/main_scene="res://scenes/menu.tscn"
+run/main_scene="res://tests/playtest.tscn"
 config/features=PackedStringArray("4.7")
 
 [rendering]

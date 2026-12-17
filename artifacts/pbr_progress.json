@@ -60,5 +60,12 @@
   "accepted": false,
   "flagged": true,
   "flattened": false
+ },
+ "sapling": {
+  "score": 6,
+  "seed": 770200,
+  "accepted": true,
+  "committed": true,
+  "flattened": false
  }
 }

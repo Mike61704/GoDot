@@ -1,19 +1,29 @@
 extends Node3D
-# W0 SPIKE. Proves, before touching the live mesher, that (1) a baked 1K NORMAL
-# + ROUGHNESS map LIGHTS under a directional sun (PBR vs albedo-only control ->
-# pixel diff must be non-zero), (2) LINEAR+mip renders clean at distance, (3) the
-# render is deterministic. Every WORKING capture in this repo is a .tscn main
-# scene (NOT a --script) -- --script root children render only sky (proven: the
-# SceneTree version returned a pure-sky frame, uniq=1). So this is a Node3D scene
-# root; frame-counted in _process (the proven capture pattern; no coroutines).
+# W0/W1 photoreal-PBR render harness. Generalized from the W0 dirt spike to
+# render ANY block's 1K PBR set from res://assets/textures/pbr/<block>_{albedo,
+# normal,rough}.png (+ <block>_depth.png when parallax is on). Proves the block
+# lights believably under a directional sun before it is accepted by the Qwen4
+# gate. Every WORKING capture is a .tscn main scene (NOT --script): --script
+# root children render only sky. Frame-counted in _process (proven pattern).
 #
-#   <editor> --path <repo> --position 60,60 --resolution 800x600 \
-#            res://tests/block_iso.tscn
-# Honours BLOCK_ISO_OUT (dir). Prints BUILD_STAMP + three SHOT lines + BLOCK_ISO_OK.
+#   <godot> --path <repo> --position 60,60 --resolution 800x600 res://tests/block_iso.tscn
+# Env:
+#   BLOCK_ISO_BLOCK=<name>   which block (default "dirt")
+#   BLOCK_ISO_OUT=<dir>      output dir (res:// path)
+#   BLOCK_ISO_METALLIC=<f>   metallic 0..1 for iron/gold/diamond (default 0)
+#   BLOCK_ISO_PARALLAX=1     enable depth-mapped parallax from <block>_depth.png
+#                            (relief-heavy blocks only: cobble/log/brick/gravel)
+#   BLOCK_ISO_CLOSE=1        grazing sun + low near camera (max visible relief)
+#   BLOCK_ISO_FLATONLY=1     albedo-only control material (A/B diff)
+#   BLOCK_ISO_NOMIP=1        LINEAR no-mip (isolate plumbing from mip-erase)
+#   BLOCK_ISO_NORMALPROBE=1  shove rough map into normal slot (channel sanity)
+# Prints BUILD_STAMP, three SHOT lines (path + sha256), then BLOCK_ISO_OK.
 
 const PBR_DIR := "res://assets/textures/pbr"
-const BUILD_STAMP := "BLOCK_ISO_BUILD_V4"
+const BUILD_STAMP := "BLOCK_ISO_BUILD_V5"
 var OUT_DIR := "res://artifacts/iso"
+var BLK := "dirt"
+var METALLIC := 0.0
 
 const SHOT_PBR := 34
 const SHOT_FLAT := 70
@@ -39,30 +49,37 @@ func _tex(name: String) -> ImageTexture:
 
 func _make_mat(use_normal_rough: bool) -> StandardMaterial3D:
 	var m := StandardMaterial3D.new()
-	m.cull_mode = BaseMaterial3D.CULL_DISABLED  # spike plane; winding is a mesh detail, not what we're testing
-	m.albedo_texture = _tex("dirt_albedo.png")
-	# BLOCK_ISO_NOMIP -> TEXTURE_FILTER_LINEAR (mip0 only, no averaging) so the
-	# placeholder's detail can't be mip-erased; isolates a plumbing failure from
-	# an art/mip-averaging artifact.
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED  # spike plane; winding is a mesh detail
+	m.albedo_texture = _tex(BLK + "_albedo.png")
 	if OS.has_environment("BLOCK_ISO_NOMIP"):
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	else:
 		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
 	m.roughness = 1.0
-	m.metallic = 0.0
+	m.metallic = METALLIC
 	if use_normal_rough:
 		m.normal_enabled = true
-		# BLOCK_ISO_NORMALPROBE -> shove the high-variance rough PNG into the
-		# normal slot. If the normal CHANNEL is wired, this lights up hard,
-		# proving the placeholder's flat look is its low amplitude, not a bug.
-		m.normal_texture = _tex("dirt_rough.png" if OS.has_environment("BLOCK_ISO_NORMALPROBE") else "dirt_normal.png")
+		m.normal_texture = _tex(BLK + "_rough.png" if OS.has_environment("BLOCK_ISO_NORMALPROBE") else BLK + "_normal.png")
 		m.normal_depth = 2.5
 		m.roughness_enabled = true
-		m.roughness_texture = _tex("dirt_rough.png")
-		# DECISION (Mike, W0): pixel-parallax REJECTED. It's a viewpoint/motion
-		# cue -- invisible in a static block-face screenshot, and cranking it
-		# actually LOWERED the Qwen4 still score (edge-smear read as noise).
-		# Normal mapping is the cheap bump tier we ship. No depth/parallax here.
+		m.roughness_texture = _tex(BLK + "_rough.png")
+		# Pixel-parallax is OPT-IN per block. It is a viewpoint/motion cue, so it
+		# only pays off on relief-heavy surfaces (cobblestone mortar, log bark,
+		# brick seams, gravel) where the height field is big enough to read even
+		# in a static frame. Flat/smooth blocks (dirt, sand, metals, glass) use
+		# normal mapping alone. Mike's W0 ruling: normal-mapping is the ship tier;
+		# parallax only "where it makes sense."
+		if OS.has_environment("BLOCK_ISO_PARALLAX"):
+			var d := _tex(BLK + "_depth.png")
+			if d != null:
+				m.depth_enabled = true
+				m.depth_mode = 1  # 1 = Parallax
+				m.depth_texture = d
+				m.depth_range = 0.12
+				m.depth_border_mode = 1  # Fade edges
+				m.depth_enable_intercept_as_solid = true
+				m.depth_min_layers = 2
+				m.depth_max_layers = 12
 	return m
 
 
@@ -96,10 +113,11 @@ func _ground_mesh() -> MeshInstance3D:
 func _ready() -> void:
 	if OS.has_environment("BLOCK_ISO_OUT"):
 		OUT_DIR = OS.get_environment("BLOCK_ISO_OUT")
-	print(BUILD_STAMP, " out=", OUT_DIR)
-	# BLOCK_ISO_FLATONLY=1 -> the "_mat_pbr" slot is built ALBEDO-ONLY, so a
-	# whole-process single-material render isolates the normal/rough effect
-	# from any runtime material_override swap. Run once each way, diff the PNGs.
+	if OS.has_environment("BLOCK_ISO_BLOCK"):
+		BLK = OS.get_environment("BLOCK_ISO_BLOCK")
+	if OS.has_environment("BLOCK_ISO_METALLIC"):
+		METALLIC = float(OS.get_environment("BLOCK_ISO_METALLIC"))
+	print(BUILD_STAMP, " block=", BLK, " out=", OUT_DIR, " metal=", METALLIC)
 	var flatonly := OS.has_environment("BLOCK_ISO_FLATONLY")
 	print("BLOCK_ISO_MODE=", "flat" if flatonly else "pbr")
 
@@ -149,8 +167,6 @@ func _ready() -> void:
 	_cam.position = Vector3(-1.5, 2.2, -1.5)
 	_cam.look_at(Vector3(2.0, 0.4, 2.0), Vector3.UP)
 
-	# BLOCK_ISO_CLOSE: grazing sun + low near camera raking across the plane so
-	# the normal map's micro-bumps throw real shadow (human-visible proof).
 	if OS.has_environment("BLOCK_ISO_CLOSE"):
 		light.rotation_degrees = Vector3(-15.0, 35.0, 0.0)
 		light.light_energy = 1.9
@@ -161,7 +177,7 @@ func _ready() -> void:
 
 func _shoot(tag: String) -> void:
 	DirAccess.make_dir_recursive_absolute(OUT_DIR)
-	var path := OUT_DIR + "/dirt_" + tag + ".png"
+	var path := OUT_DIR + "/" + BLK + "_" + tag + ".png"
 	var img := get_viewport().get_texture().get_image()
 	if img.save_png(path) != OK:
 		print("BLOCK_ISO_FAIL save ", path); get_tree().quit(1); return

@@ -1,0 +1,24 @@
+{
+  "_doc": "Per-block spec for tools/pbr_gen.py overnight photoreal-PBR run. One PRIMARY texture set per solid block (single face). Multi-face (grass top/side/bottom, log side/rings) + alpha/quad/animated blocks (leaf, sapling, flowers, water) are DEFERRED: they need the W0-production per-face-UV / alpha mesher work, not the cube harness, so they are out of scope for the automated cube pipeline. parallax=true only for relief-heavy blocks (deep grooves read as depth even in a still). rough_mode: matte|metal|glossy. Accept gate >=6 (aim higher); retry seeds up to max_seeds.",
+  "order": ["stone", "cobblestone", "grass", "sand", "gravel", "log", "planks", "brick", "stone_bricks", "sandstone", "obsidian", "glass", "iron_block", "gold_block", "diamond_block"],
+  "max_seeds": 5,
+  "accept": 6,
+  "blocks": {
+    "stone":         {"prompt": "photorealistic natural grey stone rock surface texture, flat even lighting, fine mineral grain, subtle cracks, seamless tileable material close-up, high detail", "parallax": false, "rough_mode": "matte"},
+    "cobblestone":   {"prompt": "photorealistic cobblestone grey rounded stones packed with dark mortar gaps, top-down flat even lighting, weathered, seamless tileable, high detail", "parallax": true, "rough_mode": "matte"},
+    "grass":         {"prompt": "photorealistic green grass ground texture, dense short blades of grass, flat even lighting, top-down, seamless tileable, high detail", "parallax": false, "rough_mode": "matte"},
+    "sand":          {"prompt": "photorealistic fine sand texture, warm tan beach sand with gentle ripples, flat even lighting, seamless tileable, high detail", "parallax": false, "rough_mode": "matte"},
+    "gravel":        {"prompt": "photorealistic gravel ground texture, many small grey-brown pebbles and stones, flat even lighting, seamless tileable, high detail", "parallax": true, "rough_mode": "matte"},
+    "log":           {"prompt": "photorealistic oak tree bark texture, deep vertical grooves and ridges, dark brown, flat even lighting, seamless tileable, high detail", "parallax": true, "rough_mode": "matte"},
+    "planks":        {"prompt": "photorealistic oak wood plank texture, horizontal boards, visible grain and knots, warm brown, flat even lighting, seamless tileable, high detail", "parallax": true, "rough_mode": "matte"},
+    "brick":         {"prompt": "photorealistic red clay brick wall texture, rows of weathered bricks with grey mortar, flat even lighting, seamless tileable, high detail", "parallax": true, "rough_mode": "matte"},
+    "stone_bricks":  {"prompt": "photorealistic grey cut stone brick wall texture, masonry blocks with mortar lines, slightly weathered, flat even lighting, seamless tileable, high detail", "parallax": true, "rough_mode": "matte"},
+    "sandstone":     {"prompt": "photorealistic sandstone rock texture, tan layered horizontal strata, flat even lighting, seamless tileable, high detail", "parallax": true, "rough_mode": "matte"},
+    "obsidian":      {"prompt": "photorealistic obsidian volcanic glass texture, glossy near-black surface with subtle dark purple reflections and conchoidal fractures, flat even lighting, seamless tileable", "parallax": false, "rough_mode": "glossy"},
+    "glass":         {"prompt": "photorealistic pale blue-white window glass pane texture, mostly clear with faint reflection and smudges, flat even lighting, seamless", "parallax": false, "rough_mode": "glossy"},
+    "iron_block":    {"prompt": "photorealistic brushed iron metal block texture, silvery grey, fine scratches and a subtle panel bevel, flat even lighting, seamless tileable, high detail", "parallax": false, "rough_mode": "metal"},
+    "gold_block":    {"prompt": "photorealistic polished gold metal block texture, bright warm yellow, reflective, subtle dents, flat even lighting, seamless tileable, high detail", "parallax": false, "rough_mode": "metal"},
+    "diamond_block": {"prompt": "photorealistic pale cyan diamond crystal block texture, reflective faceted surfaces, bright aqua highlights, flat even lighting, seamless tileable", "parallax": false, "rough_mode": "metal"}
+  },
+  "deferred": ["leaf (alpha cube)", "sapling (quad)", "grass_tuft (quad)", "flower_red/blue/yellow/pink/orange (quad)", "water (animated transparent)", "grass top/bottom + log rings (multi-face UV)", "coal/iron/gold/diamond ORE (new world-block ids, W4 content add)"]
+}

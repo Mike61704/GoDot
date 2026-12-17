@@ -67,5 +67,12 @@
   "accepted": false,
   "flagged": true,
   "flattened": false
+ },
+ "grass_tuft": {
+  "score": 4,
+  "seed": 770200,
+  "accepted": false,
+  "flagged": true,
+  "flattened": false
  }
 }

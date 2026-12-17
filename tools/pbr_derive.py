@@ -84,7 +84,17 @@ def img2img(base_png: Path, prompt: str, seed: int, denoise: float, steps: int =
             ev = h[pid].get("status", {})
             if ev.get("status_str") == "error":
                 raise RuntimeError(f"comfy error in {pid}")
-            imgs = h[pid]["outputs"].get("images") or []
+            imgs = h[pid].get("outputs", {}).get("images") or []
+            if not imgs:
+                # THIS ComfyUI keys outputs by NODE id ({"7":{"images":[...]}}),
+                # not the normalized top-level "images" -- pollers that assume
+                # the standard shape never see success (measured 12-17: two
+                # successful rolls timed out at 600s each).
+                outs = h[pid].get("outputs", {})
+                for node_out in outs.values():
+                    if isinstance(node_out, dict) and node_out.get("images"):
+                        imgs = node_out["images"]
+                        break
             if imgs:
                 im = imgs[0]
                 q = f"?filename={im['filename']}&subfolder={im.get('subfolder','')}&type={im.get('type','output')}"
@@ -192,8 +202,11 @@ def ore(blk: str, prompt: str, seed: int, denoise: float) -> Path:
 
 
 OrePROMPTS = {
-    "ore_coal":    "photorealistic grey natural stone rock surface with scattered glossy black coal chunks and veins embedded in it",
-    "ore_iron":    "photorealistic grey natural stone rock surface with scattered rusty orange-brown iron mineral chunks embedded in it",
+    # Chunk shape/contrast language (12-17): at 0.62 with plain "chunks" the
+    # dark/rust minerals hide inside the stone's own cracks (gates 3/10);
+    # bright minerals (gold, diamond) survived. Larger angular bolder shapes.
+    "ore_coal":    "photorealistic grey natural stone rock surface with LARGE angular matte-black coal boulders embedded, thick chunky clusters with sharp edges and subtle glossy highlights, high contrast against the grey stone, clearly raised above the surface",
+    "ore_iron":    "photorealistic grey natural stone rock surface with LARGE clustered tan-orange iron ore boulders embedded, thick chunky rounded clusters with metallic rusty-brown faces and dark edges, high contrast against the grey stone, clearly raised above the surface",
     "ore_gold":    "photorealistic grey natural stone rock surface with scattered bright golden-yellow metal nuggets embedded in it",
     "ore_diamond": "photorealistic grey natural stone rock surface with scattered pale cyan diamond crystals embedded in it",
 }

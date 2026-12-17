@@ -77,18 +77,18 @@
   "flattened": false
  },
  "ore_coal": {
-  "score": 3,
-  "seed": 770320,
-  "accepted": false,
-  "flagged": true,
-  "note": "derived@0.62 gates 3/10 (mineral hides in stone cracks); retry @0.70 chunky prompts pending"
+  "score": 7,
+  "seed": 770321,
+  "accepted": true,
+  "flagged": false,
+  "note": "REBUILT 12-17: img2img from stone_albedo @0.70 chunky-prompt (0.62 flat prompts gated 3/10 for dark/rust minerals)"
  },
  "ore_iron": {
-  "score": 3,
-  "seed": 770320,
-  "accepted": false,
-  "flagged": true,
-  "note": "derived@0.62 gates 3/10 (mineral hides in stone cracks); retry @0.70 chunky prompts pending"
+  "score": 7,
+  "seed": 770321,
+  "accepted": true,
+  "flagged": false,
+  "note": "REBUILT 12-17: img2img from stone_albedo @0.70 chunky-prompt (0.62 flat prompts gated 3/10 for dark/rust minerals)"
  },
  "ore_gold": {
   "score": 7,

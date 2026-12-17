@@ -197,6 +197,10 @@
       "prompt": "photorealistic pale cyan diamond crystal block texture, reflective faceted surfaces, bright aqua highlights, flat even lighting, seamless tileable",
       "parallax": false,
       "rough_mode": "metal"
+    },
+    "dirt": {
+      "from_base": "grass_side (Mike-directed inversion 12-17)",
+      "note": "prefers the i2i soil look; base dirt rebuilt as pixel-slice of grass_side rows 0-870 (soil above fringe), gates 8/10, identical soil by construction"
     }
   },
   "deferred": [

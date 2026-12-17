@@ -39,5 +39,12 @@
   "accepted": true,
   "committed": true,
   "flattened": false
+ },
+ "flower_pink": {
+  "score": 2,
+  "seed": 770200,
+  "accepted": false,
+  "flagged": true,
+  "flattened": false
  }
 }

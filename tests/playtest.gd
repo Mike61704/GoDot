@@ -41,6 +41,9 @@ func _ready() -> void:
 	_blocks.resize(SIZE_X * SIZE_Y * SIZE_Z)
 	_gen_world()
 	_build_view()
+	if OS.has_feature("android"):
+		_touch = true
+		_build_touch_ui()
 	if OS.get_environment("PLAYTEST_CAPTURE") == "1":
 		DirAccess.make_dir_recursive_absolute("res://artifacts/playtest")
 
@@ -341,6 +344,156 @@ func _shot(k: String) -> void:
 
 const GRAV := 24.0
 
+# --- touch UI (Android only; desktop keeps mouse+keyboard even on touchscreens) ---
+var _touch := false
+var _joy_vec := Vector2.ZERO
+var _joy_id := -1
+var _joy_anchor := Vector2.ZERO
+var _look_id := -1
+var _look_last := Vector2.ZERO
+var _want_jump := false
+var _sprint := false
+var _finger_btn := {}
+var _joy_base: ColorRect
+var _joy_knob: ColorRect
+var _btn_lbl := {}
+
+
+func _touch_btn(name: String, pos: Vector2, size: Vector2, col: Color) -> void:
+	var r := ColorRect.new()
+	r.color = col
+	r.position = pos
+	r.size = size
+	var l := Label.new()
+	l.text = name
+	l.set_anchors_preset(Control.PRESET_FULL_RECT)
+	l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	l.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	r.add_child(l)
+	_ui_root.add_child(r)
+	r.set_meta("name", name)
+	r.gui_input.connect(func(ev: InputEvent) -> void:
+		if ev is InputEventScreenTouch and ev.pressed:
+			_finger_btn[int(ev.index)] = name
+			get_viewport().set_input_as_handled())
+
+
+func _build_touch_ui() -> void:
+	var cl := CanvasLayer.new()
+	cl.layer = 10
+	add_child(cl)
+	_ui_root = Control.new()
+	_ui_root.set_anchors_preset(Control.PRESET_FULL_RECT)
+	_ui_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cl.add_child(_ui_root)
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	# crosshair
+	for bar in [Vector2(3, 21), Vector2(21, 3)]:
+		var c := ColorRect.new()
+		c.color = Color(1, 1, 1, 0.7)
+		c.size = Vector2(bar.x, bar.y)
+		c.position = vs / 2.0 - c.size / 2.0
+		_ui_root.add_child(c)
+	# joystick base (visual only; anchor is dynamic at touch point)
+	_joy_base = ColorRect.new()
+	_joy_base.color = Color(1, 1, 1, 0.22)
+	_joy_base.size = Vector2(120, 120)
+	_joy_base.position = Vector2(30, vs.y - 150)
+	_ui_root.add_child(_joy_base)
+	_joy_knob = ColorRect.new()
+	_joy_knob.color = Color(1, 1, 1, 0.55)
+	_joy_knob.size = Vector2(44, 44)
+	_ui_root.add_child(_joy_knob)
+	# buttons
+	var bw := 130.0
+	var bh := 74.0
+	_touch_btn("JUMP", Vector2(vs.x - bw - 20, vs.y - bh - 20), Vector2(bw, bh), Color(0.2, 0.5, 0.9, 0.55))
+	_touch_btn("PLACE", Vector2(vs.x - bw - 20, vs.y - bh * 2.0 - 34), Vector2(bw, bh), Color(0.2, 0.7, 0.35, 0.55))
+	_touch_btn("NEXT", Vector2(vs.x - bw * 2.0 - 34, vs.y - bh - 20), Vector2(bw, bh), Color(0.7, 0.5, 0.15, 0.55))
+	_touch_btn("RUN", Vector2(vs.x - bw * 2.0 - 34, vs.y - bh * 2.0 - 34), Vector2(bw, bh), Color(0.6, 0.2, 0.2, 0.45))
+	# held-block readout
+	var hl := Label.new()
+	hl.name = "HELD"
+	hl.position = Vector2(16, 10)
+	hl.add_theme_color_override("font_color", Color(1, 1, 1, 0.9))
+	_ui_root.add_child(hl)
+	_update_held_label()
+
+
+var _ui_root: Control
+
+
+func _update_held_label() -> void:
+	if _ui_root == null:
+		return
+	var hl: Label = _ui_root.get_node_or_null("HELD")
+	if hl != null:
+		var t: Array = PlaytestTiles.FACE_TABLE.get(_held, [])
+		var nm: String = "?"
+		if t.size() > 1 and t[1] < PlaytestTiles.TILE_NAMES.size():
+			nm = PlaytestTiles.TILE_NAMES[t[1]]
+		hl.text = "Block: %s" % nm
+
+
+func _touch_input(ev: InputEvent) -> bool:
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	if ev is InputEventScreenTouch:
+		var idx := int(ev.index)
+		if ev.pressed:
+			if _finger_btn.has(idx):
+				return true
+			# (pressed) finger that lands on a button is claimed by the button's
+			# own gui_input first; anything reaching here is a free finger
+			if idx != _joy_id and idx != _look_id:
+				if ev.position.x < vs.x * 0.42:
+					_joy_id = idx
+					_joy_anchor = ev.position
+					_joy_base.position = _joy_anchor - Vector2(60, 60)
+					_joy_knob.position = _joy_anchor - Vector2(22, 22)
+				else:
+					_look_id = idx
+					_look_last = ev.position
+			return true
+		else:
+			if idx == _joy_id:
+				_joy_id = -1
+				_joy_vec = Vector2.ZERO
+				_joy_knob.position = _joy_base.position + Vector2(38, 38)
+			elif idx == _look_id:
+				_look_id = -1
+			elif _finger_btn.has(idx):
+				var b: String = _finger_btn[idx]
+				_finger_btn.erase(idx)
+				match b:
+					"JUMP":
+						_want_jump = true
+					"PLACE":
+						_stamp_block()
+					"NEXT":
+						_held = 3 + (_held - 3 + 1) % 18
+						_update_held_label()
+					"RUN":
+						_sprint = not _sprint
+			return true
+	elif ev is InputEventScreenDrag:
+		var idx2 := int(ev.index)
+		if _finger_btn.has(idx2):
+			return true
+		if idx2 == _joy_id:
+			var v: Vector2 = (ev.position - _joy_anchor) / 64.0
+			if v.length() > 1.0:
+				v = v.normalized()
+			_joy_vec = v
+			_joy_knob.position = _joy_anchor + v * 64.0 - Vector2(22, 22)
+			return true
+		elif idx2 == _look_id:
+			_yaw -= ev.relative.x * 0.005
+			_pitch = clampf(_pitch - ev.relative.y * 0.005, -1.45, 1.45)
+			_cam.rotation = Vector3(_pitch, _yaw, 0)
+			_look_last = ev.position
+			return true
+	return false
+
 
 func _physics_process(dt: float) -> void:
 	if OS.get_environment("PLAYTEST_CAPTURE") == "1":
@@ -351,6 +504,8 @@ func _physics_process(dt: float) -> void:
 		mv = Vector2(
 			int(Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_A)),
 			int(Input.is_key_pressed(KEY_W)) - int(Input.is_key_pressed(KEY_S)))
+	if _touch:
+		mv = _joy_vec
 	var fwd := Vector3(-sin(_yaw), 0, -cos(_yaw))
 	var right := Vector3(-fwd.z, 0, fwd.x)
 	var dir := (fwd * mv.y + right * mv.x).normalized() if mv != Vector2.ZERO else Vector3.ZERO
@@ -358,9 +513,10 @@ func _physics_process(dt: float) -> void:
 		_velocity_y -= GRAV * dt
 	else:
 		_velocity_y = -1.0
-		if Input.is_key_pressed(KEY_SPACE):
+		if Input.is_key_pressed(KEY_SPACE) or _want_jump:
 			_velocity_y = 8.2
-	var speed := 9.0 if Input.is_key_pressed(KEY_SHIFT) else 4.5
+	_want_jump = false
+	var speed := 9.0 if (Input.is_key_pressed(KEY_SHIFT) or _sprint) else 4.5
 	var vel := Vector3(dir.x * speed, _velocity_y, dir.z * speed)
 	_body.velocity = vel
 	_body.move_and_slide()
@@ -370,6 +526,8 @@ var _velocity_y := 0.0
 
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if _touch and _touch_input(ev):
+		return
 	if ev is InputEventMouseButton:
 		if ev.button_index == MOUSE_BUTTON_LEFT:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED if _mouse else Input.MOUSE_MODE_VISIBLE

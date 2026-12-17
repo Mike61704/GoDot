@@ -25,5 +25,12 @@
   "accepted": false,
   "flagged": true,
   "flattened": false
+ },
+ "leaf": {
+  "score": 7,
+  "seed": 770200,
+  "accepted": true,
+  "committed": true,
+  "flattened": false
  }
 }

@@ -17,7 +17,7 @@
     "obsidian":      {"prompt": "photorealistic obsidian volcanic glass texture, glossy near-black surface with subtle dark purple reflections and conchoidal fractures, flat even lighting, seamless tileable", "parallax": false, "rough_mode": "glossy"},
     "glass":         {"prompt": "photorealistic pale blue-white window glass pane texture, mostly clear with faint reflection and smudges, flat even lighting, seamless", "parallax": false, "rough_mode": "glossy"},
     "iron_block":    {"prompt": "photorealistic brushed iron metal block texture, silvery grey, fine scratches and a subtle panel bevel, flat even lighting, seamless tileable, high detail", "parallax": false, "rough_mode": "metal"},
-    "gold_block":    {"prompt": "photorealistic polished gold metal block texture, bright warm yellow, reflective, subtle dents, flat even lighting, seamless tileable, high detail", "parallax": false, "rough_mode": "metal"},
+    "gold_block":    {"prompt": "photorealistic solid cast yellow-gold bullion metal surface, smooth deep saturated gold color, mirror-like soft reflections, only faint fine scratches, no ornament no engravings, seamless industrial material close-up", "parallax": false, "rough_mode": "metal"},
     "diamond_block": {"prompt": "photorealistic pale cyan diamond crystal block texture, reflective faceted surfaces, bright aqua highlights, flat even lighting, seamless tileable", "parallax": false, "rough_mode": "metal"}
   },
   "deferred": ["leaf (alpha cube)", "sapling (quad)", "grass_tuft (quad)", "flower_red/blue/yellow/pink/orange (quad)", "water (animated transparent)", "grass top/bottom + log rings (multi-face UV)", "coal/iron/gold/diamond ORE (new world-block ids, W4 content add)"]

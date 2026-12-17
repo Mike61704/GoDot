@@ -38,6 +38,12 @@ PY     = sys.executable  # the venv python running this script
 DETAIL_SUFFIX = (", extreme macro close-up of the surface, ultra-fine grain and "
                  "micro-detail, sharply in focus, 8k PBR material scan, even soft "
                  "lighting, no blur, fills the whole frame")
+# Polished/smooth surfaces must NOT get the grain suffix: ultra-fine grain reads
+# as noise/mottling on metal and glass (Qwen4: "pixelated noise", "heavy white
+# mottling", gate 2-3/10). They score 7 with a clean-smooth prompt instead.
+POLISHED_SUFFIX = (", clean smooth polished surface with only subtle fine "
+                   "scratches and light wear, soft realistic reflections, not "
+                   "grainy, even soft lighting, fills the whole frame")
 
 
 def _comfy_gen(prompt: str, seed: int) -> Path:

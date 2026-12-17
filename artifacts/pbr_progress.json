@@ -4,12 +4,5 @@
   "seed": 770200,
   "accepted": true,
   "committed": true
- },
- "log_top": {
-  "score": 3,
-  "seed": 770202,
-  "accepted": false,
-  "flagged": true,
-  "flattened": false
  }
 }

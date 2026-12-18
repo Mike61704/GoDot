@@ -50,7 +50,7 @@ func _ready() -> void:
 		_touch = true
 		_build_touch_ui()
 	_build_menu()
-	if OS.get_environment("PLAYTEST_PROBE") == "1" or OS.get_environment("PLAYTEST_CAPTURE") == "1":
+	if OS.get_environment("PLAYTEST_PROBE") == "1" or OS.get_environment("PLAYTEST_CAPTURE") == "1" or OS.get_environment("PLAYTEST_SEAMTEST") == "1":
 		_started = true
 		_menu_layer.visible = false
 	if OS.get_environment("PLAYTEST_CAPTURE") == "1":
@@ -393,6 +393,44 @@ func _process(_dt: float) -> void:
 			_shot(str(SHOTS.find(_frame)))
 			if _shots >= SHOTS.size():
 				get_tree().quit()
+	if OS.get_environment("PLAYTEST_SEAMTEST") == "1":
+		# controlled seam probe: flat 5x5 grass platform + 5 floating dirt blocks
+		if _frame == 10:
+			_seamtest()
+		elif _frame == 30:
+			_cam.global_position = Vector3(19.5, float(_seam_h) + 9.0, 19.5)
+			_cam.rotation = Vector3(-1.5533, 0.0, 0.0)
+		elif _frame == 40:
+			await RenderingServer.frame_post_draw
+			_shot("seamgrass")
+		elif _frame == 45:
+			_cam.global_position = Vector3(19.5, float(_seam_h) + 1.8, 29.6)
+			_cam.rotation = Vector3(0.0, 0.0, 0.0)
+		elif _frame == 55:
+			await RenderingServer.frame_post_draw
+			_shot("seamdirt")
+			get_tree().quit()
+
+
+var _seam_h := 0
+
+func _seamtest() -> void:
+	# flat 5x5 grass platform (x17-21,z17-21) + row of 5 floating dirt (z25)
+	var h := _height(19, 19) + 1
+	_seam_h = h
+	# carve air above the whole rig AND the camera corridor (z up to 29) so
+	# terrain never swallows the test blocks or blinds the camera
+	for x in range(15, 24):
+		for z in range(10, 30):
+			for y in range(h - 1, h + 8):
+				setb(x, y, z, 0)
+	for x in range(17, 22):
+		for z in range(17, 22):
+			for y in range(h - 3, h + 1):
+				setb(x, y, z, 2 if y == h else 1)
+	for x in range(17, 22):
+		setb(x, h + 1, 25, 1)
+	_mesh_inst.mesh = _build_mesh()
 
 
 func _shot(k: String) -> void:
@@ -485,7 +523,7 @@ func _build_touch_ui() -> void:
 	# build stamp: kills "which APK is this?" ambiguity (recurrent 12-18)
 	var vb := Label.new()
 	vb.name = "BUILD"
-	vb.text = "build v10"
+	vb.text = "build v11"
 	vb.position = Vector2(get_viewport().get_visible_rect().size.x - 110, 10)
 	vb.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	_ui_root.add_child(vb)
@@ -641,7 +679,7 @@ func _on_menu_quit() -> void:
 
 
 func _physics_process(dt: float) -> void:
-	if OS.get_environment("PLAYTEST_CAPTURE") == "1":
+	if OS.get_environment("PLAYTEST_CAPTURE") == "1" or OS.get_environment("PLAYTEST_SEAMTEST") == "1":
 		return
 	if not _started:
 		return

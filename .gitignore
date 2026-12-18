@@ -11,3 +11,8 @@ artifacts/*
 
 # android gradle build tree (regenerate: Project>Install Android Build Template, then write android/.build_version "4.7.2.stable")
 /android/
+
+# logs & caches (12-18: keep repo lean; atlas pushes already strain GitHub)
+*.log
+__pycache__/
+build/

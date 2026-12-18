@@ -266,7 +266,10 @@ func _pbr_material() -> StandardMaterial3D:
 		m.roughness_texture = _load_tex("res://assets/textures/atlas_pbr/atlas_orm.png")
 		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	m.uv1_triplanar = false
-	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+	# NO mipmaps: at mid mips the 16 px atlas tiles average into their
+	# neighbours -> sides (grazing angles) rendered as washed-out mush
+	# reported as "half the textures missing" (laptop, 12-18)
+	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
 	m.cull_mode = BaseMaterial3D.CULL_BACK
 	return m
 
@@ -650,10 +653,10 @@ func _solid_at(x: int, y: int, z: int) -> bool:
 	return getb(x, y, z) != 0
 
 
-func _hit_box(px: float, py: float, pz: float) -> bool:
+func _hit_box(px: float, py: float, pz: float, y_lift: float = 0.0) -> bool:
 	var x0 := int(floor(px - _PR))
 	var x1 := int(floor(px + _PR))
-	var y0 := int(floor(py - _PH))
+	var y0 := int(floor(py - _PH + y_lift))
 	var y1 := int(floor(py + _PH))
 	var z0 := int(floor(pz - _PR))
 	var z1 := int(floor(pz + _PR))
@@ -672,15 +675,15 @@ func _sweep_move(dt: float, dir: Vector3, speed: float) -> bool:
 	var p := _body.global_position
 	var floor_now := false
 	var nx := p.x + dir.x * speed * dt
-	if not _hit_box(nx, p.y, p.z):
+	if not _hit_box(nx, p.y, p.z, 0.2):
 		p.x = nx
-	elif _on_floor and not _hit_box(nx, p.y + 1.05, p.z):
+	elif _on_floor and not _hit_box(nx, p.y + 1.05, p.z, 0.2):
 		p.y += 1.05
 		p.x = nx
 	var nz := p.z + dir.z * speed * dt
-	if not _hit_box(p.x, p.y, nz):
+	if not _hit_box(p.x, p.y, nz, 0.2):
 		p.z = nz
-	elif _on_floor and not _hit_box(p.x, p.y + 1.05, nz):
+	elif _on_floor and not _hit_box(p.x, p.y + 1.05, nz, 0.2):
 		p.y += 1.05
 		p.z = nz
 	var ny := p.y + _velocity_y * dt

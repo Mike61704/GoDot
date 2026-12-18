@@ -17,6 +17,7 @@ extends CharacterBody3D
 
 const LOOK_CLAMP := 1.45  # +-83 deg pitch limit
 const LOOK_KEY_RATE := 1.6  # rad/s camera steer for the RDP key cluster (12-18)
+const RDP_LOOK_RATE := 2.6  # rad/s full-deflection cursor-proportional steer (12-18)
 
 @export var walk_speed := 5.0
 @export var run_speed := 8.0   # M13i (Mike: "add a run feature when pressing shift"):
@@ -218,6 +219,20 @@ func _physics_process(delta: float) -> void:
 	if lx != 0.0 or ly != 0.0:
 		view_yaw -= lx * LOOK_KEY_RATE * delta
 		view_pitch = clampf(view_pitch + ly * LOOK_KEY_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
+	# RDP mouse steering (12-18, Mike #2): over remote desktop pointer lock is
+	# never actually granted — captured() stays false (the cursor is visibly
+	# free), so the relative-look path above can never fire. Steer
+	# PROPORTIONALLY from absolute cursor offset vs viewport center: park the
+	# cursor where you want to look and the camera follows. With a REAL lock
+	# captured() is true and this block never runs — local play unchanged.
+	if _want_captured and not captured():
+		var c: Vector2 = get_viewport().get_visible_rect().size * 0.5
+		var d: Vector2 = (get_viewport().get_mouse_position() - c) / c
+		d.x = clampf(d.x, -1.0, 1.0)
+		d.y = clampf(d.y, -1.0, 1.0)
+		if absf(d.x) > 0.10 or absf(d.y) > 0.10:
+			view_yaw -= d.x * RDP_LOOK_RATE * delta
+			view_pitch = clampf(view_pitch - d.y * RDP_LOOK_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
 	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"))
 
 

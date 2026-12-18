@@ -240,7 +240,14 @@ func _build_mesh() -> ArrayMesh:
 						u.append(Vector2(uu, vv))
 						c.append(Color(1, 1, 1, 1))
 						k += 1
-					i32.append_array([base, base + 2, base + 1, base, base + 3, base + 2])
+					# bottom face's corner list is the mirror of the other
+					# faces' -> needs the UNreversed quad winding or its
+					# front side faces +Y and CULL_BACK erases undersides
+					# (see-through placed blocks, phone report 12-18)
+					if nb.y < 0.0:
+						i32.append_array([base, base + 1, base + 2, base, base + 2, base + 3])
+					else:
+						i32.append_array([base, base + 2, base + 1, base, base + 3, base + 2])
 	var arr := ArrayMesh.new()
 	var a := []
 	a.resize(ArrayMesh.ARRAY_MAX)
@@ -624,7 +631,10 @@ func _physics_process(dt: float) -> void:
 			int(Input.is_key_pressed(KEY_D)) - int(Input.is_key_pressed(KEY_A)),
 			int(Input.is_key_pressed(KEY_W)) - int(Input.is_key_pressed(KEY_S)))
 	if _touch:
-		mv = _joy_vec
+		# screen-space stick: pushing UP = negative y, but +y means forward
+		# in the move vector (W/probe) -- pass un-negated and the character
+		# walks backwards (phone report, 12-18)
+		mv = Vector2(_joy_vec.x, -_joy_vec.y)
 	if OS.get_environment("PLAYTEST_PROBE") == "1" and _frame > 120:
 		mv = Vector2(0.0, 1.0)  # pretend W is held; exercises real path incl step-up
 		if _frame % 45 == 0:

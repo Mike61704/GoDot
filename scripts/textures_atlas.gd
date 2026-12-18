@@ -6,20 +6,20 @@ const TILE := 16
 const W := Blocks.COUNT * TILE
 const H := TILE
 const SOURCES := {
-	Blocks.Id.GRASS: "res://assets/textures/grass_top.png",
-	Blocks.Id.DIRT: "res://assets/textures/dirt.png",
-	Blocks.Id.STONE: "res://assets/textures/stone.png",
-	Blocks.Id.SAND: "res://assets/textures/sand.png",
-	Blocks.Id.WATER: "res://assets/textures/water_derived.png",
-	Blocks.Id.LOG: "res://assets/textures/log.png",
-	Blocks.Id.LEAF: "res://assets/textures/leaves.png",
-	Blocks.Id.SAPLING: "res://assets/textures/sapling.png",
-	Blocks.Id.GRASS_TUFT: "res://assets/textures/grass_tuft.png",
-	Blocks.Id.FLOWER_RED: "res://assets/textures/flower_red.png",
-	Blocks.Id.FLOWER_BLUE: "res://assets/textures/flower_blue.png",
-	Blocks.Id.FLOWER_YELLOW: "res://assets/textures/flower_yellow.png",
-	Blocks.Id.FLOWER_PINK: "res://assets/textures/flower_pink.png",
-	Blocks.Id.FLOWER_ORANGE: "res://assets/textures/flower_orange.png",
+	Blocks.Id.GRASS: "res://assets/textures/raw16/grass_top.png",
+	Blocks.Id.DIRT: "res://assets/textures/raw16/dirt.png",
+	Blocks.Id.STONE: "res://assets/textures/raw16/stone.png",
+	Blocks.Id.SAND: "res://assets/textures/raw16/sand.png",
+	Blocks.Id.WATER: "res://assets/textures/raw16/water_derived.png",
+	Blocks.Id.LOG: "res://assets/textures/raw16/log.png",
+	Blocks.Id.LEAF: "res://assets/textures/raw16/leaves.png",
+	Blocks.Id.SAPLING: "res://assets/textures/raw16/sapling.png",
+	Blocks.Id.GRASS_TUFT: "res://assets/textures/raw16/grass_tuft.png",
+	Blocks.Id.FLOWER_RED: "res://assets/textures/raw16/flower_red.png",
+	Blocks.Id.FLOWER_BLUE: "res://assets/textures/raw16/flower_blue.png",
+	Blocks.Id.FLOWER_YELLOW: "res://assets/textures/raw16/flower_yellow.png",
+	Blocks.Id.FLOWER_PINK: "res://assets/textures/raw16/flower_pink.png",
+	Blocks.Id.FLOWER_ORANGE: "res://assets/textures/raw16/flower_orange.png",
 	# M13l-G: TORCH removed from the atlas (it is item 116 now, icon lives in
 	# assets/icons/ OUTSIDE the atlas). W returns to 240 => the capture_canopy
 	# pixels return to the pre-M13l blessed master (pin 364a38b4).
@@ -27,17 +27,17 @@ const SOURCES := {
 	# OPAQUE (leaf_probe alpha law: only the LEAF column may carry alpha —
 	# glass is a pale translucent-LOOKING but opaque pane). W grows 240 -> 416,
 	# which re-shifts every tile's normalized U => capture_canopy re-blessed ONCE.
-	Blocks.Id.PLANKS: "res://assets/textures/planks.png",
-	Blocks.Id.COBBLESTONE: "res://assets/textures/cobblestone.png",
-	Blocks.Id.GLASS: "res://assets/textures/glass.png",
-	Blocks.Id.BRICK: "res://assets/textures/brick.png",
-	Blocks.Id.STONE_BRICKS: "res://assets/textures/stone_bricks.png",
-	Blocks.Id.SANDSTONE: "res://assets/textures/sandstone.png",
-	Blocks.Id.GRAVEL: "res://assets/textures/gravel.png",
-	Blocks.Id.OBSIDIAN: "res://assets/textures/obsidian.png",
-	Blocks.Id.IRON_BLOCK: "res://assets/textures/iron_block.png",
-	Blocks.Id.GOLD_BLOCK: "res://assets/textures/gold_block.png",
-	Blocks.Id.DIAMOND_BLOCK: "res://assets/textures/diamond_block.png",
+	Blocks.Id.PLANKS: "res://assets/textures/raw16/planks.png",
+	Blocks.Id.COBBLESTONE: "res://assets/textures/raw16/cobblestone.png",
+	Blocks.Id.GLASS: "res://assets/textures/raw16/glass.png",
+	Blocks.Id.BRICK: "res://assets/textures/raw16/brick.png",
+	Blocks.Id.STONE_BRICKS: "res://assets/textures/raw16/stone_bricks.png",
+	Blocks.Id.SANDSTONE: "res://assets/textures/raw16/sandstone.png",
+	Blocks.Id.GRAVEL: "res://assets/textures/raw16/gravel.png",
+	Blocks.Id.OBSIDIAN: "res://assets/textures/raw16/obsidian.png",
+	Blocks.Id.IRON_BLOCK: "res://assets/textures/raw16/iron_block.png",
+	Blocks.Id.GOLD_BLOCK: "res://assets/textures/raw16/gold_block.png",
+	Blocks.Id.DIAMOND_BLOCK: "res://assets/textures/raw16/diamond_block.png",
 }
 static var _tex: ImageTexture = null
 

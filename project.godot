@@ -17,6 +17,7 @@ variables_and_folders_to_ignore=PackedStringArray("android")
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
 textures/vram_compression/import_etc2_astc=true
+textures/vram_compression/import_s3tc_bptc=false
 
 [display]
 

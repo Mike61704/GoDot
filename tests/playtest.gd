@@ -52,6 +52,7 @@ func _ready() -> void:
 	_build_menu()
 	if OS.get_environment("PLAYTEST_PROBE") == "1" or OS.get_environment("PLAYTEST_CAPTURE") == "1":
 		_started = true
+		_menu_layer.visible = false
 	if OS.get_environment("PLAYTEST_CAPTURE") == "1":
 		DirAccess.make_dir_recursive_absolute("res://artifacts/playtest")
 
@@ -262,7 +263,6 @@ func _pbr_material() -> StandardMaterial3D:
 		m.normal_enabled = true
 		m.normal_texture = _load_tex("res://assets/textures/atlas_pbr/atlas_normal.png")
 	if OS.get_environment("PLAYTEST_NO_ROUGH") != "1":
-		m.roughness_enabled = true
 		m.roughness_texture = _load_tex("res://assets/textures/atlas_pbr/atlas_orm.png")
 		m.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
 	m.uv1_triplanar = false
@@ -272,10 +272,11 @@ func _pbr_material() -> StandardMaterial3D:
 
 
 func _load_tex(p: String) -> Texture2D:
-	var im := Image.new()
-	var err := im.load_png_from_buffer(FileAccess.get_file_as_bytes(p))
-	assert(err == OK, "atlas missing: " + p)
-	var t := ImageTexture.create_from_image(im)
+	# load() = imported CompressedTexture2D: the only form that exists inside
+	# an exported pack (Android sparse-pck has no raw PNGs; reading bytes via
+	# FileAccess returned empty there -> white atlas on the phone, 12-18)
+	var t: Texture2D = load(p)
+	assert(t != null, "atlas missing: " + p)
 	return t
 
 

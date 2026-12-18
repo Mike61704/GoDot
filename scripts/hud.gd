@@ -183,6 +183,23 @@ func attach_inventory(inv: PlayerInventory) -> void:
 	_build_hotbar()
 	_build_panel()
 	_refresh_hotbar()
+	# RDP/window resize (12-18, Mike): the hotbar centers itself once at build
+	# time; when the window later settles to a different size (remote desktop
+	# rescales the session AFTER launch), the bar sits off-center. Rebuild on
+	# viewport size change so centering math always sees the live rect.
+	var vp := get_viewport()
+	if vp != null and not vp.is_connected("size_changed", _on_vp_resized):
+		vp.connect("size_changed", _on_vp_resized)
+
+
+func _on_vp_resized() -> void:
+	if _inv == null or _hot_root == null:
+		return
+	_hot_root.queue_free()
+	_hot_root = null
+	_hot_slots.clear()
+	_build_hotbar()
+	_refresh_hotbar()
 
 
 func _slot_widget(parent: Control, pos: Vector2, size: float) -> Dictionary:

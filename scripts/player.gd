@@ -16,6 +16,7 @@ extends CharacterBody3D
 ## No flying: gravity always applies while airborne; jump only from a floor.
 
 const LOOK_CLAMP := 1.45  # +-83 deg pitch limit
+const LOOK_KEY_RATE := 1.6  # rad/s camera steer for the RDP key cluster (12-18)
 
 @export var walk_speed := 5.0
 @export var run_speed := 8.0   # M13i (Mike: "add a run feature when pressing shift"):
@@ -200,6 +201,23 @@ func _physics_process(delta: float) -> void:
 		s += 1.0
 	if Input.is_action_pressed("move_left"):
 		s -= 1.0
+	# RDP camera steer (12-18, Mike): remote-desktop sessions never grant
+	# pointer lock, so MOUSE_MODE_CAPTURED silently fails and event.relative
+	# look stops arriving. Home/End/PageUp/PageDown steer yaw/pitch directly
+	# (arrows are movement; this cluster is unbound everywhere else).
+	var lx := 0.0
+	if Input.is_key_pressed(KEY_HOME):
+		lx -= 1.0
+	if Input.is_key_pressed(KEY_END):
+		lx += 1.0
+	var ly := 0.0
+	if Input.is_key_pressed(KEY_PAGEUP):
+		ly += 1.0
+	if Input.is_key_pressed(KEY_PAGEDOWN):
+		ly -= 1.0
+	if lx != 0.0 or ly != 0.0:
+		view_yaw -= lx * LOOK_KEY_RATE * delta
+		view_pitch = clampf(view_pitch + ly * LOOK_KEY_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
 	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"))
 
 

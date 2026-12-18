@@ -61,3 +61,30 @@ renderer per `docs/TEXTURES_PLAN.md` W0.
 5. `iron_pickaxe.glb` needed a forced re-import on this worktree (stale
    external-palette .scn cache; glb itself embeds the palette). Not a repo
    change — import cache only.
+
+## 12-18 seam-weave art pass (sand + 12 natural tiles) — capture sha registry
+Woven (albedo+normal+rough, tools/seam_weave.py default band/sigma; .preweave.png
+backups for all 13): sand, sandstone, gravel, cobblestone, stone, obsidian, log,
+log_top, leaf, ore_coal, ore_iron, ore_gold, ore_diamond. Artificial tiles
+(brick, planks, stone_bricks, iron/gold/diamond_block) intentionally untouched
+(patterns are authored, not baked light). Atlas rebuilt: atlas_albedo sha
+7007990959099d0a (was d99c96e0). Geometry masters re-proven identical same
+commit: persist 9f10edfb, TEXTURE_OK pins=16 (atlas_raw 052721a3 unchanged).
+Fresh-cache battery consensus (double-run byte-identical; nohud/metrics stable):
+- terrain_capture 1024x768  7e58420e36c3bfaa42bf4724a3712318a44f8d5858446856655de8b3b7a7a9a5 (was 7958d025)
+- stream_capture 2880x1920  9a6ff49629d1ce05b06e050fd7c6533367eb8b5785652462d7addc9b708c4924
+- menu_capture 2880x1920    cddfb5947ece2ec662a319f4606dba676b8eae715a1769576c573dda546f593d
+- backdrop (menu_bg.png)    1049c6daadfb345e295a141e10392af07bd58acf7c5ff05311bbca047f8275bb
+- hud_nohud (hotbar geom)   fd2f64f471e203488517107d520cb9bf868e18fd172837a6054c92c103d9137c (identical pre/post weave)
+- canopy_capture 1024x768   83feea6f263916bf4e9bbb029c7ed341338747407439e1f039b6f988f0def526 (TRIPLE-run; blessed in-file; was 5b47cf94)
+- hud_capture WITH-HUD layer cannot reach byte consensus (day-clock text + hand
+  bob; treat CAPTURE_OK only, anchor on nohud twin).
+ALSO this commit: RDP playability fixes (Mike desktop testing 12-18): arrow-key
+camera fallback via Home/End/PageUp/PageDown (pointer lock never granted over
+RDP; player.gd LOOK_KEY_RATE) + hotbar rebuild on viewport size_changed
+(centered-once-at-build bug when RDP rescales session post-launch).
+IMPORT-CACHE LAW (new): after re-baking atlas_pbr PNGs you MUST run
+`--headless --path . --import` before any launch/capture/export — plain
+--path launches use stale .godot/imported ctex silently (bit Mike: "nothing
+changed" + one wasted battery round). Gate: .godot/imported/atlas_*.md5
+source_md5 == md5 of source PNG.

@@ -22,7 +22,8 @@ const Enum := preload("res://scripts/playtest_tiles.gd")
 var _blocks := PackedByteArray()  # x + SIZE_X*(z + SIZE_Z*y)
 
 var _cam: Camera3D
-var _body: CharacterBody3D
+var _body: Node3D
+var _on_floor := false
 var _mesh_inst: MeshInstance3D
 var _mouse := false
 var _held := 3  # block id under the cursor for R-stamp (3 = grass)
@@ -33,6 +34,10 @@ var _tree0 := Vector3i(0, 0, 0)
 var _shots := 0
 var _yaw := 0.0
 var _pitch := -0.12
+var _started := false
+var _sens := 1.0
+var _menu_layer: CanvasLayer
+var _sens_btn: Button
 
 const SHOTS := [30, 80, 130, 180, 230]  # capture frames when PLAYTEST_CAPTURE=1
 
@@ -44,6 +49,9 @@ func _ready() -> void:
 	if OS.has_feature("android"):
 		_touch = true
 		_build_touch_ui()
+	_build_menu()
+	if OS.get_environment("PLAYTEST_PROBE") == "1" or OS.get_environment("PLAYTEST_CAPTURE") == "1":
+		_started = true
 	if OS.get_environment("PLAYTEST_CAPTURE") == "1":
 		DirAccess.make_dir_recursive_absolute("res://artifacts/playtest")
 
@@ -299,11 +307,12 @@ func _build_view() -> void:
 	_mesh_inst.material_override = _pbr_material()
 	add_child(_mesh_inst)
 
-	_body = CharacterBody3D.new()
-	var shape := CollisionShape3D.new()
-	var col := mesh.create_trimesh_shape()
-	shape.shape = col
-	_body.add_child(shape)
+	_body = Node3D.new()
+	# 12-17: collision is now voxel-grid swept-AABB in _sweep_move — the old
+	# CharacterBody3D path had TWO fatal bugs (world tri-mesh parented to the
+	# player so no ground existed; then move_and_slide deadlocked on block
+	# rims/skin with is_on_floor lying), and physics shapes are pointless
+	# anyway for a 96^3 grid. Deterministic on phone + desktop alike.
 	_cam = Camera3D.new()
 	_cam.current = true
 	_body.add_child(_cam)
@@ -313,6 +322,23 @@ func _build_view() -> void:
 	var sz := 66.5
 	var sy := float(_height(48, 66) + 3)
 	_body.position = Vector3(sx, sy, sz)
+	if OS.get_environment("PLAYTEST_PROBE") == "1":
+		var dbg := ""
+		for z in range(54, 68):
+			dbg += "z%d:h%d:" % [z, _height(48, z)]
+			var col := ""
+			for y3 in range(30, 34):
+				col += str(getb(48, y3, z))
+			dbg += "[%s] " % col
+		print("HEIGHTS x=48 ", dbg)
+		var dump := ""
+		for z2 in range(58, 64):
+			for y2 in range(31, 38):
+				var ids := ""
+				for x2 in range(47, 50):
+					ids += str(getb(x2, y2, z2))
+				dump += "(z%d,y%d)=%s " % [z2, y2, ids]
+		print("GRIDDUMP ", dump)
 
 
 func _input_free_cam() -> void:
@@ -321,6 +347,20 @@ func _input_free_cam() -> void:
 
 func _process(_dt: float) -> void:
 	_frame += 1
+	if OS.get_environment("PLAYTEST_MENUSHOT") == "1" and _frame == 40:
+		DirAccess.make_dir_recursive_absolute("res://artifacts/playtest")
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("res://artifacts/playtest/menu.png")
+		print("MENUSHOT saved")
+		get_tree().quit()
+		return
+	if OS.get_environment("PLAYTEST_PROBE") == "1":
+		if _frame % 60 == 0:
+			print("PROBE frame=%d pos=(%.1f, %.1f, %.1f) floor=%s" % [_frame, _body.global_position.x, _body.global_position.y, _body.global_position.z, str(_on_floor)])
+		if _frame >= 900:
+			print("PROBE_END pos=(%.1f, %.1f, %.1f)" % [_body.global_position.x, _body.global_position.y, _body.global_position.z])
+			get_tree().quit()
+		return
 	if OS.get_environment("PLAYTEST_CAPTURE") == "1":
 		_orbit_cam()  # set camera for THIS render frame (physics-tick timing was one tick stale)
 		if _frame in SHOTS:
@@ -487,16 +527,91 @@ func _touch_input(ev: InputEvent) -> bool:
 			_joy_knob.position = _joy_anchor + v * 64.0 - Vector2(22, 22)
 			return true
 		elif idx2 == _look_id:
-			_yaw -= ev.relative.x * 0.005
-			_pitch = clampf(_pitch - ev.relative.y * 0.005, -1.45, 1.45)
+			_yaw -= ev.relative.x * 0.005 * _sens
+			_pitch = clampf(_pitch - ev.relative.y * 0.005 * _sens, -1.45, 1.45)
 			_cam.rotation = Vector3(_pitch, _yaw, 0)
 			_look_last = ev.position
 			return true
 	return false
 
 
+func _build_menu() -> void:
+	_menu_layer = CanvasLayer.new()
+	_menu_layer.layer = 30
+	add_child(_menu_layer)
+	var bg := ColorRect.new()
+	bg.color = Color(0.02, 0.03, 0.05, 0.94)
+	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_STOP
+	_menu_layer.add_child(bg)
+	var cc := CenterContainer.new()
+	cc.set_anchors_preset(Control.PRESET_FULL_RECT)
+	bg.add_child(cc)
+	var vb := VBoxContainer.new()
+	vb.add_theme_constant_override("separation", 16)
+	cc.add_child(vb)
+	var t := Label.new()
+	t.text = "VOXELCRAFT PBR PLAYTEST"
+	t.add_theme_font_size_override("font_size", 46)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(t)
+	var s := Label.new()
+	s.text = "w0 PBR atlas showcase  -  grass, ores, trees, quarry"
+	s.add_theme_font_size_override("font_size", 20)
+	s.modulate = Color(0.7, 0.75, 0.8)
+	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	vb.add_child(s)
+	var pad := Control.new()
+	pad.custom_minimum_size = Vector2(0, 14)
+	vb.add_child(pad)
+	var play := Button.new()
+	play.text = "PLAY"
+	play.custom_minimum_size = Vector2(440, 72)
+	play.add_theme_font_size_override("font_size", 30)
+	play.pressed.connect(_on_menu_play)
+	vb.add_child(play)
+	_sens_btn = Button.new()
+	_sens_btn.text = "LOOK SPEED: NORMAL"
+	_sens_btn.custom_minimum_size = Vector2(440, 56)
+	_sens_btn.add_theme_font_size_override("font_size", 22)
+	_sens_btn.pressed.connect(_on_menu_sens)
+	vb.add_child(_sens_btn)
+	var quit := Button.new()
+	quit.text = "QUIT"
+	quit.custom_minimum_size = Vector2(440, 56)
+	quit.add_theme_font_size_override("font_size", 22)
+	quit.pressed.connect(_on_menu_quit)
+	vb.add_child(quit)
+
+
+func _on_menu_play() -> void:
+	_menu_layer.visible = false
+	_started = true
+	if not _touch:
+		_mouse = true
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _on_menu_sens() -> void:
+	if _sens < 0.9:
+		_sens = 1.0
+		_sens_btn.text = "LOOK SPEED: NORMAL"
+	elif _sens < 1.5:
+		_sens = 1.8
+		_sens_btn.text = "LOOK SPEED: FAST"
+	else:
+		_sens = 0.5
+		_sens_btn.text = "LOOK SPEED: SLOW"
+
+
+func _on_menu_quit() -> void:
+	get_tree().quit()
+
+
 func _physics_process(dt: float) -> void:
 	if OS.get_environment("PLAYTEST_CAPTURE") == "1":
+		return
+	if not _started:
 		return
 	var f0 := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 	var mv := Vector2(f0.x, f0.y)
@@ -506,26 +621,95 @@ func _physics_process(dt: float) -> void:
 			int(Input.is_key_pressed(KEY_W)) - int(Input.is_key_pressed(KEY_S)))
 	if _touch:
 		mv = _joy_vec
+	if OS.get_environment("PLAYTEST_PROBE") == "1" and _frame > 120:
+		mv = Vector2(0.0, 1.0)  # pretend W is held; exercises real path incl step-up
+		if _frame % 45 == 0:
+			_want_jump = true  # hop over display pedestals every 0.75 s
 	var fwd := Vector3(-sin(_yaw), 0, -cos(_yaw))
 	var right := Vector3(-fwd.z, 0, fwd.x)
 	var dir := (fwd * mv.y + right * mv.x).normalized() if mv != Vector2.ZERO else Vector3.ZERO
-	if not _body.is_on_floor():
-		_velocity_y -= GRAV * dt
-	else:
-		_velocity_y = -1.0
+	if _on_floor:
+		_velocity_y = -2.0
 		if Input.is_key_pressed(KEY_SPACE) or _want_jump:
 			_velocity_y = 8.2
+	else:
+		_velocity_y = maxf(_velocity_y - GRAV * dt, -30.0)
 	_want_jump = false
 	var speed := 9.0 if (Input.is_key_pressed(KEY_SHIFT) or _sprint) else 4.5
-	var vel := Vector3(dir.x * speed, _velocity_y, dir.z * speed)
-	_body.velocity = vel
-	_body.move_and_slide()
+	_on_floor = _sweep_move(dt, dir, speed)
+
+
+const _PH := 0.85  # player half height
+const _PR := 0.32  # player half width/depth
+
+
+func _solid_at(x: int, y: int, z: int) -> bool:
+	if x < 0 or z < 0 or y < 0 or x >= SIZE_X or z >= SIZE_Z or y >= SIZE_Y:
+		return false
+	return getb(x, y, z) != 0
+
+
+func _hit_box(px: float, py: float, pz: float) -> bool:
+	var x0 := int(floor(px - _PR))
+	var x1 := int(floor(px + _PR))
+	var y0 := int(floor(py - _PH))
+	var y1 := int(floor(py + _PH))
+	var z0 := int(floor(pz - _PR))
+	var z1 := int(floor(pz + _PR))
+	for cx in range(x0, x1 + 1):
+		for cy in range(y0, y1 + 1):
+			for cz in range(z0, z1 + 1):
+				if _solid_at(cx, cy, cz):
+					return true
+	return false
+
+
+func _sweep_move(dt: float, dir: Vector3, speed: float) -> bool:
+	# per-axis swept AABB vs voxel grid (no physics engine involved);
+	# auto-steps exactly one block while grounded; vy capped so a tick's
+	# travel never exceeds one cell (no tunneling)
+	var p := _body.global_position
+	var floor_now := false
+	var nx := p.x + dir.x * speed * dt
+	if not _hit_box(nx, p.y, p.z):
+		p.x = nx
+	elif _on_floor and not _hit_box(nx, p.y + 1.05, p.z):
+		p.y += 1.05
+		p.x = nx
+	var nz := p.z + dir.z * speed * dt
+	if not _hit_box(p.x, p.y, nz):
+		p.z = nz
+	elif _on_floor and not _hit_box(p.x, p.y + 1.05, nz):
+		p.y += 1.05
+		p.z = nz
+	var ny := p.y + _velocity_y * dt
+	if not _hit_box(p.x, ny, p.z):
+		p.y = ny
+	else:
+		if _velocity_y < 0.0:
+			# land: snap onto the HIGHEST solid top under the feet band
+			# (naive single-cell snap embedded us in 2-tall pedestals)
+			var feet := ny - _PH
+			var best := -1.0
+			for cx in range(int(floor(p.x - _PR)), int(floor(p.x + _PR)) + 1):
+				for cz in range(int(floor(p.z - _PR)), int(floor(p.z + _PR)) + 1):
+					for cy in range(int(floor(feet)) - 1, int(floor(feet)) + 2):
+						if _solid_at(cx, cy, cz) and feet < float(cy + 1) - 0.0001 and feet > float(cy + 1) - 0.6:
+							best = maxf(best, float(cy + 1))
+			if best > -0.5:
+				p.y = best + _PH
+			floor_now = true
+		_velocity_y = 0.0
+	_body.global_position = p
+	return floor_now
 
 
 var _velocity_y := 0.0
 
 
 func _unhandled_input(ev: InputEvent) -> void:
+	if not _started:
+		return
 	if _touch and _touch_input(ev):
 		return
 	if ev is InputEventMouseButton:
@@ -537,8 +721,8 @@ func _unhandled_input(ev: InputEvent) -> void:
 		elif ev.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 			_held = 3 + (_held - 3 + 17) % 18
 	elif ev is InputEventMouseMotion and _mouse:
-		_yaw -= ev.relative.x * 0.003
-		_pitch = clampf(_pitch - ev.relative.y * 0.003, -1.45, 1.45)
+		_yaw -= ev.relative.x * 0.003 * _sens
+		_pitch = clampf(_pitch - ev.relative.y * 0.003 * _sens, -1.45, 1.45)
 		_cam.rotation = Vector3(_pitch, _yaw, 0)
 	elif ev is InputEventKey and ev.pressed and ev.keycode == KEY_R:
 		_stamp_block()
@@ -549,19 +733,57 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 func _stamp_block() -> void:
 	var q := _cam.project_ray_normal(get_viewport().get_screen_center())
-	var res := PhysicsRayQueryParameters3D.create(_cam.global_position, _cam.global_position + q * 7.0)
-	var hit := get_world_3d().direct_space_state.intersect_ray(res)
+	var hit := _ray_voxel(_cam.global_position, q, 7.0)
 	if hit.is_empty():
 		return
-	var p: Vector3 = hit.position + q * 0.02
-	var bx := int(floor(p.x))
-	var by := int(floor(p.y))
-	var bz := int(floor(p.z))
-	setb(bx, by, bz, _held)
+	var cell: Vector3i = hit["pos"] + hit["nrm"]
+	if not _solid_at(cell.x, cell.y, cell.z) and cell.y >= 1 and cell.y < SIZE_Y and cell.x >= 0 and cell.z >= 0 and cell.x < SIZE_X and cell.z < SIZE_Z:
+		setb(cell.x, cell.y, cell.z, _held)
 	# rebuild (96^3 in ~0.2s on this cpu; fine for playtest cadence)
 	var m := _build_mesh()
 	_mesh_inst.mesh = m
-	_body.get_child(0).shape = m.create_trimesh_shape()
+
+
+func _ray_voxel(o: Vector3, d: Vector3, maxd: float) -> Dictionary:
+	# Amanatides & Woo voxel DDA: exact block picks without a physics world
+	var cx := int(floor(o.x))
+	var cy := int(floor(o.y))
+	var cz := int(floor(o.z))
+	var sx := 1 if d.x > 0.0 else -1
+	var sy := 1 if d.y > 0.0 else -1
+	var szs := 1 if d.z > 0.0 else -1
+	var adx := absf(d.x)
+	var ady := absf(d.y)
+	var adz := absf(d.z)
+	var tdx := 1.0 / adx if adx > 1e-9 else INF
+	var tdy := 1.0 / ady if ady > 1e-9 else INF
+	var tdz := 1.0 / adz if adz > 1e-9 else INF
+	var tmx := ((float(cx) + (1.0 if sx > 0 else 0.0)) - o.x) / d.x if adx > 1e-9 else INF
+	var tmy := ((float(cy) + (1.0 if sy > 0 else 0.0)) - o.y) / d.y if ady > 1e-9 else INF
+	var tmz := ((float(cz) + (1.0 if szs > 0 else 0.0)) - o.z) / d.z if adz > 1e-9 else INF
+	var nrm := Vector3i.ZERO
+	for _i in 48:
+		if tmx < tmy and tmx < tmz:
+			cx += sx
+			nrm = Vector3i(-sx, 0, 0)
+			if tmx > maxd:
+				return {}
+			tmx += tdx
+		elif tmy < tmz:
+			cy += sy
+			nrm = Vector3i(0, -sy, 0)
+			if tmy > maxd:
+				return {}
+			tmy += tdy
+		else:
+			cz += szs
+			nrm = Vector3i(0, 0, -szs)
+			if tmz > maxd:
+				return {}
+			tmz += tdz
+		if _solid_at(cx, cy, cz):
+			return {"pos": Vector3i(cx, cy, cz), "nrm": nrm}
+	return {}
 
 
 func _orbit_cam() -> void:

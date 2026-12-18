@@ -310,7 +310,7 @@ func _build_view() -> void:
 	# coastline so the map reads as "ends in the haze", not "ends in void"
 	e.fog_enabled = true
 	e.fog_light_color = Color(0.72, 0.78, 0.85)
-	e.fog_density = 0.03
+	e.fog_density = 0.018
 	env.environment = e
 	add_child(env)
 
@@ -479,7 +479,7 @@ func _build_touch_ui() -> void:
 	# build stamp: kills "which APK is this?" ambiguity (recurrent 12-18)
 	var vb := Label.new()
 	vb.name = "BUILD"
-	vb.text = "build v8"
+	vb.text = "build v9"
 	vb.position = Vector2(get_viewport().get_visible_rect().size.x - 110, 10)
 	vb.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	_ui_root.add_child(vb)

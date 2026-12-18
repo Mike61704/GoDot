@@ -277,7 +277,10 @@ func _pbr_material() -> StandardMaterial3D:
 	# neighbours -> sides (grazing angles) rendered as washed-out mush
 	# reported as "half the textures missing" (laptop, 12-18)
 	m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR
-	m.cull_mode = BaseMaterial3D.CULL_BACK
+	# CULL_DISABLED: one API's front is another API's back; a closed voxel
+	# world needs no culling to look right, and the phone kept erasing faces
+	# (side-winding family, 12-18)
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
 
 
@@ -303,6 +306,11 @@ func _build_view() -> void:
 	e.sky = sky
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
 	e.ambient_light_energy = 0.45
+	# distance fog matched to the horizon colour: swallows the world-edge
+	# coastline so the map reads as "ends in the haze", not "ends in void"
+	e.fog_enabled = true
+	e.fog_light_color = Color(0.72, 0.78, 0.85)
+	e.fog_density = 0.018
 	env.environment = e
 	add_child(env)
 
@@ -658,7 +666,12 @@ const _PR := 0.32  # player half width/depth
 
 
 func _solid_at(x: int, y: int, z: int) -> bool:
-	if x < 0 or z < 0 or y < 0 or x >= SIZE_X or z >= SIZE_Z or y >= SIZE_Y:
+	# world borders are invisible walls (and bedrock): the 96-block island's
+	# edge read as "broken/transparent world" once players saw sky at the
+	# horizon (phone report, 12-18)
+	if y < 0 or x < 0 or z < 0 or x >= SIZE_X or z >= SIZE_Z:
+		return true
+	if y >= SIZE_Y:
 		return false
 	return getb(x, y, z) != 0
 

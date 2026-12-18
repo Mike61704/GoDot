@@ -8,3 +8,6 @@ cache/
 artifacts/*
 !artifacts/.gitkeep
 
+
+# android gradle build tree (regenerate: Project>Install Android Build Template, then write android/.build_version "4.7.2.stable")
+/android/

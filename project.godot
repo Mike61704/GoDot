@@ -4,6 +4,7 @@ config_version=5
 [application]
 
 config/name="VoxelCraft"
+config/icon="res://assets/icons/playtest_icon.png"
 run/main_scene="res://tests/playtest.tscn"
 config/features=PackedStringArray("4.7")
 
@@ -11,6 +12,7 @@ config/features=PackedStringArray("4.7")
 
 renderer/rendering_method="forward_plus"
 renderer/rendering_method.mobile="mobile"
+textures/vram_compression/import_etc2_astc=true
 
 [display]
 

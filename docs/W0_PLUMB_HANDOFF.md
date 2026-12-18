@@ -88,3 +88,20 @@ IMPORT-CACHE LAW (new): after re-baking atlas_pbr PNGs you MUST run
 --path launches use stale .godot/imported ctex silently (bit Mike: "nothing
 changed" + one wasted battery round). Gate: .godot/imported/atlas_*.md5
 source_md5 == md5 of source PNG.
+
+## RDP fake-lock mouse steering (12-18, Mike remote play, bug #3)
+RDP pointer lock is CLAIMED-BUT-FAKE: Input.mouse_mode reports CAPTURED,
+relative deltas arrive as 0 (camera frozen), yet the OS cursor roams (his
+screenshots). captured()-gated fallbacks never fire. Detection = forensic
+EMWA of event.global displacement while "captured": real lock keeps global
+pinned (warp-to-center), RDP sweeps the window. _lock_abs_drift > 25 px
+enables cursor-proportional steering (offset vs viewport center, dead
+zone 0.10, RDP_LOOK_RATE 2.6 rad/s full deflection). Headless play_test
+injects relative-only (no global motion) -> drift stays 0 -> shipped gates
+proven unregressed (PLAY_FLUSH_OK/PLAY_SAVE_OK pair, clean state).
+PITFALLS burned today: (a) `var g := event.global_position` type-infer
+parse error PASSES --check-only but kills the script at real load —
+run at least one real-load gate after script edits; (b) --export-release
+silently leaves GoDotW0.tmp when the target exe is RUNNING (Windows
+rename-lock) and the shipped exe stays stale — kill instances + verify
+exe mtime/size changed before zipping/uploading.

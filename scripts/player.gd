@@ -38,6 +38,8 @@ var view_pitch := 0.0
 # and ESC would look like a no-op when captured. With intent, the ESC branch
 # and the auto-release converge on the same answer regardless of ordering.
 var _want_captured := true
+var _lock_abs_last := Vector2.ZERO  # 12-18 RDP: last event.global while "captured"
+var _lock_abs_drift := 0.0          # EMWA of |global delta|; nonzero while locked = FAKE lock (RDP)
 
 @onready var _camera: Camera3D = $Camera3D
 
@@ -90,6 +92,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and captured():
 		view_yaw -= event.relative.x * mouse_sensitivity
 		view_pitch = clampf(view_pitch - event.relative.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
+		# Fake-lock forensic (12-18, Mike RDP bug #3): a REAL lock warps the
+		# cursor to center, so event.global stays put and relative does the
+		# work. RDP claims lock anyway but streams ABSOLUTE input: relative
+		# ~0 (camera frozen, Mike's symptom) while global sweeps the window.
+		# EMWA the global motion; sustained nonzero drift = fake lock, which
+		# switches on the cursor-proportional steering in _physics_process.
+		var g: Vector2 = event.global_position
+		if _lock_abs_last != Vector2.ZERO:
+			_lock_abs_drift = _lock_abs_drift * 0.985 + absf(g.x - _lock_abs_last.x) + absf(g.y - _lock_abs_last.y)
+		_lock_abs_last = g
 
 
 ## TEMP M6e live forensic (11-19, X key): run the PRODUCTION ray+edit path
@@ -219,13 +231,14 @@ func _physics_process(delta: float) -> void:
 	if lx != 0.0 or ly != 0.0:
 		view_yaw -= lx * LOOK_KEY_RATE * delta
 		view_pitch = clampf(view_pitch + ly * LOOK_KEY_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
-	# RDP mouse steering (12-18, Mike #2): over remote desktop pointer lock is
-	# never actually granted — captured() stays false (the cursor is visibly
-	# free), so the relative-look path above can never fire. Steer
-	# PROPORTIONALLY from absolute cursor offset vs viewport center: park the
-	# cursor where you want to look and the camera follows. With a REAL lock
-	# captured() is true and this block never runs — local play unchanged.
-	if _want_captured and not captured():
+	# RDP mouse steering (12-18, Mike #2/#3): over remote desktop pointer lock
+	# is claimed but fake — captured() reports true, relative events carry no
+	# movement, and the cursor visibly roams. _lock_abs_drift (forensic above)
+	# detects exactly that signature; a real lock keeps drift ~0 and headless
+	# injections carry no absolute motion, so both stay on the relative path.
+	# Steer PROPORTIONALLY from cursor offset vs viewport center: park the
+	# cursor where you want to look and the camera follows.
+	if _want_captured and (not captured() or _lock_abs_drift > 25.0):
 		var c: Vector2 = get_viewport().get_visible_rect().size * 0.5
 		var d: Vector2 = (get_viewport().get_mouse_position() - c) / c
 		d.x = clampf(d.x, -1.0, 1.0)

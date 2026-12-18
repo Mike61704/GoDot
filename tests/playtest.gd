@@ -197,7 +197,7 @@ func _uv_for_tile(t: int) -> Rect2:
 	var x1 := float(t * Enum.CELL_PX + pad + Enum.TILE_PX - 1.0) / float(Enum.ATLAS_W)
 	# Godot quad V=1 renders at the BOTTOM edge (measured 12-17); atlas rows
 	# keep PNG order, so v0=top row maps to quad-local V=1:
-	var ypad := pad + 0.5
+	var ypad := pad
 	var ry := float(Enum.TILE_PX - 1.0) / float(Enum.ATLAS_H)
 	return Rect2(x0, ypad / float(Enum.ATLAS_H), x1 - x0, ry)
 
@@ -242,7 +242,7 @@ func _build_mesh() -> ArrayMesh:
 						n.append(nb)
 						tg.append(f[2].x); tg.append(f[2].y); tg.append(f[2].z); tg.append(1.0)
 						var uu := uv.position.x + (0.0 if (k == 0 or k == 3) else uv.size.x)
-						var vv := 0.0 if k < 2 else 1.0
+						var vv := uv.position.y + (0.0 if k < 2 else uv.size.y)
 						u.append(Vector2(uu, vv))
 						c.append(Color(1, 1, 1, 1))
 						k += 1
@@ -523,7 +523,7 @@ func _build_touch_ui() -> void:
 	# build stamp: kills "which APK is this?" ambiguity (recurrent 12-18)
 	var vb := Label.new()
 	vb.name = "BUILD"
-	vb.text = "build v12"
+	vb.text = "build v13"
 	vb.position = Vector2(get_viewport().get_visible_rect().size.x - 110, 10)
 	vb.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	_ui_root.add_child(vb)

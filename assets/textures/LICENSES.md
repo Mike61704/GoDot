@@ -83,3 +83,15 @@ original), scissor-rendered via `scripts/textures_plants.gd`.
 - `assets/plants/flower_yellow.png` — `c1d1b1cf41d47ff49c6e00eae66b5e0dce8a897ef8fb8593cf907949b8e5a9e7`
 - `assets/plants/flower_pink.png` — `057702f6646b3e0dd469f253a586177326309ef9f43a98af359e36914dc35c88`
 - `assets/plants/flower_orange.png` — `ffff24e77b05aef1b5117bca107d7dea74dac105b095c6a91d1a8f4eb2aba8f5`
+
+## PBR set (W0-plumb, 2026-12-18)
+
+`assets/textures/pbr/*` + `assets/textures/atlas_pbr/*` are 1K PBR tile sets
+(albedo / normal / roughness) baked into the 256px opaque atlas by
+tools/bake_atlas.py. Provenance: self-generated on the local ComfyUI (SDXL)
+rig via the authoring recipe in tools/pbr_derive.py, normal maps derived
+procedurally (tools/normal_from_height.py), seams woven by
+tools/seam_weave.py. The CC0 16px set audited above is the only structural
+basis (pattern/color guidance; no third-party images fed the model).
+Per house asset policy, agent-authored derivatives ship CC0.
+`*.preweave.png` keep pre-seam originals for audit.

@@ -369,6 +369,13 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					continue
 				var is_water := id == Blocks.Id.WATER
 				var is_leaf := id == Blocks.Id.LEAF  # M11f: routed to its own bucket
+				# W0-PLUMB: opaque bucket samples the 256px PBR atlas; its tile
+				# depends on FACE (grass top/side/bottom differ), so unlike the
+				# legacy uo below it must be resolved per face. water/leaf/plants
+				# stay on the 16px atlas untouched. UV VALUES change only —
+				# v/n/c/i arrays are byte-identical, so region bytes and the
+				# persist/stream masters never move (M11 render-only law).
+				var pbr := not (is_water or is_leaf)
 				var base_color := Blocks.PALETTE[id]
 				# Per-voxel atlas origin: tile column == block id (single source
 				# of truth, see TexturesAtlas header). Inlined uv_of math.
@@ -428,6 +435,14 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					var uu: PackedVector2Array
 					var ii: PackedInt32Array
 					var ring: Array = FACE_UV[fi]
+					# W0-PLUMB: opaque faces sample the PBR atlas with the
+					# SAME ring semantics as the legacy math below (the 12-18
+					# orient_probe adjudicated both candidate PBR mappings
+					# render identically; ring kept = texture_test's
+					# orientation pins stay valid).
+					var pr: Rect2
+					if pbr:
+						pr = TexturesPBR.uv_rect(TexturesPBR.tile_for(id, fi))
 					if is_water:
 						b = wv.size()
 						wv.resize(b + 4); wn.resize(b + 4); wc.resize(b + 4); wu.resize(b + 4)
@@ -445,7 +460,12 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						nn[b + k] = n
 						cc[b + k] = tint
 						var r2: Vector2 = ring[k]
-						uu[b + k] = Vector2(uo + r2.x * ustep, vo + r2.y * vstep)
+						if pbr:
+							uu[b + k] = Vector2(
+								pr.position.x + r2.x * pr.size.x,
+								pr.position.y + r2.y * pr.size.y)
+						else:
+							uu[b + k] = Vector2(uo + r2.x * ustep, vo + r2.y * vstep)
 					var t := 0
 					for e in TRI_ORDER:
 						ii[ii.size() - 6 + t] = b + e

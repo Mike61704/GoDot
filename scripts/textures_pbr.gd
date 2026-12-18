@@ -1,0 +1,109 @@
+class_name TexturesPBR
+extends RefCounted
+## W0-PLUMB (plan docs/TEXTURES_PLAN.md §2.2): PBR atlas access for the opaque
+## block bucket. Companion to the legacy 16px TexturesAtlas, which stays alive
+## for water shimmer, leaf cutout, plants and the flat-palette fallback.
+##
+## The atlas PNGs are BAKED offline by tools/bake_atlas.py from 1K PBR source
+## sets in assets/textures/pbr/ (woven seamless by tools/seam_weave.py;
+## provenance in assets/textures/LICENSES.md + docs/TEXTURES_PLAN.md). TILES
+## order below MUST match bake_atlas.py TILES exactly or every tile shifts.
+##
+## Geometry contract: this changes UV VALUES ONLY. Vertex/normal/color/index
+## arrays are untouched, so region bytes + persist/stream masters stay
+## byte-identical by construction (M11 render-only law). ARRAY_TANGENT is not
+## emitted — Godot auto-generates it at surface upload (playtest proved the
+## normal maps read correctly without an explicit tangent array).
+
+const TILE := 256          # tile interior px (bake_atlas.TILE)
+const GUT := 8             # replicated gutter px PER SIDE (bake_atlas.GUT)
+const PITCH := TILE + 2 * GUT  # cell pitch 272 (bake_atlas.PITCH)
+const COUNT := 23          # tiles in the row (bake_atlas.TILES.size())
+
+const ALBEDO_PATH := "res://assets/textures/atlas_pbr/atlas_albedo.png"
+const NORMAL_PATH := "res://assets/textures/atlas_pbr/atlas_normal.png"
+const ORM_PATH := "res://assets/textures/atlas_pbr/atlas_orm.png"
+# ORM packing law (bake_atlas.py): R = AO (255, unused), G = roughness, B = metal
+
+# index == bake_atlas.TILES order. ore_* tiles exist but no worldgen ids yet
+# (new ore blocks are deferred in TEXTURES_PLAN §4 — tiles wait harmlessly).
+const TILES := ["stone", "dirt", "grass", "grass_side", "sand", "sandstone",
+	"gravel", "cobblestone", "stone_bricks", "brick", "obsidian", "log",
+	"log_top", "leaf", "planks", "iron_block", "gold_block", "diamond_block",
+	"ore_coal", "ore_iron", "ore_gold", "ore_diamond", "glass"]
+
+# face tile by MAIN block id (Blocks.Id), keyed [px, nx, py, ny, pz, nz] —
+# same fi order as Mesher.FACES. Only ids that can reach the OPAQUE bucket are
+# listed; water/leaf ride the legacy atlas on their own buckets, plants use
+# TexturesPlants, so 5, 7, 8..14 never query this table.
+const FACES_PBR := {
+	Blocks.Id.GRASS:         [2, 2, 2, 1, 2, 2],   # top=grass sides=grass_side bottom=dirt
+	Blocks.Id.DIRT:          [1, 1, 1, 1, 1, 1],
+	Blocks.Id.STONE:         [0, 0, 0, 0, 0, 0],
+	Blocks.Id.SAND:          [4, 4, 4, 4, 4, 4],
+	Blocks.Id.LOG:           [11, 11, 12, 12, 11, 11],  # rings on top/bottom
+	Blocks.Id.PLANKS:        [14, 14, 14, 14, 14, 14],
+	Blocks.Id.COBBLESTONE:   [7, 7, 7, 7, 7, 7],
+	Blocks.Id.GLASS:         [22, 22, 22, 22, 22, 22],
+	Blocks.Id.BRICK:         [9, 9, 9, 9, 9, 9],
+	Blocks.Id.STONE_BRICKS:  [8, 8, 8, 8, 8, 8],
+	Blocks.Id.SANDSTONE:     [5, 5, 5, 5, 5, 5],
+	Blocks.Id.GRAVEL:        [6, 6, 6, 6, 6, 6],
+	Blocks.Id.OBSIDIAN:      [10, 10, 10, 10, 10, 10],
+	Blocks.Id.IRON_BLOCK:    [15, 15, 15, 15, 15, 15],
+	Blocks.Id.GOLD_BLOCK:    [16, 16, 16, 16, 16, 16],
+	Blocks.Id.DIAMOND_BLOCK: [17, 17, 17, 17, 17, 17],
+}
+
+static var _albedo: Texture2D = null
+static var _normal: Texture2D = null
+static var _orm: Texture2D = null
+
+static func albedo_tex() -> Texture2D:
+	if _albedo == null:
+		_albedo = _load(ALBEDO_PATH)
+	return _albedo
+
+static func normal_tex() -> Texture2D:
+	if _normal == null:
+		_normal = _load(NORMAL_PATH)
+	return _normal
+
+static func orm_tex() -> Texture2D:
+	if _orm == null:
+		_orm = _load(ORM_PATH)
+	return _orm
+
+static func _load(p: String) -> Texture2D:
+	# load() = imported CompressedTexture2D. NEVER read raw PNG bytes via
+	# FileAccess here: exported packs strip source files (Android sparse-pck
+	# returned empty bytes -> white atlas on the phone, 12-18 lesson).
+	var t: Texture2D = load(p)
+	assert(t != null, "PBR atlas missing (run bake_atlas.py?): " + p)
+	return t
+
+static func tile_for(id: int, fi: int) -> int:
+	var row: Array = FACES_PBR.get(id, null)
+	if row == null:
+		# opaque id without a PBR row = wiring bug; stone is the loudest
+		# possible fallback color, assert keeps headless gates honest.
+		assert(false, "no PBR face map for block id %d" % id)
+		return 0
+	return int(row[fi])
+
+static func uv_rect(t: int) -> Rect2:
+	# tile INTERIOR in normalized atlas coords, inset half a texel inside the
+	# gutter — exact math proven by tests/playtest.gd _uv_for_tile (v13/v15).
+	# The gutter holds replicated border pixels; sampling it (the old bug)
+	# smeared a baked black/edge frame across every face.
+	var aw := float(albedo_tex().get_width())
+	var ah := float(albedo_tex().get_height())
+	var pad := float(GUT) + 0.5
+	var x0 := float(t * PITCH + pad) / aw
+	var x1 := float(t * PITCH + pad + TILE - 1.0) / aw
+	var y0 := pad / ah
+	var ry := float(TILE - 1.0) / ah
+	return Rect2(x0, y0, x1 - x0, ry)
+
+static func atlas_size() -> Vector2i:
+	return Vector2i(albedo_tex().get_width(), albedo_tex().get_height())

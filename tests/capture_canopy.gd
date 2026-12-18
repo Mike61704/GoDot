@@ -31,7 +31,7 @@ const OUT := "res://artifacts/canopy_capture.png"
 # pixels. Worldgen untouched (ids 1..7 only), so composition/metrics are the
 # same scene: leaf_frac 0.4208 > 0.12, grain_ok, canopy_ok. sha byte-identical
 # across two --force-serial runs before blessing.
-const PIN_SHA := "316a364c414118bbea9d3e333746718ea07f5c605edfb0cd86eb194eac2d5bae"
+const PIN_SHA := "5b47cf943a408ef8b11f0df8ab04bd821e9afca610871c3c6f12be8c43554530"  # W0-plumb 12-18: opaque PBR atlas render (double-run byte-identical; geometry masters byte-identical pre/post port: persist 9f10edfb, stream d68ad4f7)
 # Sanity bands (the sha pin is the real regression guard; these just reject a
 # degenerate black/flat frame and keep the canopy+sky composition honest).
 const SKY_MIN := 0.05

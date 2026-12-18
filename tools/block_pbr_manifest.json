@@ -1,0 +1,216 @@
+{
+  "_doc": "Per-block spec for tools/pbr_gen.py overnight photoreal-PBR run. One PRIMARY texture set per solid block (single face). Multi-face (grass top/side/bottom, log side/rings) + alpha/quad/animated blocks (leaf, sapling, flowers, water) are DEFERRED: they need the W0-production per-face-UV / alpha mesher work, not the cube harness, so they are out of scope for the automated cube pipeline. parallax=true only for relief-heavy blocks (deep grooves read as depth even in a still). rough_mode: matte|metal|glossy. Accept gate >=6 (aim higher); retry seeds up to max_seeds.",
+  "order": [
+    "stone",
+    "cobblestone",
+    "grass",
+    "sand",
+    "gravel",
+    "log",
+    "planks",
+    "brick",
+    "stone_bricks",
+    "sandstone",
+    "obsidian",
+    "glass",
+    "iron_block",
+    "gold_block",
+    "diamond_block"
+  ],
+  "max_seeds": 5,
+  "accept": 6,
+  "overnight_order": [
+    "grass_side",
+    "log_top",
+    "leaf",
+    "water",
+    "flower_red",
+    "flower_yellow",
+    "flower_blue",
+    "flower_pink",
+    "flower_orange",
+    "sapling",
+    "grass_tuft",
+    "ore_coal",
+    "ore_iron",
+    "ore_gold",
+    "ore_diamond"
+  ],
+  "blocks": {
+    "grass_side": {
+      "prompt": "photorealistic voxel block side face texture, top third dense green grass blades over lower two thirds brown forest soil, clear horizontal boundary, flat even lighting, seamless tileable, high detail",
+      "parallax": false,
+      "rough_mode": "matte",
+      "from_base": "dirt",
+      "derive": "img2img from dirt_albedo, fringe in SIDE perspective (aerial-turf composite = 2-3/10, measured)"
+    },
+    "log_top": {
+      "prompt": "photorealistic tree trunk cross-section top face texture, concentric growth rings, warm tan heartwood, dark bark rim, flat even lighting, seamless, high detail",
+      "parallax": false,
+      "rough_mode": "matte",
+      "faces": "pair with log on +Y/-Y (bark sides); see gallery PERFACE"
+    },
+    "leaf": {
+      "prompt": "photorealistic dense green deciduous tree foliage texture, overlapping leaves, small gaps showing dark shadow, flat even lighting, seamless tileable, high detail",
+      "parallax": false,
+      "rough_mode": "matte"
+    },
+    "water": {
+      "prompt": "photorealistic clear blue-green lake water surface texture seen at a shallow angle, gentle ripples and soft sky reflections, seamless tileable, high detail",
+      "parallax": false,
+      "rough_mode": "glossy"
+    },
+    "flower_red": {
+      "prompt": "photorealistic single red poppy flower with green stem and leaves, botanical close-up, softly blurred neutral meadow background, high detail",
+      "parallax": false,
+      "rough_mode": "matte"
+    },
+    "flower_yellow": {
+      "prompt": "photorealistic single yellow dandelion flower, botanical close-up, softly blurred neutral meadow background, high detail",
+      "parallax": false,
+      "rough_mode": "matte"
+    },
+    "flower_blue": {
+      "prompt": "photorealistic single blue cornflower, botanical close-up, softly blurred neutral meadow background, high detail",
+      "parallax": false,
+      "rough_mode": "matte"
+    },
+    "flower_pink": {
+      "prompt": "photorealistic single pink peony blossom, botanical close-up, softly blurred neutral garden background, high detail",
+      "parallax": false,
+      "rough_mode": "matte"
+    },
+    "flower_orange": {
+      "prompt": "photorealistic single orange marigold flower, botanical close-up, softly blurred neutral garden background, high detail",
+      "parallax": false,
+      "rough_mode": "matte"
+    },
+    "sapling": {
+      "prompt": "photorealistic small young oak sapling with a few green leaves and thin stem, botanical close-up, softly blurred forest floor background, high detail",
+      "parallax": false,
+      "rough_mode": "matte"
+    },
+    "grass_tuft": {
+      "prompt": "photorealistic clump of tall wild grass blades fanning upward, botanical close-up, softly blurred neutral background, high detail",
+      "parallax": false,
+      "rough_mode": "matte"
+    },
+    "ore_coal": {
+      "prompt": "photorealistic grey natural stone rock surface texture with embedded glossy black coal chunks and veins, flat even lighting, seamless tileable, high detail",
+      "parallax": true,
+      "rough_mode": "matte",
+      "from_base": "stone",
+      "derive": "img2img denoise 0.62 from stone_albedo (pbr_derive --ore)"
+    },
+    "ore_iron": {
+      "prompt": "photorealistic grey natural stone rock surface texture with embedded rusty orange-brown iron mineral chunks, flat even lighting, seamless tileable, high detail",
+      "parallax": true,
+      "rough_mode": "matte",
+      "from_base": "stone",
+      "derive": "img2img denoise 0.62 from stone_albedo (pbr_derive --ore)"
+    },
+    "ore_gold": {
+      "prompt": "photorealistic grey natural stone rock surface texture with embedded bright golden-yellow metal flecks and nuggets, flat even lighting, seamless tileable, high detail",
+      "parallax": true,
+      "rough_mode": "matte",
+      "from_base": "stone",
+      "derive": "img2img denoise 0.62 from stone_albedo (pbr_derive --ore)"
+    },
+    "ore_diamond": {
+      "prompt": "photorealistic grey natural stone rock surface texture with embedded pale cyan diamond crystals catching light, flat even lighting, seamless tileable, high detail",
+      "parallax": true,
+      "rough_mode": "matte",
+      "from_base": "stone",
+      "derive": "img2img denoise 0.62 from stone_albedo (pbr_derive --ore)"
+    },
+    "stone": {
+      "prompt": "photorealistic natural grey stone rock surface texture, flat even lighting, fine mineral grain, subtle cracks, seamless tileable material close-up, high detail",
+      "parallax": false,
+      "rough_mode": "matte"
+    },
+    "cobblestone": {
+      "prompt": "photorealistic cobblestone grey rounded stones packed with dark mortar gaps, top-down flat even lighting, weathered, seamless tileable, high detail",
+      "parallax": true,
+      "rough_mode": "matte"
+    },
+    "grass": {
+      "prompt": "photorealistic green grass ground texture, dense short blades of grass, flat even lighting, top-down, seamless tileable, high detail",
+      "parallax": false,
+      "rough_mode": "matte"
+    },
+    "sand": {
+      "prompt": "photorealistic fine sand texture, warm tan beach sand with gentle ripples, flat even lighting, seamless tileable, high detail",
+      "parallax": false,
+      "rough_mode": "matte"
+    },
+    "gravel": {
+      "prompt": "photorealistic gravel ground texture, many small grey-brown pebbles and stones, flat even lighting, seamless tileable, high detail",
+      "parallax": true,
+      "rough_mode": "matte"
+    },
+    "log": {
+      "prompt": "photorealistic oak tree bark texture, deep vertical grooves and ridges, dark brown, flat even lighting, seamless tileable, high detail",
+      "parallax": true,
+      "rough_mode": "matte"
+    },
+    "planks": {
+      "prompt": "photorealistic oak wood plank texture, horizontal boards, visible grain and knots, warm brown, flat even lighting, seamless tileable, high detail",
+      "parallax": true,
+      "rough_mode": "matte"
+    },
+    "brick": {
+      "prompt": "photorealistic red clay brick wall texture, rows of weathered bricks with grey mortar, flat even lighting, seamless tileable, high detail",
+      "parallax": true,
+      "rough_mode": "matte"
+    },
+    "stone_bricks": {
+      "prompt": "photorealistic grey cut stone brick wall texture, masonry blocks with mortar lines, slightly weathered, flat even lighting, seamless tileable, high detail",
+      "parallax": true,
+      "rough_mode": "matte"
+    },
+    "sandstone": {
+      "prompt": "photorealistic sandstone rock texture, tan layered horizontal strata, flat even lighting, seamless tileable, high detail",
+      "parallax": true,
+      "rough_mode": "matte"
+    },
+    "obsidian": {
+      "prompt": "photorealistic obsidian volcanic glass texture, glossy near-black surface with subtle dark purple reflections and conchoidal fractures, flat even lighting, seamless tileable",
+      "parallax": false,
+      "rough_mode": "glossy"
+    },
+    "glass": {
+      "prompt": "photorealistic pale blue-white window glass pane texture, mostly clear with faint reflection and smudges, flat even lighting, seamless",
+      "parallax": false,
+      "rough_mode": "glossy"
+    },
+    "iron_block": {
+      "prompt": "photorealistic brushed iron metal block texture, silvery grey, fine scratches and a subtle panel bevel, flat even lighting, seamless tileable, high detail",
+      "parallax": false,
+      "rough_mode": "metal"
+    },
+    "gold_block": {
+      "prompt": "photorealistic solid cast yellow-gold bullion metal surface, smooth deep saturated gold color, mirror-like soft reflections, only faint fine scratches, no ornament no engravings, seamless industrial material close-up",
+      "parallax": false,
+      "rough_mode": "metal"
+    },
+    "diamond_block": {
+      "prompt": "photorealistic pale cyan diamond crystal block texture, reflective faceted surfaces, bright aqua highlights, flat even lighting, seamless tileable",
+      "parallax": false,
+      "rough_mode": "metal"
+    },
+    "dirt": {
+      "from_base": "grass_side (Mike-directed inversion 12-17)",
+      "note": "prefers the i2i soil look; base dirt rebuilt as pixel-slice of grass_side rows 0-870 (soil above fringe), gates 8/10, identical soil by construction"
+    }
+  },
+  "deferred": [
+    "leaf (alpha cube)",
+    "sapling (quad)",
+    "grass_tuft (quad)",
+    "flower_red/blue/yellow/pink/orange (quad)",
+    "water (animated transparent)",
+    "grass top/bottom + log rings (multi-face UV)",
+    "coal/iron/gold/diamond ORE (new world-block ids, W4 content add)"
+  ],
+  "base_inheritance_rule": "Any texture adjacent to an accepted base block in-world must be derived FROM that base's albedo (img2img, denoise <=0.85), never an independent roll. Ores->stone, grass_side->dirt, log_top pairs with log."
+}

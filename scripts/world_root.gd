@@ -1312,12 +1312,30 @@ static var _plt_by_id: Dictionary = {}       # M11b: id -> scissor cutout mat
 static func _mat_opaque() -> StandardMaterial3D:
 	if _opa == null:
 		_opa = StandardMaterial3D.new()
-		_opa.vertex_color_use_as_albedo = true
-		# M6 graphics/textures=false => null texture: vertex color alone paints
-		# flat BLOCKS.PALETTE colors. Property SET ORDER is identical when ON,
-		# so the no-file material state (and capture pins) stay byte-identical.
-		_opa.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null
-		_opa.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		if _gfx_textures_on():
+			# W0-PLUMB: opaque surfaces ride the 256px woven PBR atlas
+			# (albedo + normal + ORM-G roughness), lit by the M12 sun/sky.
+			# Vertex-color palette is OFF with textures ON: PALETTE's pastel
+			# hues only muddy photoreal albedo (playtest v13-v15 verdict,
+			# Mike: "Wow, it looks great." with modulation off). Side effect:
+			# the M13 skylight cave-dark modulation leaves vertex colors too;
+			# M12's tracking sun shadow carries cave darkness now.
+			_opa.albedo_texture = TexturesPBR.albedo_tex()
+			_opa.normal_enabled = true
+			_opa.normal_texture = TexturesPBR.normal_tex()
+			_opa.roughness_texture = TexturesPBR.orm_tex()
+			_opa.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
+			_opa.vertex_color_use_as_albedo = false
+			# Mipmaps live in the atlas .import sidecars (added 12-18).
+			# MIPs+aniso not optional: 256px tiles minify hard at vista
+			# range; the old NEAREST_WITH_MIPS law was a 16px-tile rule.
+			_opa.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		else:
+			# M6 graphics/textures=false => classic flat look: vertex color
+			# alone paints BLOCKS.PALETTE, no textures, no normal/rough.
+			_opa.albedo_texture = null
+			_opa.vertex_color_use_as_albedo = true
+			_opa.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 		# M11f (reverts the M11e scissor): surface 0 = PURE opaque blocks, NO
 		# alpha discard. Scissoring surface 0 (M11e) disabled the depth prepass
 		# for the ENTIRE world mesh — measured 357 vs 497 fps even facing blank

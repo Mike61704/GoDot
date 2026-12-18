@@ -1,13 +1,12 @@
-# De-stitch the PBR atlases: the source tiles were baked with 1 px bright/dark
-# edge rings, which read as grout lines under the sun (Mike's "seams everywhere",
-# 12-18). Mirror the inner pixel over each tile's border ring so faces continue
-# across block boundaries. Albedo borders are only smoothed when they match the
-# interior (protects intentional design like the grass-side fringe lip).
-# Layout contract: 16 px tiles, 374 cols x 17 rows (see _uv_for_tile / gallery).
+# De-stitch the PBR atlases. NOTE 12-18: layout is 256 px TILES inside 272 px
+# CELLS (8 px gutter), not the 16 px grid this tool originally assumed -- the
+# grid check below makes it a safe no-op until re-calibrated. The real
+# "stitched line" was BLACK GUTTER PIXELS being sampled by _uv_for_tile
+# (fixed in playtest.gd 12-18), not tile bevels.
 import sys
 from PIL import Image
 
-TS, COLS, ROWS = 16, 374, 17
+TS, COLS, ROWS = 272, 22, 1  # cell pitch; 5984/272=22 cells, 272/272=1 row
 
 
 def smooth(path: str, check_color: bool) -> str:

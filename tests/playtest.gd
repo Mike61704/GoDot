@@ -188,12 +188,18 @@ func _gen_world() -> void:
 
 # ----------------------------------------------------------------- render ---
 func _uv_for_tile(t: int) -> Rect2:
-	# tile interior in normalized atlas coords (skip gutter)
-	var x0 := float(t * Enum.CELL_PX + Enum.GUT_PX) / float(Enum.ATLAS_W)
-	var x1 := float(t * Enum.CELL_PX + Enum.GUT_PX + Enum.TILE_PX) / float(Enum.ATLAS_W)
+	# tile interior in normalized atlas coords. BUGFIX 12-18: this used to span
+	# the FULL cell including the 8 px gutter, and the gutter holds black junk
+	# pixels -> every block face wore a baked black border ("stitched seams"
+	# report). Sample interior only, inset half a texel more for clean filtering.
+	var pad := Enum.GUT_PX + 0.5
+	var x0 := float(t * Enum.CELL_PX + pad) / float(Enum.ATLAS_W)
+	var x1 := float(t * Enum.CELL_PX + pad + Enum.TILE_PX - 1.0) / float(Enum.ATLAS_W)
 	# Godot quad V=1 renders at the BOTTOM edge (measured 12-17); atlas rows
 	# keep PNG order, so v0=top row maps to quad-local V=1:
-	return Rect2(x0, 0.0, x1 - x0, 1.0)
+	var ypad := pad + 0.5
+	var ry := float(Enum.TILE_PX - 1.0) / float(Enum.ATLAS_H)
+	return Rect2(x0, ypad / float(Enum.ATLAS_H), x1 - x0, ry)
 
 
 func _build_mesh() -> ArrayMesh:
@@ -479,7 +485,7 @@ func _build_touch_ui() -> void:
 	# build stamp: kills "which APK is this?" ambiguity (recurrent 12-18)
 	var vb := Label.new()
 	vb.name = "BUILD"
-	vb.text = "build v9"
+	vb.text = "build v10"
 	vb.position = Vector2(get_viewport().get_visible_rect().size.x - 110, 10)
 	vb.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	_ui_root.add_child(vb)

@@ -323,7 +323,7 @@ func _build_view() -> void:
 	var sun := DirectionalLight3D.new()
 	sun.rotation_degrees = Vector3(-48, 32, 0)
 	sun.light_energy = 1.35
-	sun.shadow_enabled = true
+	sun.shadow_enabled = OS.get_environment("PLAYTEST_NO_SHADOW") != "1"
 	add_child(sun)
 
 	_mesh_inst = MeshInstance3D.new()
@@ -427,7 +427,7 @@ func _seamtest() -> void:
 	for x in range(17, 22):
 		for z in range(17, 22):
 			for y in range(h - 3, h + 1):
-				setb(x, y, z, 2 if y == h else 1)
+				setb(x, y, z, 3 if y == h else 1)  # id3 TOP = grass tile (id2 top was dirt! rig fix 12-18)
 	for x in range(17, 22):
 		setb(x, h + 1, 25, 1)
 	_mesh_inst.mesh = _build_mesh()
@@ -523,7 +523,7 @@ func _build_touch_ui() -> void:
 	# build stamp: kills "which APK is this?" ambiguity (recurrent 12-18)
 	var vb := Label.new()
 	vb.name = "BUILD"
-	vb.text = "build v13"
+	vb.text = "build v15"
 	vb.position = Vector2(get_viewport().get_visible_rect().size.x - 110, 10)
 	vb.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	_ui_root.add_child(vb)

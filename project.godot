@@ -8,6 +8,10 @@ config/icon="res://assets/icons/playtest_icon.png"
 run/main_scene="res://tests/playtest.tscn"
 config/features=PackedStringArray("4.7")
 
+[environment]
+
+variables_and_folders_to_ignore=PackedStringArray("android")
+
 [rendering]
 
 renderer/rendering_method="forward_plus"

@@ -523,7 +523,7 @@ func _build_touch_ui() -> void:
 	# build stamp: kills "which APK is this?" ambiguity (recurrent 12-18)
 	var vb := Label.new()
 	vb.name = "BUILD"
-	vb.text = "build v11"
+	vb.text = "build v12"
 	vb.position = Vector2(get_viewport().get_visible_rect().size.x - 110, 10)
 	vb.add_theme_color_override("font_color", Color(1, 1, 1, 0.55))
 	_ui_root.add_child(vb)

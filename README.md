@@ -1,13 +1,14 @@
 # VoxelCraft (GoDot)
 
-Infinite, streamed, **fully procedural** voxel sandbox — Godot 4.7 mono /
-GDScript. World gen, chunk meshing and a 128x16 texture atlas are all
-generated from the seed at runtime: the repo carries no binary art, so
-every build is reproducible and byte-deterministic from `seed`.
+VoxelCraft is a streamed voxel sandbox built with Godot 4.7 and GDScript.
+The planned medieval fantasy world brings together survival, trade and magic.
+Townsfolk, guards, witches and sorcerers have daily lives of their own,
+and monsters threaten the roads and settlements after dark.
 
-Milestones: M0 scaffold, M1 worldgen+mesher, M2 integration walk,
-M3a textures (+grain M3a2), M3b infinite streaming + persistence,
-**M4 playable: mouse-look, HUD, quit-to-save, launcher**.
+**[Medieval fantasy roadmap and seven phase trackers](docs/ROADMAP.md)**
+
+- [Health, experience and combat](https://github.com/Mike61704/GoDot/issues/33)
+- [Wildlife, farming, autonomous towns, guards and enemies](https://github.com/Mike61704/GoDot/issues/36)
 
 ## PLAYING
 

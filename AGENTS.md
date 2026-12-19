@@ -11,6 +11,8 @@ Before editing, read the opening and matching section of [the craft guide](docs/
 - **Critique and revise.** Compare before and after under identical conditions. Identify the biggest remaining defect with a frame, location or reproduction. Fix it and repeat the comparison before making variants. Check that an existing example still works. If the evidence is missing, say so. Never invent observations.
 - **Use the second model as a critic when available.** Give it the request and evidence, ask it to find a concrete failure independently, then verify the finding yourself. Use the builder and critic prompts in the guide. Keep one writer.
 
+For gameplay, environments and UI, read [the audio guide](docs/AUDIO.md). Plan sound and music alongside the feature. Identify the trigger, reuse or propose a cue, or explain why silence fits. Keep a visible alternative for important signals. Separate planned, generated, integrated and heard in game.
+
 ## Start every task
 
 1. Run `git status -sb`, `git remote -v` and `git fetch origin`. Verify Mike61704/GoDot. Record the starting SHA and any pre-existing changes. Never sweep other work into your patch. Stop if someone else is editing your target files or the index already contains unrelated changes.

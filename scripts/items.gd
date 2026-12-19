@@ -130,3 +130,16 @@ static func find_entity(ename: String) -> int:
 		if place_entity(int(k)) == ename:
 			return int(k)
 	return -1
+
+
+## Matching tools get diminishing returns; swapping tools only changes future work.
+static func mining_seconds(block: int, held: int) -> float:
+	var base := Blocks.break_time(block)
+	var affinity := Blocks.required_tool(block)
+	if base <= 0 or affinity.is_empty() or not is_item(held) or category(held) != "tool":
+		return base
+	var tool: Dictionary = prop(held, "tool", {})
+	if tool.get("target", "") != affinity:
+		return base
+	var speed := maxf(1.0, float(tool.get("speed", 1.0)))
+	return maxf(.29, base / (1.0 + .42 * (speed - 1.0)))

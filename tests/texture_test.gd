@@ -149,11 +149,12 @@ func _initialize() -> void:
 		check(mat != null, "material missing (water=%s)" % is_w)
 		if mat == null:
 			continue
-		check(mat.albedo_texture == TexturesAtlas.texture(), "mat water=%s albedo_texture not the shared atlas" % is_w)
-		check(mat.texture_filter == BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS, "mat water=%s not NEAREST (blurry blocks)" % is_w)
+		check(mat.albedo_texture == (TexturesAtlas.texture() if is_w else TexturesPBR.albedo_tex()), "wrong atlas for UV layout")
+		check(mat.texture_filter == (BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS if is_w else BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC), "incorrect tile filtering")
 		check(mat.vertex_color_use_as_albedo, "mat water=%s lost vertex-color modulate" % is_w)
 		if is_w:
 			check(mat.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED, "water mat lost transparency")
+	L._sync_gfx_materials()
 	var wm: StandardMaterial3D = L._mat_opaque()
 	# W0-PLUMB (12-18): the opaque mirror moved from the 16px atlas to the
 	# 256px PBR trio. These pins are the atlas<->material contract; the old

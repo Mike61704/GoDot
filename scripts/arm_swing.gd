@@ -22,8 +22,10 @@ extends RefCounted
 ## state + timing so headless gates can assert without a camera.
 
 const SWING_DURATION := 0.35
+const CONTACT_TIME := .285  # ArmView drive finishes at this point
 const COOLDOWN_DURATION := 0.2
 
+var struck := false
 var _t := 0.0          # seconds elapsed in the current phase
 var _phase := "idle"
 var _held := false     # M9-polish 4 (Mike 11-20): while held, cooldown
@@ -52,6 +54,7 @@ func begin_swing() -> bool:
 
 ## Advance one physics step. True only on the swing-completion edge.
 func tick(delta: float) -> bool:
+	struck = is_swinging() and _t < CONTACT_TIME and _t + delta >= CONTACT_TIME
 	_t += delta
 	match _phase:
 		"swing":

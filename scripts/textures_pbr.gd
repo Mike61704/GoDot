@@ -25,8 +25,7 @@ const NORMAL_PATH := "res://assets/textures/atlas_pbr/atlas_normal.png"
 const ORM_PATH := "res://assets/textures/atlas_pbr/atlas_orm.png"
 # ORM packing law (bake_atlas.py): R = AO (255, unused), G = roughness, B = metal
 
-# index == bake_atlas.TILES order. ore_* tiles exist but no worldgen ids yet
-# (new ore blocks are deferred in TEXTURES_PLAN §4 — tiles wait harmlessly).
+# Index matches tools/bake_atlas.py. Leaf cutouts are baked separately from the same foliage art.
 const TILES := ["stone", "dirt", "grass", "grass_side", "sand", "sandstone",
 	"gravel", "cobblestone", "stone_bricks", "brick", "obsidian", "log",
 	"log_top", "leaf", "planks", "iron_block", "gold_block", "diamond_block",
@@ -37,7 +36,7 @@ const TILES := ["stone", "dirt", "grass", "grass_side", "sand", "sandstone",
 # listed; water/leaf ride the legacy atlas on their own buckets, plants use
 # TexturesPlants, so 5, 7, 8..14 never query this table.
 const FACES_PBR := {
-	Blocks.Id.GRASS:         [2, 2, 2, 1, 2, 2],   # top=grass sides=grass_side bottom=dirt
+	Blocks.Id.GRASS:         [3, 3, 2, 1, 3, 3],   # top=grass sides=grass_side bottom=dirt
 	Blocks.Id.DIRT:          [1, 1, 1, 1, 1, 1],
 	Blocks.Id.STONE:         [0, 0, 0, 0, 0, 0],
 	Blocks.Id.SAND:          [4, 4, 4, 4, 4, 4],
@@ -52,8 +51,20 @@ const FACES_PBR := {
 	Blocks.Id.OBSIDIAN:      [10, 10, 10, 10, 10, 10],
 	Blocks.Id.IRON_BLOCK:    [15, 15, 15, 15, 15, 15],
 	Blocks.Id.GOLD_BLOCK:    [16, 16, 16, 16, 16, 16],
+	Blocks.Id.SAPLING:       [13, 13, 13, 13, 13, 13],
+	Blocks.Id.COAL_ORE:      [18, 18, 18, 18, 18, 18],
+	Blocks.Id.IRON_ORE:      [19, 19, 19, 19, 19, 19],
+	Blocks.Id.GOLD_ORE:      [20, 20, 20, 20, 20, 20],
+	Blocks.Id.DIAMOND_ORE:   [21, 21, 21, 21, 21, 21],
 	Blocks.Id.DIAMOND_BLOCK: [17, 17, 17, 17, 17, 17],
 }
+
+static var _foliage: Texture2D
+
+static func foliage_tex() -> Texture2D:
+	if not _foliage:
+		_foliage = _load("res://assets/textures/atlas_pbr/atlas_foliage.png")
+	return _foliage
 
 static var _albedo: Texture2D = null
 static var _normal: Texture2D = null

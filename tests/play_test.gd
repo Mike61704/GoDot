@@ -217,11 +217,8 @@ class RunDriver extends Node:
 					print("PLAY_RELOAD_OK seed=%d region(0,0)=disk dug1=%s confirmed_AIR cross-process (next cell %s is this run's LMB target)" % [
 						SEED, str(host.dug_run1), str(dig_cell)])
 				_push_mouse_button(MOUSE_BUTTON_LEFT)
-				# M9 HOLD-TO-MINE HARNESS LAW: stone breaks at 1.2 s, so a
-				# press + a few ticks asserts a mechanic that no longer
-				# exists. Hold 90 frames @60 Hz = 1.5 s > stone (mike_repro
-				# proven), then release + 2 settle ticks before the AIR read.
-				dig_hold_frames = 90
+				# Allow for bare-hand mining, stopping before a second cell breaks.
+				dig_hold_frames = ceili(Blocks.break_time(dig_was)*60.0) + 3
 				phase = 4
 			4:
 				# LMB stays DOWN here (same flag semantics as mike_repro

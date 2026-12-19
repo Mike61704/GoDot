@@ -177,7 +177,7 @@ func _apply_transform() -> void:
 	# then let the head kick back before the elbow draws home.
 	var t := _swing_t
 	var lift := smoothstep(0,.135,t)
-	var drive := smoothstep(.12,.285,t)
+	var drive := smoothstep(.12,ArmSwing.CONTACT_TIME,t)
 	var snap := pow(smoothstep(.155,.29,t), 1.65)
 	var recoil := smoothstep(.315,.38,t)
 	var home := smoothstep(.35,.535,t)

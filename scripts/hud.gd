@@ -356,6 +356,15 @@ func _tile_tex(id: int) -> Texture2D:
 		var tex: Texture2D = null
 		if id >= Blocks.COUNT and Items.exists(id):
 			tex = Items.icon(id)  # M13l: non-block item icon (null if none authored)
+		elif id == Blocks.Id.LEAF:
+			tex = TexturesPBR.foliage_tex()
+		elif TexturesPBR.FACES_PBR.has(id):
+			var block_icon := AtlasTexture.new()
+			block_icon.atlas = TexturesPBR.albedo_tex()
+			var tile := TexturesPBR.tile_for(id,2)
+			block_icon.region = Rect2(tile*TexturesPBR.PITCH+TexturesPBR.GUT,TexturesPBR.GUT,TexturesPBR.TILE,TexturesPBR.TILE)
+			block_icon.filter_clip = true
+			tex = block_icon
 		else:
 			var at := AtlasTexture.new()
 			at.atlas = TexturesAtlas.texture()

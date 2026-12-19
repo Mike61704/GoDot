@@ -6,7 +6,9 @@ sampling never bleeds across tiles. ORM packs roughness into G (Godot's ORM
 law: AO=R, Rough=G, Metal=B; the separate roughness/metallic slots read the
 same channels).
 """
-import json
+import os
+import shutil
+import subprocess
 from pathlib import Path
 from PIL import Image
 
@@ -72,6 +74,9 @@ def bake(kind):
 
 
 def main():
+    godot = os.environ.get("GODOT") or shutil.which("godot") or shutil.which("godot4")
+    if not godot:
+        raise SystemExit("Set GODOT to the Godot 4 executable for the tile finishing pass.")
     OUT.mkdir(parents=True, exist_ok=True)
     bake("albedo").save(OUT / "atlas_albedo.png")
     bake("normal").save(OUT / "atlas_normal.png")
@@ -79,6 +84,8 @@ def main():
     r = bake("rough")
     orm = Image.merge("RGB", [Image.new("L", r.size, 255), r.convert("L"), Image.new("L", r.size, 0)])
     orm.save(OUT / "atlas_orm.png")
+    subprocess.run([godot, "--headless", "--path", str(ROOT), "--script",
+                    "res://tools/finish_tiles.gd"], check=True)
     cell = TILE + 2 * GUT
     w = cell * len(TILES)
     tile_idx = {n: i for i, n in enumerate(TILES)}

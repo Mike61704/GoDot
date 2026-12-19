@@ -162,7 +162,9 @@ var _torch_flicker_t := 0.0             # M13l: placed-torch flicker clock
 # scripted/capture/movie harness keeps its exact pre-M9 pixels.
 var _arm_view: Node3D = null            # ArmView (camera child)
 var _crack: Node3D = null               # CrackOverlay (world-root child)
-var _particles: GPUParticles3D = null   # break chips (world-root child)
+const BreakChips := preload("res://scripts/break_chips.gd")
+var _particles: BreakChips
+var _mine_progress := 0.0
 var _swing := ArmSwing.new()            # swing state machine (headless-testable)
 var _mine_t := 0.0                      # seconds held on current target block
 var _mine_cell := Vector3i(-999999, -999999, -999999)  # block being mined
@@ -181,7 +183,6 @@ var _inv_autosave_t := 0.0
 var _inv_loaded := false  # one-shot deferred disk read (first _m9_tick)
 var _lmb_held := false                 # real LMB state, fed by _unhandled_input (no "break_block" action exists)
 var _rmb_held := false                 # real RMB state, same source (place = instant on press; swing on either edge)
-var _chip_mat: StandardMaterial3D = null  # break-chip material (tinted per block)
 
 # streaming bookkeeping (only meaningful when streaming == true)
 var regions: Dictionary = {}            # Vector2i(rx, rz) -> RegionData
@@ -547,7 +548,7 @@ func _spawn_block_drop(cell: Vector3i, broken_id: int) -> void:
 	print("M10_DROP item=%d n=%d at (%d,%d,%d)" % [item_id, int(d[1]), cell.x, cell.y, cell.z])
 
 
-func _tick_drops(_delta: float) -> void:
+func _tick_drops(delta: float) -> void:
 	if _drops.is_empty() or _inventory == null or player == null:
 		return
 	var pp: Vector3 = player.global_position
@@ -573,7 +574,7 @@ func _tick_drops(_delta: float) -> void:
 		var gt: float = -1000.0
 		if not hit.is_empty():
 			gt = float(int(hit["block"].y) + 1)
-		d.tick(0.016, pp, gt)  # fixed physics-step delta (deterministic feel)
+		d.tick(delta, pp, gt)
 		if d.collected:
 			_inventory.add(d.item_id, d.count)
 			_inventory.mark_dirty()
@@ -611,47 +612,8 @@ func _inventory_save_if_dirty() -> void:
 
 
 func _spawn_break_particles() -> void:
-	# GPUParticles3D break chips. Count comes from the per-block table
-	# (Blocks.particle_count), colors from the block palette. Emitted
-	# on break; the gate asserts COUNT+colors, not exact positions, so a
-	# fixed seed is NOT required (spec: "deterministic-seed optional"). We
-	# still set use_fixed_seed for a reproducible capture frame.
-	_particles = GPUParticles3D.new()
+	_particles = BreakChips.new()
 	_particles.name = "BreakParticles"
-	_particles.emitting = false
-	_particles.amount = 64            # max simultaneous chips (table max is 24)
-	_particles.lifetime = 0.6
-	_particles.one_shot = true        # M9-polish 1: was false => a one-shot
-	# looping every lifetime — chips exploded, died at 0.6 s, then RE-EXPLODED
-	# from the same fixed seed forever = the "blob that animates indefinitely"
-	# Mike saw. restart() in _break_mine re-arms one burst per break; done.
-	_particles.explosiveness = 1.0    # emit all at once (burst on break)
-	_particles.use_fixed_seed = true
-	_particles.seed = 1109            # deterministic seed (capture-reproducible)
-	# Motion lives in the process_material (GPUParticles3D has no direct
-	# direction/spread/velocity members — those are on the process material).
-	var pmat := ParticleProcessMaterial.new()
-	pmat.direction = Vector3(0, 1, 0)
-	pmat.spread = 60.0
-	pmat.initial_velocity_min = 1.5
-	pmat.initial_velocity_max = 3.0
-	pmat.gravity = Vector3(0, -9.8, 0)
-	pmat.scale_min = 0.15
-	pmat.scale_max = 0.25
-	_particles.process_material = pmat
-	# A small box mesh as the chip shape (mesh = the GPUParticles3D field).
-	var chip := BoxMesh.new()
-	chip.size = Vector3(1, 1, 1)
-	var chip_mat := StandardMaterial3D.new()
-	chip_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	chip_mat.albedo_color = Color.WHITE
-	chip_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	chip.material = chip_mat
-	_chip_mat = chip_mat
-	# M9-FIX (orchestrator 11-20): GPUParticles3D has NO .mesh member — the
-	# drawn shape is draw_pass_1 (typed Mesh, NOT MeshInstance3D: the
-	# *_INSTANCE members take nodes, the draw_pass_* members take meshes).
-	_particles.draw_pass_1 = chip
 	add_child(_particles)
 
 # Advance the swing visual + hold-to-mine each physics step. Called from
@@ -712,14 +674,12 @@ func _m9_tick(delta: float) -> void:
 		if _inventory != null and _arm_view.has_method("set_held_item"):
 			_arm_view.set_held_item(_inventory.selected_id())
 	# 2) Hold-to-mine: accumulate while LMB is held and a block is aimed.
-	var held := _lmb_held
+	var held: bool = _lmb_held and player.captured()
 	# M10: creative = NO hold-timer; every physics frame with LMB held
 	# instantly breaks the aimed block (Minecraft creative feel, spec's
 	# G-toggle rule). Held-gate still requires captured() (M4 first-click
 	# law stays intact).
 	var creative := _inventory != null and _inventory.is_creative()
-	if creative:
-		held = held and player.captured()
 	var cam9 := player.get_node("Camera3D") as Camera3D
 	var ray: Dictionary = {}
 	if cam9 != null:
@@ -727,6 +687,7 @@ func _m9_tick(delta: float) -> void:
 	if creative and held and not ray.is_empty():
 		var cc: Vector3i = ray["block"]
 		var cid := get_block_world(cc.x, cc.y, cc.z)
+		_mine_n = ray["normal"]
 		# y=0 floor-shell law + no self-clobber: only edit real targets.
 		if cid > 0 and cc.y > 0:
 			# Re-target cancel first: the block vanished under the crosshair
@@ -756,7 +717,7 @@ func _m9_tick(delta: float) -> void:
 			# MIKE DESIGN LAW (M9 sheet): everything breakable EXCEPT the
 			# y=0 floor shell — the world floor is one layer thick, so
 			# punching it opens a hole into unloaded void (fall forever).
-			if cell != _mine_cell or _mine_block_id == 0:
+			if cell != _mine_cell or _mine_block_id != (-1 if torch_cell else block_id):
 				# M9-FIX (orchestrator): also re-target when _break_mine just
 				# cleared state but the hold now aims at a NEW face (mining a
 				# wall inward). Without the id check, re-target only worked
@@ -769,32 +730,21 @@ func _m9_tick(delta: float) -> void:
 				_crack_stage = 0
 				_mine_retarget()
 			_mine_t += delta
-			# Update crack overlay stage from hold progress (centralized in
-			# Blocks.crack_stage — the gate's source of truth).
-			var bt := TORCH_BREAK_TIME if torch_cell else Blocks.break_time(block_id)
-			# M13l: data-driven mining speed (Mike 11-24 "functioning good"). A
-			# held tool whose target matches the block's required tool divides the
-			# break time by its speed (Minecraft feel: right tool = fast). Bare
-			# hand / wrong tool / non-tool => factor 1.0, so the pinned bare-hand
-			# hold-to-mine gates (play_test digs with a block held) stay identical.
-			if bt > 0.0 and _inventory != null:
-				var hid := _inventory.selected_id()
-				if Items.is_item(hid) and Items.category(hid) == "tool":
-					var tp: Dictionary = Items.prop(hid, "tool", {})
-					if str(tp.get("target", "")) == Blocks.required_tool(block_id) and tp.has("speed"):
-						bt = bt / maxf(float(tp["speed"]), 1.0)
+			var tool_id := _inventory.selected_id() if _inventory != null else 0
+			var bt := TORCH_BREAK_TIME if torch_cell else Items.mining_seconds(block_id,tool_id)
 			if bt > 0.0:
 				_mine_n = ray["normal"]
-				var new_stage := Blocks.crack_stage(_mine_t, bt)
+				_mine_progress = minf(1.0, _mine_progress + delta / bt)
+				var new_stage := Blocks.crack_stage(_mine_progress, 1.0)
 				new_stage = clampi(new_stage, 0, 9)
-				if new_stage != _crack_stage:
-					_crack_stage = new_stage
-					if _crack != null:
-						_crack.set_crack_stage(_crack_stage)
-						_crack.place_at(cell, _mine_n)
-						_crack.visible = true
+				if _swing.struck and _particles and not torch_cell and _mine_progress < .96:
+					_particles.burst(cell,_mine_n,block_id,4,true)
+				_crack_stage = new_stage
+				if _crack != null:
+					_crack.set_progress(_mine_progress)
+					_crack.visible = not torch_cell and not Blocks.is_plant(block_id)
 			# Completion: break the block when the timer crosses break_time.
-			if _mine_t >= bt and bt > 0.0:
+			if _mine_progress >= .999999 and bt > 0.0:
 				_break_mine(cell, block_id)
 		else:
 			# Aim at a non-breakable block: no mining, clear overlay.
@@ -808,6 +758,7 @@ func _m9_tick(delta: float) -> void:
 ## Called when the aimed breakable block changes mid-hold: reset timer +
 ## move the crack overlay to the new face.
 func _mine_retarget() -> void:
+	_mine_progress = 0.0
 	if _crack != null and _mine_cell != Vector3i(-999999, -999999, -999999):
 		_crack.set_crack_stage(0)
 		_crack.place_at(_mine_cell, _mine_n)
@@ -816,6 +767,7 @@ func _mine_retarget() -> void:
 
 ## LMB released / no breakable block: clear timer + overlay (no break).
 func _mine_cancel() -> void:
+	_mine_progress = 0.0
 	_mine_t = 0.0
 	_mine_cell = Vector3i(-999999, -999999, -999999)
 	_mine_block_id = 0
@@ -851,31 +803,10 @@ func _break_mine(cell: Vector3i, block_id: int) -> void:
 				_mine_n = Vector3i(0, 0, 0)
 				_break_mine(cell + Vector3i.UP, up)
 				_mine_n = nsv
-	# Fire break-particles at the block center, colored from the palette.
 	if _particles != null:
-		var center := Vector3(float(cell.x) + 0.5, float(cell.y) + 0.5, float(cell.z) + 0.5)
-		_particles.global_position = center
-		# Color the chips from the block palette (deterministic per block id).
-		# Tint the shared chip material albedo so every emitted chip reads as
-		# the broken block's color (gate verifies COUNT + colors).
-		var col := TORCH_CHIP_COLOR if torch else Blocks.color(block_id)
-		if _chip_mat != null:
-			_chip_mat.albedo_color = col
-		_particles.restart()
-	# # M8-HOOK: play break sfx here (M8 sound id table)
-	# M8-HOOK: sfx break at (cell, block_id)
-	# Clear the mine state (block is gone).
-	_mine_t = 0.0
-	_mine_cell = Vector3i(-999999, -999999, -999999)
-	_mine_block_id = 0
-	_crack_stage = 0
-	if _crack != null:
-		_crack.set_crack_stage(0)
-		_crack.visible = false  # M9-polish 3: success path never hid the
-		# decal — the stage-9 web stayed parked half a block in front of the
-		# collapsed face forever (ghost crack floating in the fresh hole).
-		# (M9-polish 1 = particles one_shot; M9-polish 2 = jagged crack
-		# pattern in crack_overlay.gd replacing the radial spider-web.)
+		var material_id := Blocks.Id.LOG if torch else block_id
+		_particles.burst(cell,n,material_id,8 if torch else Blocks.particle_count(block_id))
+	_mine_cancel()
 
 
 func _physics_process(delta: float) -> void:
@@ -1293,11 +1224,6 @@ static func _mat_opaque() -> StandardMaterial3D:
 		if _gfx_textures_on():
 			# W0-PLUMB: opaque surfaces ride the 256px woven PBR atlas
 			# (albedo + normal + ORM-G roughness), lit by the M12 sun/sky.
-			# Vertex-color palette is OFF with textures ON: PALETTE's pastel
-			# hues only muddy photoreal albedo (playtest v13-v15 verdict,
-			# Mike: "Wow, it looks great." with modulation off). Side effect:
-			# the M13 skylight cave-dark modulation leaves vertex colors too;
-			# M12's tracking sun shadow carries cave darkness now.
 			_opa.albedo_texture = TexturesPBR.albedo_tex()
 			_opa.normal_enabled = true
 			_opa.normal_texture = TexturesPBR.normal_tex()
@@ -1336,8 +1262,8 @@ static func _mat_leaf() -> StandardMaterial3D:
 	if _lf == null:
 		_lf = StandardMaterial3D.new()
 		_lf.vertex_color_use_as_albedo = true
-		_lf.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null
-		_lf.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		_lf.albedo_texture = TexturesPBR.foliage_tex() if _gfx_textures_on() else null
+		_lf.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_lf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		_lf.alpha_scissor_threshold = 0.5  # 4.7 API: bare float, no hint enum
 		_lf.cull_mode = BaseMaterial3D.CULL_DISABLED  # M11g: leaves are SEE-THROUGH,
@@ -2518,7 +2444,6 @@ func _remove_torches_in_region(cell: Vector2i) -> void:
 # Breaking it despawns + drops the item. Region bytes never change, so the
 # persist/stream/ghost/save masters stay byte-identical with torches afloat.
 const TORCH_BREAK_TIME := 0.3   # was Blocks.BREAK_TIME["torch"] (M13l)
-const TORCH_CHIP_COLOR := Color(1.0, 0.62, 0.32)  # flame-brown break chips
 const LEGACY_TORCH_BYTE := 15   # pre-migration region byte (old Blocks.Id.TORCH).
 # M13l-F: id 15 is PLANKS now -- this constant is meaningful ONLY for v1
 # region files (see the version gate in _spawn_torches_in_region).
@@ -3088,10 +3013,14 @@ static func _sync_gfx_materials() -> void:
 	var want: Texture2D = null
 	if _gfx_textures_on():
 		want = TexturesAtlas.texture()
-	if _opa != null and _opa.albedo_texture != want:
-		_opa.albedo_texture = want
+	# Opaque vertices use the PBR layout, never the HUD/foliage strip.
+	if _opa != null and _opa.albedo_texture != (TexturesPBR.albedo_tex() if want else null):
+		_opa = null
+		_mat_opaque()
 	if _wat != null:
 		_wat.set_shader_parameter("ripples", want != null)
+	if _lf != null:
+		_lf.albedo_texture = TexturesPBR.foliage_tex() if want else null
 	if _plt != null and _plt.albedo_texture != want:
 		_plt.albedo_texture = want
 	# M11b: per-id plant mats follow the same toggle. Plants ALWAYS sample

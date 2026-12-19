@@ -74,6 +74,20 @@ func _init() -> void:
 		bad += 1
 		print("FAIL: opaque mat cull moved off BACK (block lane keeps culling)")
 	var leafmat: StandardMaterial3D = WR._mat_leaf()
+	var canopy := Image.new()
+	if canopy.load_png_from_buffer(FileAccess.get_file_as_bytes("res://assets/textures/atlas_pbr/atlas_foliage.png")) != OK:
+		print("FAIL: missing canopy")
+		quit(1)
+		return
+	var gaps := 0
+	for y in canopy.get_height():
+		for x in canopy.get_width():
+			gaps += int(canopy.get_pixel(x,y).a < .5)
+	var fraction := float(gaps)/(canopy.get_width()*canopy.get_height())
+	if fraction < .17 or fraction > .27 or leafmat.albedo_texture != TexturesPBR.foliage_tex():
+		print("FAIL: canopy cutout coverage or binding ",fraction)
+		quit(1)
+		return
 	if leafmat.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR or leafmat.alpha_scissor_threshold <= 0.4 or leafmat.alpha_scissor_threshold >= 0.6:
 		bad += 1
 		print("FAIL: leaf mat not scissored 0.4-0.6 (transp=%s thr=%s)" % [leafmat.transparency, leafmat.alpha_scissor_threshold])
@@ -146,14 +160,14 @@ func _init() -> void:
 						var va: Array = mesh.surface_get_arrays(si)
 						if va[Mesh.ARRAY_VERTEX].size() == 0:
 							continue
-						if m != null and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+						if m is BaseMaterial3D and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
 							var ua: PackedVector2Array = va[Mesh.ARRAY_TEX_UV]
 							for k in ua.size():
 								if ua[k].x >= 0.999 or int(ua[k].x * 96.0) / 16 >= 6:
 									bad += 1
 									print("FAIL: col (%d,%d) surf %d u=%.4f outside 6-tile plant strip (leaf lane crept back)" % [cx, cz, si, ua[k].x])
 									break
-						elif m == null or m.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA:
+						elif m != WR._mat_water():
 							bad += 1
 							print("FAIL: col (%d,%d) surf %d neither plant-scissor nor water mat" % [cx, cz, si])
 							break

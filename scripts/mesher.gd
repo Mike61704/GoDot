@@ -96,12 +96,7 @@ static var _plant_mats: Dictionary = {}            # id -> scissor cutout mat (M
 
 
 static func _materials() -> void:
-	if _opaque_mat == null:
-		_opaque_mat = StandardMaterial3D.new()
-		_opaque_mat.vertex_color_use_as_albedo = true
-		# M3a: palette x tint (COLOR channel) modulates the atlas tile.
-		_opaque_mat.albedo_texture = TexturesAtlas.texture()
-		_opaque_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+	_opaque_mat = WorldRoot._mat_opaque()
 	if _water_mat == null:
 		_water_mat = StandardMaterial3D.new()
 		_water_mat.vertex_color_use_as_albedo = true
@@ -483,7 +478,9 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						nn[b + k] = n
 						cc[b + k] = tint
 						var r2: Vector2 = ring[k]
-						if pbr:
+						if is_leaf:
+							uu[b + k] = r2
+						elif pbr:
 							uu[b + k] = Vector2(
 								pr.position.x + r2.x * pr.size.x,
 								pr.position.y + r2.y * pr.size.y)
@@ -529,14 +526,9 @@ static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[2][int(pid)])
 			mesh.surface_set_material(mesh.get_surface_count() - 1,
 				_plant_mats[int(pid)] if _plant_mats.has(int(pid)) else _plant_mat)
-	# M11f: leaf faces now ride their OWN surface here too (the opaque surface 0
-	# no longer carries them). Test path keeps them OPAQUE (no scissor): the
-	# legacy mesher pins render leaves as solid green exactly as M11b did — the
-	# cutout is a PRODUCTION-render concern (world_root._mat_leaf), not a mesh
-	# -topology one, so the shared geometry builder stays honest.
 	if pa.size() > 3 and pa[3].size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[3])
-		mesh.surface_set_material(mesh.get_surface_count() - 1, _opaque_mat)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, WorldRoot._mat_leaf())
 	return mesh
 
 

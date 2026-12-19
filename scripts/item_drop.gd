@@ -14,8 +14,9 @@ extends Node3D
 ##     (the interactive host ticks at the 60 Hz physics rate anyway).
 ##   FIX 3: attract step hardcoded 0.016 per call; real delta now
 ##     (ATTRACT_SPEED is a m/s law).
-## Visual: worker's documented flat-palette cube (atlas UVs on a 0.25 m
-## cube read as mush); M11 can upgrade to textured tiles.
+## Block pickups reuse the actual six terrain faces, including top and bottom.
+const Model := preload("res://scripts/block_model.gd")
+
 ##
 ## Contract pinned by tests/inventory_test.gd section 8:
 ##   setup(item_id, count, pos); tick(delta, player_pos) -> bool collected
@@ -59,26 +60,21 @@ func setup(p_item_id: int, p_count: int, pos: Vector3) -> void:
 func _build_mesh() -> void:
 	_mesh = MeshInstance3D.new()
 	_mesh.name = "ItemMesh"
-	var box := BoxMesh.new()
-	box.size = CUBE_SIZE
-	var mat := StandardMaterial3D.new()
-	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# M13l-G: non-block ITEMS (torch 116, future placeables) have no palette
-	# entry — Blocks.color would fall to magenta. Render the item's own icon
-	# on the cube instead (icon lives OUTSIDE the atlas, alpha allowed).
-	var icon: Texture2D = Items.icon(item_id) if Items.is_item(item_id) else null
-	if icon != null:
-		mat.albedo_texture = icon
-		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+	if Items.is_block(item_id):
+		_mesh.mesh = Model.cube(item_id)
+		_mesh.scale = CUBE_SIZE
+		_mesh.rotation.x = .06
 	else:
-		# Flat palette color = the game's debug-swatch idiom; the sapling item
-		# id resolves through the M10 branch in Blocks.color (single palette
-		# source of truth).
-		mat.albedo_color = Blocks.color(item_id)
-	mat.roughness = 0.8
-	box.material = mat
-	_mesh.mesh = box
+		var icon := QuadMesh.new()
+		icon.size = Vector2(.32,.32)
+		var mat := StandardMaterial3D.new()
+		mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		mat.albedo_texture = Items.icon(item_id)
+		mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
+		icon.material = mat
+		_mesh.mesh = icon
 	add_child(_mesh)
 
 

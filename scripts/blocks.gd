@@ -53,10 +53,10 @@ enum Id {
 	IRON_BLOCK,      # 23
 	GOLD_BLOCK,      # 24
 	DIAMOND_BLOCK,   # 25
+	COAL_ORE, IRON_ORE, GOLD_ORE, DIAMOND_ORE,  # 26..29, append-only save IDs
 }
 
-const COUNT := 26  # ids 0..25 INCLUSIVE (M13l-F adds 15..25). COUNT is array
-# SIZE here: air 0 + grass..flower_orange 14 + planks..diamond_block 25.
+const COUNT := 30
 
 ## Plant ids rendered as crossed quads instead of cubes (mesher branch).
 const PLANT_MIN := Id.GRASS_TUFT
@@ -69,6 +69,7 @@ const NAMES: PackedStringArray = [
 	# M13l-F building blocks (drop = self via PlayerInventory.resolve_drop `_`)
 	"planks", "cobblestone", "glass", "brick", "stone_bricks", "sandstone",
 	"gravel", "obsidian", "iron_block", "gold_block", "diamond_block",
+	"coal_ore", "iron_ore", "gold_ore", "diamond_ore",
 ]
 
 # Indexed by Id. RGB + alpha (water is semi-transparent for the mesher later).
@@ -104,45 +105,24 @@ const PALETTE: Array[Color] = [
 	Color(0.85, 0.85, 0.88),    # iron_block (bright neutral metal)
 	Color(0.90, 0.78, 0.35),    # gold_block (yellow metal)
 	Color(0.55, 0.85, 0.88),    # diamond_block (cyan gem metal)
+	Color("393a41"), Color("b38468"), Color("ebad3c"), Color("42cfce"),
 ]
 
 # ASCII symbols for debug dumps (tests, dev HUD).
 # M13l-F: p=planks c=cobblestone G=glass b=brick B=stone_bricks S=sandstone
 # v=gravel (V-oid pebbles) o=obsidian I=iron A=gold (Aurum) D=diamond.
-const CHARS: String = ".gd#s~l*tfRBYPWpcGbBSvoIAD"  # 26 chars, id-indexed
+const CHARS: String = ".gd#s~l*tfRBYPWpcGbBSvoIADqiud"
 
-## M9 (t_b6f138cb): hold-to-mine break times in SECONDS, per block class.
-## Flat constants table = the single source of truth the gate hashes.
-## M10 tool-speed hook: break_time() is the ONE place mining reads these —
-## a tool multiplier divides the return value (see docs/M9_HANDOFF.md).
-## Water is n/a (not breakable) and returns -1.
-## M13l-F: new blocks on the existing scale (stone 1.2 / log 0.9 / dirt 0.5);
-## obsidian is the slowest thing in the world, glass the fastest solid.
-const BREAK_TIME: Dictionary = {
-	"grass": 0.5,
-	"dirt": 0.5,
-	"stone": 1.2,
-	"sand": 0.5,
-	"log": 0.9,
-	"leaf": 0.2,
-	"water": -1.0,
-	"sapling": 0.1,
-	# M11: plants pop like MC's — instant-ish, and never "unbreakable".
-	"grass_tuft": 0.05,
-	"flower_red": 0.05, "flower_blue": 0.05, "flower_yellow": 0.05,
-	"flower_pink": 0.05, "flower_orange": 0.05,
-	# M13l-F building blocks
-	"planks": 0.8,
-	"cobblestone": 1.2,
-	"glass": 0.3,
-	"brick": 1.3,
-	"stone_bricks": 1.2,
-	"sandstone": 1.0,
-	"gravel": 0.5,
-	"obsidian": 2.5,
-	"iron_block": 1.8,
-	"gold_block": 1.5,
-	"diamond_block": 1.8,
+## Survival seconds without a matching tool. Water, air and y=0 are protected.
+const BREAK_TIME := {
+	"grass": 1.20, "dirt": 1.05, "stone": 4.8, "sand": .85, "water": -1.0,
+	"log": 3.2, "leaf": .35, "sapling": .2, "grass_tuft": .12,
+	"flower_red": .12, "flower_blue": .12, "flower_yellow": .12,
+	"flower_pink": .12, "flower_orange": .12,
+	"planks": 2.4, "cobblestone": 4.25, "glass": .6, "brick": 4.4,
+	"stone_bricks": 5.0, "sandstone": 2.7, "gravel": 1.35, "obsidian": 12.0,
+	"iron_block": 6.5, "gold_block": 5.5, "diamond_block": 8.5,
+	"coal_ore": 5.1, "iron_ore": 5.8, "gold_ore": 6.4, "diamond_ore": 7.5,
 }
 
 ## M9: break-chip particle count per block id (gate: spawn count == table).
@@ -171,6 +151,7 @@ const PARTICLE_COUNT: Dictionary = {
 	"iron_block": 16,
 	"gold_block": 16,
 	"diamond_block": 16,
+	"coal_ore": 20, "iron_ore": 20, "gold_ore": 20, "diamond_ore": 20,
 }
 
 ## M9: crack overlay stages (deterministic 10-stage pattern).
@@ -233,51 +214,12 @@ static func is_fluid(id: int) -> bool:
 ## M9: seconds of continuous hold needed to break block id.
 ## -1 = not breakable (water/air). Single lookup for the M10 multiplier.
 static func break_time(id: int) -> float:
-	match id:
-		Id.GRASS: return 0.5
-		Id.DIRT: return 0.5
-		Id.STONE: return 1.2
-		Id.SAND: return 0.5
-		Id.LOG: return 0.9
-		Id.LEAF: return 0.2
-		Id.SAPLING: return 0.1
-		Id.GRASS_TUFT, Id.FLOWER_RED, Id.FLOWER_BLUE, Id.FLOWER_YELLOW, \
-		Id.FLOWER_PINK, Id.FLOWER_ORANGE: return 0.05  # M11: plants pop
-		# M13l-F building blocks (values == BREAK_TIME table, kept in lockstep)
-		Id.PLANKS: return 0.8
-		Id.COBBLESTONE: return 1.2
-		Id.GLASS: return 0.3
-		Id.BRICK: return 1.3
-		Id.STONE_BRICKS: return 1.2
-		Id.SANDSTONE: return 1.0
-		Id.GRAVEL: return 0.5
-		Id.OBSIDIAN: return 2.5
-		Id.IRON_BLOCK: return 1.8
-		Id.GOLD_BLOCK: return 1.5
-		Id.DIAMOND_BLOCK: return 1.8
-		_: return -1.0
+	return float(BREAK_TIME.get(NAMES[id], -1.0)) if id > 0 and id < COUNT else -1.0
+
 
 static func break_time_name(id: int) -> String:
-	match id:
-		Id.GRASS: return "grass"
-		Id.DIRT: return "dirt"
-		Id.STONE: return "stone"
-		Id.SAND: return "sand"
-		Id.LOG: return "wood"
-		Id.LEAF: return "leaf"
-		# M13l-F: keys match the BREAK_TIME table entries added above.
-		Id.PLANKS: return "planks"
-		Id.COBBLESTONE: return "cobblestone"
-		Id.GLASS: return "glass"
-		Id.BRICK: return "brick"
-		Id.STONE_BRICKS: return "stone_bricks"
-		Id.SANDSTONE: return "sandstone"
-		Id.GRAVEL: return "gravel"
-		Id.OBSIDIAN: return "obsidian"
-		Id.IRON_BLOCK: return "iron_block"
-		Id.GOLD_BLOCK: return "gold_block"
-		Id.DIAMOND_BLOCK: return "diamond_block"
-		_: return "water"
+	return NAMES[id] if id > 0 and id < COUNT else "air"
+
 
 ## M13l: the tool type that grants a mining-speed bonus on this block ("" = hand
 ## only, no tool helps). Minecraft-style affinity: pickaxe on stone, axe on wood,
@@ -287,7 +229,7 @@ static func break_time_name(id: int) -> String:
 ## axe on planks, shovel on gravel; glass is a hand block (no correct tool).
 static func required_tool(id: int) -> String:
 	match id:
-		Id.STONE: return "pickaxe"
+		Id.STONE, Id.COAL_ORE, Id.IRON_ORE, Id.GOLD_ORE, Id.DIAMOND_ORE: return "pickaxe"
 		Id.LOG: return "axe"
 		Id.DIRT, Id.GRASS, Id.SAND: return "shovel"
 		Id.PLANKS: return "axe"
@@ -298,26 +240,8 @@ static func required_tool(id: int) -> String:
 
 ## M9: break-chip particle count for block id (0 = none).
 static func particle_count(id: int) -> int:
-	match id:
-		Id.GRASS: return 24
-		Id.DIRT: return 24
-		Id.STONE: return 20
-		Id.SAND: return 24
-		Id.LOG: return 20
-		Id.LEAF: return 16
-		# M13l-F (values == PARTICLE_COUNT table)
-		Id.PLANKS: return 20
-		Id.COBBLESTONE: return 20
-		Id.GLASS: return 12
-		Id.BRICK: return 20
-		Id.STONE_BRICKS: return 20
-		Id.SANDSTONE: return 22
-		Id.GRAVEL: return 24
-		Id.OBSIDIAN: return 16
-		Id.IRON_BLOCK: return 16
-		Id.GOLD_BLOCK: return 16
-		Id.DIAMOND_BLOCK: return 16
-		_: return 0
+	return int(PARTICLE_COUNT.get(NAMES[id], 0)) if id > 0 and id < COUNT else 0
+
 
 ## M9: crack stage 0..9 from hold elapsed t and break_time bt.
 ## Deterministic: same (t, bt) -> same stage, always.

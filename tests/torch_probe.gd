@@ -43,9 +43,9 @@ func _init() -> void:
 	var img := TexturesAtlas.build_image()
 	# M13l-F (t_0bc69b33): 11 building-block tiles joined the atlas
 	# (W 240->416, COUNT 15->26). Bump this pin with the next atlas batch.
-	print("P4_ATLAS w=%d h=%d count=%d (want w=416, count=26)" % [
+	print("P4_ATLAS w=%d h=%d count=%d (want w=480, count=30)" % [
 		img.get_width(), img.get_height(), Blocks.COUNT])
-	ok = ok and img.get_width() == 416 and Blocks.COUNT == 26
+	ok = ok and img.get_width() == 480 and Blocks.COUNT == 30
 
 	# 4) Inventory helpers on the item id
 	var inv := PlayerInventory.new()

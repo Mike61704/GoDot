@@ -37,6 +37,10 @@ const SOURCES := {
 	Blocks.Id.OBSIDIAN: "res://assets/textures/raw16/obsidian.png",
 	Blocks.Id.IRON_BLOCK: "res://assets/textures/raw16/iron_block.png",
 	Blocks.Id.GOLD_BLOCK: "res://assets/textures/raw16/gold_block.png",
+	Blocks.Id.COAL_ORE: "res://assets/textures/raw16/coal_ore.png",
+	Blocks.Id.IRON_ORE: "res://assets/textures/raw16/iron_ore.png",
+	Blocks.Id.GOLD_ORE: "res://assets/textures/raw16/gold_ore.png",
+	Blocks.Id.DIAMOND_ORE: "res://assets/textures/raw16/diamond_ore.png",
 	Blocks.Id.DIAMOND_BLOCK: "res://assets/textures/raw16/diamond_block.png",
 }
 static var _tex: ImageTexture = null

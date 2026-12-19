@@ -6,8 +6,7 @@ extends SceneTree
 ##
 ## Gates (per spec):
 ##   1. Swing state machine transitions: idle->swing->idle, cooldown honored.
-##   2. break_time table exact values (dirt/sand 0.5, wood/log 0.9, stone
-##      1.2, leaves 0.2, water n/a).
+##   2. survival break times by material and water exclusion.
 ##   3. Crack stage f(t) deterministic samples printed + hash-able.
 ##   4. Particles spawn count on break == table per block.
 ##
@@ -171,15 +170,14 @@ func _check_swing_hold_cycle() -> void:
 
 
 func _check_break_time_table() -> void:
-	# Expected per spec: dirt/sand 0.5, wood/log 0.9, stone 1.2, leaves 0.2,
-	# grass (dirt-family) 0.5, water n/a (-1).
+	# Bare-hand survival timing, in seconds.
 	var expected := {
-		"grass": 0.5,
-		"dirt": 0.5,
-		"stone": 1.2,
-		"sand": 0.5,
-		"log": 0.9,
-		"leaf": 0.2,
+		"grass": 1.2,
+		"dirt": 1.05,
+		"stone": 4.8,
+		"sand": 0.85,
+		"log": 3.2,
+		"leaf": 0.35,
 		"water": -1.0,
 	}
 	var t: Dictionary = _world.m9_break_times()
@@ -191,10 +189,10 @@ func _check_break_time_table() -> void:
 		else:
 			_ok("break_time[%s]=%f" % [k, got])
 	# Also assert through the Blocks static (the real source of truth).
-	if absf(Blocks.break_time(Blocks.Id.STONE) - 1.2) > 1e-6:
-		_bad("Blocks.break_time(STONE) != 1.2")
+	if absf(Blocks.break_time(Blocks.Id.STONE) - 4.8) > 1e-6:
+		_bad("Blocks.break_time(STONE) != 4.8")
 	else:
-		_ok("Blocks.break_time(STONE)=1.2")
+		_ok("Blocks.break_time(STONE)=4.8")
 	if Blocks.break_time(Blocks.Id.WATER) != -1.0:
 		_bad("Blocks.break_time(WATER) must be -1 (n/a)")
 	else:
@@ -206,14 +204,14 @@ func _check_break_time_table() -> void:
 #    and bounded [0,9], and that the same (t,bt) reproduces.
 # ---------------------------------------------------------------------------
 func _check_crack_stage_deterministic() -> void:
-	# Sample the curve for stone (bt=1.2) across the full hold.
-	var bt := 1.2
+	# Sample the curve for stone across the full hold.
+	var bt := Blocks.break_time(Blocks.Id.STONE)
 	var samples: Array = []  # M9-FIX: plain Array (PackedStringArray has no join in 4.7)
 	var prev := -1
 	var mono := true
 	var in_range := true
-	for step in 12:  # t = 0, 0.1, ..., 1.1, 1.2
-		var t := step * 0.1
+	for step in 12:
+		var t := step * bt / 12
 		var s: int = Blocks.crack_stage(t, bt)
 		samples.append("%d" % s)
 		if s < 0 or s > 9:
@@ -232,7 +230,7 @@ func _check_crack_stage_deterministic() -> void:
 	# Determinism: recompute the identical samples and require exact match.
 	var samples2: Array = []  # M9-FIX: plain Array (join)
 	for step in 12:
-		var t := step * 0.1
+		var t := step * bt / 12
 		samples2.append("%d" % Blocks.crack_stage(t, bt))
 	# M9-FIX (orchestrator): Godot 4.7 removed Array.join()/Packed* join —
 	# the proven house form is the static ", ".join(arr) (see ghost_test).
@@ -255,7 +253,7 @@ func _check_crack_stage_deterministic() -> void:
 	else:
 		_ok("crack stage(bt<=0)=0")
 	# Print the sample string (hash-able) so a human/CI can re-derive it.
-	print("ARM crack_samples(stone,bt=1.2,t=0..1.2 step0.1)=[%s]" % ", ".join(samples))  # M9-FIX: static joiner
+	print("ARM crack_samples(stone,12 equal steps)=[%s]" % ", ".join(samples))  # M9-FIX: static joiner
 
 
 # ---------------------------------------------------------------------------

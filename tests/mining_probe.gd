@@ -1,33 +1,29 @@
 extends SceneTree
-# M13l mining-speed probe: required_tool affinity + the data the inline
-# world_root hook divides break_time by. Verifies the tool->block match logic.
-func _init() -> void:
+## Exercise the same mining calculations as WorldRoot, including tool switches.
+func _initialize() -> void:
 	var ok := true
-	# 1) required_tool affinity (Minecraft-style)
-	var aff := {
-		Blocks.Id.STONE: "pickaxe", Blocks.Id.LOG: "axe",
-		Blocks.Id.DIRT: "shovel", Blocks.Id.GRASS: "shovel", Blocks.Id.SAND: "shovel",
-		Blocks.Id.LEAF: "", Blocks.Id.SAPLING: "",
-	}
-	for bid in aff:
-		var got := Blocks.required_tool(bid)
-		var want: String = aff[bid]
-		print("T1_TOOL id=%d got=%s want=%s" % [bid, got, want])
-		ok = ok and got == want
-	# 2) simulate the effective break time for the wooden pickaxe (id 101) on stone
-	var bt := Blocks.break_time(Blocks.Id.STONE)  # 1.2
-	var tp: Dictionary = Items.prop(101, "tool", {})
-	var eff := bt
-	if str(tp.get("target", "")) == Blocks.required_tool(Blocks.Id.STONE) and tp.has("speed"):
-		eff = bt / maxf(float(tp["speed"]), 1.0)
-	print("T2_STONE_PICK bt=%.3f speed=%s target=%s eff=%.3f (want 0.600)" % [bt, str(tp.get("speed")), str(tp.get("target")), eff])
-	ok = ok and absf(eff - 0.6) < 0.001  # 1.2 / 2.0 = 0.6
-	# 3) bare hand (a block held) => no change
-	var hid := Blocks.Id.STONE
-	var eff2 := bt
-	if Items.is_item(hid) and Items.category(hid) == "tool":
-		pass  # a block is not an item-tool
-	print("T3_BAREHAND eff=%.3f (want 1.200 unchanged)" % eff2)
-	ok = ok and absf(eff2 - 1.2) < 0.001 and not (Items.is_item(hid) and Items.category(hid) == "tool")
-	print("MINING_PROBE_RESULT ok=%s" % str(ok))
+	for id in range(1,Blocks.COUNT):
+		var hand := Items.mining_seconds(id,0)
+		ok = ok and (hand > 0 if id != Blocks.Id.WATER else hand < 0)
+		if id == Blocks.Id.WATER:
+			continue
+		ok = ok and Blocks.particle_count(id) > 0
+		if Blocks.is_opaque(id):
+			ok = ok and TexturesPBR.FACES_PBR.has(id)
+		for tool in range(101,116):
+			var t := Items.mining_seconds(id,tool)
+			var matches: bool = Items.prop(tool,"tool",{}).get("target","") == Blocks.required_tool(id)
+			ok = ok and (t < hand if matches else t == hand)
+		var drop := ItemDrop.new()
+		drop.setup(id,1,Vector3.ZERO)
+		ok = ok and drop._mesh.mesh.surface_get_material(0).albedo_texture != null
+		drop.free()
+	var stone := Blocks.Id.STONE
+	var iron := Items.mining_seconds(stone,103)
+	ok = ok and iron > 1.1 and iron < Items.mining_seconds(stone,102)
+	ok = ok and Items.mining_seconds(stone,0) > 3 * Items.mining_seconds(Blocks.Id.DIRT,0)
+	for ore in [Blocks.Id.COAL_ORE,Blocks.Id.IRON_ORE,Blocks.Id.GOLD_ORE,Blocks.Id.DIAMOND_ORE]:
+		ok = ok and Blocks.required_tool(ore) == "pickaxe"
+		ok = ok and PlayerInventory.resolve_drop(ore,Vector3i.ZERO) == [ore,1]
+	print("MINING_PROBE_RESULT ok=%s stone_hand=%.2f stone_iron=%.2f" % [ok,Blocks.break_time(stone),iron])
 	quit(0 if ok else 1)

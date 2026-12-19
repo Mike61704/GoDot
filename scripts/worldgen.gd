@@ -305,6 +305,7 @@ func _generate(rx: int, rz: int) -> Dictionary:
 							blocks[base + yy] = Blocks.Id.AIR
 				y += 2
 
+	_place_ores(blocks, rx, rz)
 	var _t3 := Time.get_ticks_msec()
 	# Pass 3: sparse trees on grass only, fully inside the region (3-block
 	# margin so the leaf blob never crosses a region border).
@@ -404,3 +405,38 @@ func _generate(rx: int, rz: int) -> Dictionary:
 		"size": REGION_SIZE, "height": REGION_HEIGHT, "sea": SEA_LEVEL,
 		"blocks": blocks, "heightmap": hm,
 	}
+
+# Per 16x16 world column: attempts, chance %, min/max Y, min/max vein length.
+# Small rare veins run first. Only existing stone is replaced, never cave air,
+# the protected floor, trees, construction or blocks in an already saved region.
+const DEPOSITS := [
+	[Blocks.Id.DIAMOND_ORE, 1, 38, 1, 8, 2, 5],
+	[Blocks.Id.GOLD_ORE, 2, 65, 2, 14, 3, 7],
+	[Blocks.Id.IRON_ORE, 8, 100, 3, 25, 5, 10],
+	[Blocks.Id.COAL_ORE, 12, 100, 4, 34, 7, 13],
+]
+const STEPS := [Vector3i.RIGHT,Vector3i.LEFT,Vector3i.UP,Vector3i.DOWN,Vector3i.BACK,Vector3i.FORWARD]
+
+
+func _place_ores(blocks: PackedByteArray, rx: int, rz: int) -> void:
+	# Regenerate a one-chunk halo of starting points. A vein is shorter than
+	# 16 cells, so adjacent regions agree without writing into each other.
+	var rng := RandomNumberGenerator.new()
+	for spec in DEPOSITS:
+		for cz in range(-1,17):
+			for cx in range(-1,17):
+				rng.seed = _hash2(_seed ^ (int(spec[0]) * 7919), rx*16+cx, rz*16+cz)
+				for attempt in int(spec[1]):
+					if rng.randi_range(1,100) > spec[2]:
+						continue
+					var p := Vector3i(cx*16+rng.randi_range(0,15),rng.randi_range(spec[3],spec[4]),cz*16+rng.randi_range(0,15))
+					var direction := rng.randi_range(0,5)
+					for step in rng.randi_range(spec[5],spec[6]):
+						if p.x >= 0 and p.z >= 0 and p.x < 256 and p.z < 256:
+							var index := _idx(p.x,p.y,p.z)
+							if blocks[index] == Blocks.Id.STONE:
+								blocks[index] = spec[0]
+						if rng.randi_range(0,3) != 0:
+							direction = rng.randi_range(0,5)
+						p += STEPS[direction]
+						p.y = clampi(p.y,spec[3],spec[4])

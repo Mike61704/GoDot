@@ -41,6 +41,7 @@ var _load_pct := 0
 # ---- M10 (t_3fe67ef6): hotbar + inventory panel (built in code, house
 # style; panel hidden at boot => pinned captures structurally untouched).
 var _inv: PlayerInventory = null
+var _craft: CraftPanel = null   # issue #31 hand-crafting browser (modal, exclusive with inventory)
 var _hot_root: Control = null
 var _hot_slots: Array[Dictionary] = []     # {bg:ColorRect, sw:ColorRect, lbl:Label, sel:ColorRect}
 var _panel: ColorRect = null
@@ -189,6 +190,13 @@ func attach_inventory(inv: PlayerInventory) -> void:
 	var vp := get_viewport()
 	if vp != null and not vp.is_connected("size_changed", _on_vp_resized):
 		vp.connect("size_changed", _on_vp_resized)
+	# Issue #31: crafting browser lives on the same inventory handle.
+	if _craft == null:
+		_craft = CraftPanel.new()
+		add_child(_craft)
+	_craft.attach(self, inv)
+	if _panel != null and not _panel.has_node("CraftHint"):
+		_caption("C   Crafting", 640, 400, 17, GOLD).name = "CraftHint"
 
 
 func _on_vp_resized() -> void:
@@ -198,6 +206,8 @@ func _on_vp_resized() -> void:
 	_hot_root = null
 	_hot_slots.clear()
 	_fit_panel()
+	if _craft != null:
+		_craft.fit()
 	_build_hotbar()
 	_hot_root.visible = not _inv_open
 	_refresh_hotbar()
@@ -444,6 +454,12 @@ func _tile_tex(id: int) -> Texture2D:
 	return _tile_tex_cache[id]
 
 
+## Public icon accessor for the craft panel (same atlas/item-icon path
+## as the inventory — one art pipeline, no parallel render).
+func icon_for(id: int) -> Texture2D:
+	return _tile_tex(id)
+
+
 func _refresh_hotbar() -> void:
 	if _inv == null or _hot_slots.is_empty():
 		return
@@ -483,11 +499,29 @@ func _unhandled_input(ev: InputEvent) -> void:
 		toggle_debug()
 	elif _inv != null and ev.keycode == Bindings.key("inventory"):
 		_toggle_inv()
+	elif _inv != null and ev.keycode == Bindings.key("craft"):
+		_toggle_craft()
 	else:
 		return
 	get_viewport().set_input_as_handled()
 
 func _input(ev: InputEvent) -> void:
+	if _craft != null and _craft.is_open():
+		if ev is InputEventKey:
+			if ev.pressed and not ev.echo:
+				if ev.keycode in [KEY_ESCAPE,Bindings.key("craft")]:
+					_close_craft()
+				elif ev.keycode == Bindings.key("inventory"):
+					_close_craft()
+					_toggle_inv()
+			get_viewport().set_input_as_handled()
+			return
+		if ev is InputEventMouseButton and ev.pressed \
+				and ev.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+			get_viewport().set_input_as_handled()
+			return
+		# Clicks flow through to the panel's own controls (cards + button).
+		return
 	if not _inv_open: return
 	if ev is InputEventKey:
 		if ev.pressed and not ev.echo:
@@ -566,6 +600,42 @@ func _close_inv() -> void:
 	if player != null: player.inventory_open = false
 	if _was_captured and player != null:
 		player.resume_capture()
+
+
+# Issue #31: crafting modal. Same capture/visibility discipline as the
+# inventory; modals are EXCLUSIVE, and opening craft when the inventory
+# refuses to close (held stack, no space) is refused too — the player
+# always lands on a defined state (Codex fix 5).
+func _toggle_craft() -> void:
+	if _craft == null:
+		return
+	if _craft.is_open():
+		_close_craft()
+		return
+	if _inv_open:
+		_close_inv()
+		if _inv_open:
+			return
+	_craft.open()
+	_hot_root.hide()
+	get_node("Root2D").hide()
+	if player != null:
+		player.inventory_open = true
+		_was_captured = player.captured()
+		player.release_capture()
+
+
+func _close_craft() -> void:
+	_craft.close()
+	if player != null:
+		player.inventory_open = false
+		if _was_captured:
+			player.resume_capture()
+	if not _inv_open:
+		_hot_root.show()
+		get_node("Root2D").show()
+	_inv.mark_dirty()
+	_refresh_hotbar()
 
 
 

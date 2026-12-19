@@ -7,6 +7,7 @@ const ACTIONS := {
 	"move_left": ["Strafe left", KEY_A], "move_right": ["Strafe right", KEY_D],
 	"jump": ["Jump / swim up", KEY_SPACE], "sprint": ["Sprint", KEY_SHIFT],
 	"dive": ["Dive", KEY_CTRL], "inventory": ["Inventory / catalog", KEY_E],
+	"craft": ["Crafting", KEY_C],
 	"creative": ["Toggle Creative", KEY_G], "torch": ["Toggle torch", KEY_T],
 	"debug": ["Debug overlay", KEY_F3], "pointer": ["Mouse look mode", KEY_F8],
 }

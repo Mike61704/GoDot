@@ -1,0 +1,21 @@
+{
+ "recipe": "wooden_shovel",
+ "station": "hand",
+ "output": {
+  "id": 111,
+  "label": "Wooden Shovel",
+  "count": 1
+ },
+ "inputs": [
+  {
+   "id": 15,
+   "label": "planks",
+   "count": 1
+  },
+  {
+   "id": 100,
+   "label": "Stick",
+   "count": 2
+  }
+ ]
+}

@@ -157,6 +157,24 @@ func count_of(id: int) -> int:
 	return total
 
 
+## Issue #31 crafting transaction substrate: exact per-slot snapshot and
+## restore. A REFUSED operation must leave every slot byte-for-byte as
+## it was (totals-matching is not enough — see craft_test), so the
+## commit-or-nothing guarantee lives on these two functions.
+func snapshot_slots() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for s in _slots:
+		out.append(s.duplicate(true))
+	return out
+
+
+func restore_slots(a: Array[Dictionary]) -> void:
+	_slots.clear()
+	for s in a:
+		_slots.append(s.duplicate(true))
+	_dirty = true
+
+
 ## Consume 1 of `id` for a place op. Creative => succeeds, no decrement.
 ## M10 hotfix 11-21 (Mike): sapling is now a REAL block (Blocks.Id.SAPLING) —
 ## normal place semantics: creative consumes nothing, survival consumes one.

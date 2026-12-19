@@ -2,6 +2,15 @@
 
 Read this before editing. The owner is Mike. This is a medieval fantasy voxel game in Godot 4.7.2, Forward+, GDScript. Work in C:/Users/Mike6/source/voxelgodot. See docs/ROADMAP.md for intent. A roadmap entry is planned work until the code and tests prove otherwise.
 
+## How to get a good result
+
+Before editing, read the opening and matching section of [the craft guide](docs/CRAFT.md). For mixed tasks use every relevant section. Give any delegated model the same brief and references. Keep the plan short and proceed.
+
+- **Define the player moment.** Turn vague words into observable results. For a satisfying hit, show anticipation, acceleration, impact aligned with feedback and a controlled return. Pick one existing example to match and one specific failure to catch.
+- **Build one example.** For art, judge silhouette first, then material, scale and lighting in game. For behavior, trace success, refusal, interruption and reload. For a bug, reproduce it, compare two plausible causes and isolate one variable before changing the implementation.
+- **Critique and revise.** Compare before and after under identical conditions. Identify the biggest remaining defect with a frame, location or reproduction. Fix it and repeat the comparison before making variants. Check that an existing example still works. If the evidence is missing, say so. Never invent observations.
+- **Use the second model as a critic when available.** Give it the request and evidence, ask it to find a concrete failure independently, then verify the finding yourself. Use the builder and critic prompts in the guide. Keep one writer.
+
 ## Start every task
 
 1. Run `git status -sb`, `git remote -v` and `git fetch origin`. Verify Mike61704/GoDot. Record the starting SHA and any pre-existing changes. Never sweep other work into your patch. Stop if someone else is editing your target files or the index already contains unrelated changes.

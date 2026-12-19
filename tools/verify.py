@@ -21,15 +21,24 @@ ROUTES = {
     "sky": ("weather_test:WEATHER_OK fog_test:FOG_OK water_test:WATER_OK", "fog_capture"),
     "ui": ("menu_test:MENU_OK ui_test:UI_OK delete_world_test:DELETE_OK inventory_test:INV_OK", "menu_review"),
     "input": ("mouse_look_test:LOOK_OK water_test:WATER_OK ui_test:UI_OK", ""),
-    "crafting": ("recipes_test:RECIPES_OK craft_test:CRAFT_OK", "craft_review"),
+    "crafting": ("recipes_test:RECIPES_OK craft_test:CRAFT_OK", "craft_review craft_input"),
 }
 CAPTURES = {
     "block_review": "block_review", "tool_catalog": "tool_catalog",
     "grip_capture": "grip_00 grip_17", "mining_capture": "mining",
     "grove_capture": "grove", "fog_capture": "fog_sun fog_dawn fog_night fog_rain",
     "menu_review": "ui_title ui_worlds ui_graphics ui_keys ui_inventory ui_creative",
-    "craft_review": "craft_review craft_review_denied",
+    "craft_review": "craft_review craft_review_denied craft_review_filter",
+    "craft_input": "craft_input",
 }
+
+# Codex QA 12-19 audio policy: WASAPI boot failures are host state, not
+# test failures — but they are NEVER folded into success. Every run
+# whose log contains them is recorded here and the summary states, in
+# plain text, that audio was not exercised.
+_AUDIO_ENV = ("WASAPI: init_output_device error.",
+              'Condition "hr != ((HRESULT)0x00000000)" is true. Returning: ERR_CANT_OPEN')
+AUDIO_ENV_SEEN = []
 
 
 def git(*args):
@@ -50,7 +59,7 @@ def engine():
     raise RuntimeError("Set GODOT to the Godot 4.7.2 console executable.")
 
 
-def inspect_log(text, marker, importing=False):
+def inspect_log(text, marker, importing=False, name_hint=""):
     # This PC's Mono editor emits these diagnostics during import even on
     # clean main. Surface each explicitly. Never discount gameplay errors.
     known = (".NET Sdk not found. The required version is '10.0.15'.",
@@ -61,17 +70,20 @@ def inspect_log(text, marker, importing=False):
     # output): Godot's own driver init fails on EVERY boot while no
     # audio device exists. The repo has no audio code yet (integration
     # branch pending, docs/AUDIO.md), so these two exact lines are
-    # machine state, never gameplay. Surfaced, not silently dropped.
-    audio_env = ("WASAPI: init_output_device error.",
-                 'Condition "hr != ((HRESULT)0x00000000)" is true. Returning: ERR_CANT_OPEN')
+    # machine state, never gameplay. Codex QA 12-19: they must stay
+    # VISIBLE and must never read as "audio verified" — they are
+    # printed AUDIO-ENV-ERR, recorded, and the run summary then
+    # states audio was NOT exercised. They skip only the generic
+    # ERROR fatality; every real marker still has to be earned.
     success = ""
     for line in text.splitlines():
         line = line.strip()
         if importing and line.startswith("ERROR: ") and line[7:] in known:
             print("BASELINE", line)
             continue
-        if line.startswith("ERROR: ") and line[7:] in audio_env:
-            print("AUDIO-ENV-OK", line)
+        if line.startswith("ERROR: ") and line[7:] in _AUDIO_ENV:
+            print("AUDIO-ENV-ERR", line)
+            AUDIO_ENV_SEEN.append(name_hint)
             continue
         if re.search(r"(^|\s)(ERROR:|FAIL:|[A-Z_]+_FAIL\b|[A-Z_]+_FAILED\b)", line):
             raise RuntimeError(line[:300])
@@ -100,7 +112,7 @@ def run(exe, project, report, name, marker="", visual=False):
     text = log.read_text(encoding="utf-8", errors="replace")
     if result.returncode:
         raise RuntimeError(f"{name} exited {result.returncode}. See {log}")
-    line = inspect_log(text, marker, name == "import")
+    line = inspect_log(text, marker, name == "import", name)
     if line:
         print(line[:180])
     if visual:
@@ -168,6 +180,17 @@ def main():
     if git("write-tree") != tree:
         raise RuntimeError("Index changed during verification")
     receipt.write_text(json.dumps({"key":key, "logs":str(report)}, indent=2))
+    # Codex QA 12-19: the WASAPI lines above are tolerated ONLY as
+    # host state. They never contribute to this pass; the summary says
+    # so out loud on EVERY run either way (Qwen-critic: silence when
+    # the device works would read like an audio pass).
+    if AUDIO_ENV_SEEN:
+        print("AUDIO-NOT-EXERCISED boot audio endpoint failed in runs: "
+              + ", ".join(sorted(set(AUDIO_ENV_SEEN)))
+              + "; audio features were NOT verified by this pass")
+    else:
+        print("AUDIO-NOT-EXERCISED no audio feature tests exist on this "
+              "branch; VERIFY_OK makes no claim about audio")
     print("VERIFY_OK", tree, f"tests={len(tests)} captures={len(captures)}")
 
 

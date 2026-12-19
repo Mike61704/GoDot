@@ -196,7 +196,11 @@ func attach_inventory(inv: PlayerInventory) -> void:
 		add_child(_craft)
 	_craft.attach(self, inv)
 	if _panel != null and not _panel.has_node("CraftHint"):
-		_caption("C   Crafting", 640, 400, 17, GOLD).name = "CraftHint"
+		# Codex QA 12-19: hints must reflect the CONFIGURED binding —
+		# this label used a literal "C" while every other hint in the
+		# HUD resolves Bindings.key(...) through OS.get_keycode_string.
+		_caption("%s   Crafting" % OS.get_keycode_string(Bindings.key("craft")),
+			640, 400, 17, GOLD).name = "CraftHint"
 
 
 func _on_vp_resized() -> void:
@@ -507,17 +511,32 @@ func _unhandled_input(ev: InputEvent) -> void:
 
 func _input(ev: InputEvent) -> void:
 	if _craft != null and _craft.is_open():
+		# Codex QA 12-19 bugs 1+2: _input runs BEFORE the GUI pass, and
+		# this branch used to claim every keystroke and wheel notch in
+		# the session — the filter LineEdit never saw "pick" (typing a
+		# 'c' closed the panel instead), and the recipe ScrollContainer
+		# could never scroll (scroll_vertical pinned at 0). Ownership is
+		# now explicit:
+		#   typing in the filter  -> LineEdit owns the keys; we take only
+		#       Esc/Enter to drop focus (a second Esc then closes panel)
+		#   not typing            -> we take only the toggle keys
+		#   wheel                 -> not claimed here at all: the
+		#       ScrollContainer consumes it in the GUI pass when the
+		#       cursor is over the list, and the modal veil eats it
+		#       everywhere else, so it can never leak into the hotbar
 		if ev is InputEventKey:
+			if _craft.is_typing():
+				if ev.pressed and not ev.echo \
+						and ev.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
+					_craft.release_typing()
+					get_viewport().set_input_as_handled()
+				return
 			if ev.pressed and not ev.echo:
 				if ev.keycode in [KEY_ESCAPE,Bindings.key("craft")]:
 					_close_craft()
 				elif ev.keycode == Bindings.key("inventory"):
 					_close_craft()
 					_toggle_inv()
-			get_viewport().set_input_as_handled()
-			return
-		if ev is InputEventMouseButton and ev.pressed \
-				and ev.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 			get_viewport().set_input_as_handled()
 			return
 		# Clicks flow through to the panel's own controls (cards + button).
@@ -527,9 +546,21 @@ func _input(ev: InputEvent) -> void:
 		if ev.pressed and not ev.echo:
 			if ev.keycode in [KEY_ESCAPE,Bindings.key("inventory")]:
 				_close_inv()
+			elif ev.keycode == Bindings.key("craft"):
+				# Codex QA 12-19 bug 3: the panel caption said
+				# "C   Crafting" but this branch claimed every key and
+				# had no C route, so the hint was a lie. Modal
+				# exclusivity holds: inventory closes as craft opens.
+				_close_inv()
+				_toggle_craft()
 			elif ev.keycode >= KEY_1 and ev.keycode <= KEY_9:
 				_inv.select_slot(ev.keycode-KEY_1)
 				_refresh_panel()
+			else:
+				# WASD etc. fall through untouched; gameplay movement is
+				# gated by the inventory_open flag, not by swallowing
+				# every key here (that only starves the GUI).
+				return
 		get_viewport().set_input_as_handled()
 		return
 	if not ev is InputEventMouseButton or not ev.pressed: return

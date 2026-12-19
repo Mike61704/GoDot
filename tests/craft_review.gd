@@ -95,7 +95,17 @@ func click(c: Control) -> void:
 
 
 func run() -> void:
-	root.size = Vector2i(1280, 720)
+	# Codex QA 12-19 asked for before/after at 577x360, 1280x720 AND
+	# 1920x1080. The old harness hard-coded 1280x720 below, which made
+	# --resolution a lie: all three "sizes" captured the same forced
+	# viewport and were byte-identical. The viewport the panel fits to
+	# is now an explicit input (CAPTURE_SIZE env), not a flag the
+	# harness ignores.
+	var want := OS.get_environment("CAPTURE_SIZE")
+	if want == "":
+		want = "1280x720"
+	var parts := want.split("x")
+	root.size = Vector2i(int(parts[0]), int(parts[1]))
 	var m := GameMenu.new()
 	m.freeze_backdrop = true
 	root.add_child(m)
@@ -128,6 +138,13 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	_chk(hud._craft._sel == idx, "card click did not select (sel=%d want %d)" % [hud._craft._sel, idx])
+	# QA: "prominent when usable" must be MEASURED both directions —
+	# lit brass for a craftable selection, dead walnut for the torch
+	# case asserted later (Qwen-critic 12-19: one negative state alone
+	# lets a style regression pass).
+	var lit_sb = hud._craft._craft_btn.get_theme_stylebox("normal")
+	_chk(lit_sb.bg_color == Color("c9a15a"),
+		"craftable Craft button is not lit brass (got %s)" % lit_sb.bg_color)
 	await snap("res://artifacts/craft_review.png", hud._craft._panel)
 	# Three real Craft-button clicks: two succeed (6 stone + 4 sticks),
 	# the third is refused (sticks gone) and must SAY so.
@@ -141,6 +158,36 @@ func run() -> void:
 	_chk(hud.held_total() == 0, "craft panel strands a held stack")
 	_chk(inv.count_of(Blocks.Id.LOG) == 3 and inv.count_of(15) == 8, "craft touched non-ingredients")
 	await snap("res://artifacts/craft_review_denied.png")
+	# Codex QA 12-19 hidden-recipe guard: a filter that hides the
+	# current selection must clamp it into the visible set, never
+	# leave an invisible recipe selected or craftable. classref fact
+	# (4.7.2 LineEdit.text): programmatic assignment does NOT emit
+	# text_changed, so we set the text AND invoke the signal's own
+	# handler — real typing itself is covered by craft_input's bug-1
+	# section, which pushes key events.
+	hud._craft._filter.text = "torch"
+	hud._craft._apply_filter("torch")
+	await process_frame
+	await process_frame
+	_chk(hud._craft._is_visible_sel(), "filter left an invisible recipe selected")
+	_chk(String(hud._craft._cards[hud._craft._sel]["r"]["recipe"]) == "torch",
+		"filter did not clamp selection onto the visible match")
+	# Sticks are gone (the pickaxe clicks spent them), so torch cannot
+	# be crafted. New semantics (QA 12-19): short materials = dead
+	# brass STYLE but still clickable, and the click must EXPLAIN
+	# itself in red. Only no-match/hidden states swallow clicks.
+	_chk(not hud._craft._craft_btn.disabled,
+		"torch short on materials got the click-swallowing disabled flag")
+	var btn_sb = hud._craft._craft_btn.get_theme_stylebox("normal")
+	_chk(btn_sb.bg_color == Color("351f0d"),
+		"uncraftable Craft button is not in dead-brass style")
+	click(hud._craft._craft_btn)
+	await process_frame
+	await process_frame
+	_chk(String(hud._craft._hint.text) == "Not enough materials",
+		"uncraftable torch click did not explain itself ('%s')" % hud._craft._hint.text)
+	_chk(inv.count_of(116) == 0, "an uncraftable selection still crafted a hidden recipe")
+	await snap("res://artifacts/craft_review_filter.png")
 	if _fails == 0:
 		print("CRAFT_REVIEW_OK")
 		quit(0)

@@ -13,6 +13,10 @@
 - Use gold and gems for jewelry, enchanted equipment and magical trade. Keep existing saves and item IDs compatible. Favor runes and mechanical devices for puzzles.
 - Use wolves as wildlife with territorial behavior. Give human opponents motives and factions. A guard should distinguish an armed traveler from a raider attacking a villager.
 
+## Parallel sound and music production
+
+Use [the audio guide](AUDIO.md) and [ElevenLabs cue queue](audio-cues.csv) during every phase. Start the frontier theme and material impacts alongside crafting. Use [#37](https://github.com/Mike61704/GoDot/issues/37) to coordinate the final mix.
+
 ## Phase tracker
 
 | Phase | Goal | GitHub |

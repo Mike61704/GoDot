@@ -1,0 +1,11 @@
+id,phase,type,target_seconds,trigger,prompt,status
+mine.stone.contact,1,effect,0.55,Valid pickaxe contact with stone,"One hand forged iron pick striking solid granite. Immediate sharp clink with a gritty low knock and tiny chips falling away. Close dry isolated hit. No swing or music.",planned
+music.frontier,1,music,45,Quiet daytime travel excerpt,"Original instrumental medieval countryside exploration. Fingerpicked gut string lute and soft bowed fiddle. A rising fourth then a descending step with long rests. Warm curious restrained mood around 74 BPM. Leave room for footsteps. Quiet open ending. No vocals drums or cinematic swell.",planned
+mine.wood.contact,1,effect,0.5,Valid axe contact with log,"Single iron axe bite into fresh oak. Tight woody crack with a low hollow thunk and short splinter tail. Dry close perspective. No tree falling.",planned
+tool.swing,1,effect,0.35,Committed forward swing,"One short weighted rush of a wooden haft and metal head through air. Soft cloth movement underneath. No impact voice or ringing.",planned
+craft.planks,1,effect,0.7,Successful plank transaction,"A small stack of freshly cut oak boards settling together in one compact double clack. Close dry and satisfying. No saw or metal.",planned
+craft.refused,1,effect,0.2,Explicit refused craft action,"Single muted wooden latch stopping against leather. Soft restrained low tick. No chime or buzzer.",planned
+furnace.ignite,1,effect,1.2,Cold furnace begins burning,"Small charcoal hearth catching from an ember. Brief airy puff into a warm crackle. No explosion or bellows rhythm.",planned
+furnace.burn,1,loop,12,Loaded burning furnace,"Steady enclosed charcoal fire behind a stone opening. Gentle low air draw and tiny irregular coal ticks. Stable seamless bed with no ignition ending voices or large pops.",planned
+storage.chest.open,1,effect,0.9,Chest opens successfully,"One small oak chest lid lifting. Iron latch releases then a short worn hinge creak and a soft wooden stop. Close dry recording.",planned
+ambience.meadow,1,loop,20,Open grassland daytime,"Soft light breeze moving through long meadow grass. Even gentle rustle with sparse distant insects. Seamless outdoor bed without gust peaks birds footsteps or music.",planned

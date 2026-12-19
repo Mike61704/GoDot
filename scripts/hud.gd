@@ -421,6 +421,7 @@ func _tile_tex(id: int) -> Texture2D:
 			plant.atlas = TexturesPlants.texture()
 			var size := TexturesPlants.TILE
 			plant.region = Rect2(TexturesPlants.col_of(id)*size,0,size,size)
+			if id == Blocks.Id.SAPLING: plant.region = Rect2(6,0,size-12,size)
 			plant.filter_clip = true
 			tex = plant
 		elif id == Blocks.Id.LEAF:

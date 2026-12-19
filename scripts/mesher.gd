@@ -327,13 +327,16 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					var pc: PackedColorArray = pbkt["c"]
 					var pu: PackedVector2Array = pbkt["u"]
 					var pi: PackedInt32Array = pbkt["i"]
+					if id == Blocks.Id.SAPLING:
+						append_sapling(p0+Vector3(.5,0,.5),pv,pn,pc,pu,pi)
+						continue
 					var pcol := Blocks.PALETTE[id]
 					var puo := (float(TexturesPlants.col_of(id)) * TexturesPlants.TILE + .5) / float(TexturesPlants.W)
 					var pvb := pu.size()
 					pv.resize(pvb + 8); pn.resize(pvb + 8); pc.resize(pvb + 8)
 					pu.resize(pvb + 8); pi.resize(pi.size() + 12)
 					var roll := WorldGen._hash2(y,x,z)
-					var scale_y := .88 if id == Blocks.Id.SAPLING else .47 + float(roll%50)*.01
+					var scale_y := .47 + float(roll%50)*.01
 					var width := .36 + float((roll>>8)%18)*.01
 					var angle := float((roll>>16)%157)*.01
 					p0 += Vector3(.5+float((roll>>24)%25-12)*.01,0,.5+float((roll>>32)%25-12)*.01)
@@ -542,3 +545,32 @@ static func _surface_arrays(v: PackedVector3Array, n: PackedVector3Array,
 	a[ArrayMesh.ARRAY_TEX_UV] = u
 	a[ArrayMesh.ARRAY_INDEX] = i
 	return a
+
+
+# The same geometry is used in the streamed plant surface, hand and pickup.
+# Each pair of leaves spirals around the stem as it climbs.
+static func append_sapling(origin: Vector3, v: PackedVector3Array, n: PackedVector3Array,
+		c: PackedColorArray, u: PackedVector2Array, indices: PackedInt32Array) -> void:
+	var parts := [[Vector3(0,.32,0),Vector3(.065,.64,.065),Basis.IDENTITY,Color("995732")]]
+	for i in 7:
+		var yaw := i * 2.4
+		var axis := Vector3.RIGHT.rotated(Vector3.UP,yaw)
+		var base := Vector3.UP*(.19+.072*i)
+		var length := .33-i*.022
+		var tilt := Basis(Vector3.UP,yaw)*Basis(Vector3.BACK,.46)
+		parts.append([base+axis*length*.4+Vector3.UP*.05,Vector3(length*.83,.03,.03),tilt,Color("756731")])
+		var center := base+axis*length*.73+Vector3.UP*.115
+		var green := Color("408734").lerp(Color("b6da50"),i*.115)
+		parts.append([center,Vector3(length,.055,length*.60),tilt,green])
+		parts.append([center+tilt.x*length*.48,Vector3(length*.4,.046,length*.31),tilt,green.lightened(.09)])
+	parts.append([Vector3(0,.766,0),Vector3(.105,.23,.1),Basis(Vector3.BACK,.18),Color("97c943")])
+	for part in parts:
+		var basis: Basis = part[2]
+		for f in FACES:
+			var start := v.size()
+			for k in 4:
+				v.append(origin+part[0]+basis*((f[2+k]-Vector3.ONE*.5)*part[1]))
+				n.append(basis*f[0])
+				c.append(part[3]*f[1])
+				u.append(Vector2(3.0/TexturesPlants.W,3.0/TexturesPlants.H))
+			for k in TRI_ORDER: indices.append(start+k)

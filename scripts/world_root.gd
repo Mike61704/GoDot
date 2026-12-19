@@ -243,6 +243,8 @@ var _sun: DirectionalLight3D = null
 var _moon: DirectionalLight3D = null
 var _env: Environment = null
 var _sky_mat: ProceduralSkyMaterial = null
+const Weather := preload("res://scripts/weather.gd")
+var _weather: Weather
 var _time: float = 0.40
 var _day: int = 1          # M13h (Mike: "save game state, like time and date"):
                            # full day/night cycles elapsed; Day 1 on a fresh world,
@@ -268,9 +270,10 @@ func _apply_daylight() -> void:
 	var elev := sin(theta)                    # -1 midnight .. +1 noon
 	var day := clampf(elev * 2.0 + 0.35, 0.0, 1.0)   # 0 night .. 1 day
 	var sun_elev_deg := elev * 70.0
+	var overcast := _weather.cover if _weather else 0.0
 	# --- sun: elevation arc + east->west azimuth, energy 0 at/below horizon ---
 	_sun.rotation_degrees = Vector3(-sun_elev_deg, (_time - 0.5) * 360.0, 0.0)
-	_sun.light_energy = clampf(elev, 0.0, 1.0) * 1.2
+	_sun.light_energy = clampf(elev, 0.0, 1.0) * 1.2 * (1.0-.78*overcast)
 	# warm (orange) when the sun is low, white at zenith; only while above horizon
 	var warmth := clampf(1.0 - abs(elev) * 1.6, 0.0, 1.0) * clampf(elev + 0.15, 0.0, 1.0)
 	_sun.light_color = Color(1.0, 1.0, 1.0).lerp(Color(1.0, 0.55, 0.28), warmth)
@@ -302,6 +305,8 @@ func _apply_daylight() -> void:
 		var top := Color(0.02, 0.03, 0.09).lerp(Color(0.28, 0.48, 0.82), day)
 		var hor := Color(0.05, 0.06, 0.13).lerp(Color(0.72, 0.80, 0.90), day)
 		hor = hor.lerp(Color(0.95, 0.5, 0.25), warmth * 0.6)   # dawn/dusk band
+		top = top.lerp(Color("566479").darkened(.87*(1-day)),overcast)
+		hor = hor.lerp(Color("a2afbb").darkened(.87*(1-day)),overcast)
 		_sky_mat.sky_top_color = top
 		_sky_mat.sky_horizon_color = hor
 		_sky_mat.ground_horizon_color = hor.darkened(0.3)
@@ -311,7 +316,12 @@ func _apply_daylight() -> void:
 
 
 func _process(_dt: float) -> void:
-	_tick_daylight(_dt)  # M12: BEFORE the water early-return below
+	if _weather:
+		_weather.forecast(_day+_time)
+	_tick_daylight(_dt)
+	if _weather and player != null:
+		var light := clampf(sin((_time-.25)*TAU)*2+.35,0,1)
+		_weather.update(_dt,_eye_pos(),light,regions)
 	if menu_return_pending:
 		_do_menu_return()  # M6: deferred flush-save + menu scene switch (first idle tick)
 	# M13l: flicker placed-torch flames + lights (deterministic per-cell phase).
@@ -2660,6 +2670,10 @@ func _build_environment() -> void:
 		if s.has("graphics/start_time"):
 			_time = float(s.get("graphics/start_time", 0.40))
 		_cycle_on = bool(s.get("graphics/day_night", true))
+	if _sky_mat != null and not scripted_drive and DisplayServer.get_name() != "headless":
+		_weather = Weather.new()
+		add_child(_weather)
+		_weather.setup(_cfg_seed)
 	we.environment = env
 	add_child(we)
 	# --- M12 sun: animated, casts shadows that track it ---
@@ -2778,7 +2792,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			# exists (interactive path); gates (no inventory) keep the
 			# legacy PLACE_BLOCK constant — zero pin disturbance. Consume
 			# happens INSIDE _apply_ray_edit (only on a real edit), creative
-			# never decrements, sapling can't be placed (item-only, M10).
+			# never decrements.
 			var pid := PLACE_BLOCK
 			if _inventory != null:
 				pid = _inventory.selected_id()
@@ -2873,6 +2887,9 @@ func _apply_ray_edit(new_id: int) -> void:
 	else:
 		var n: Vector3i = hit["normal"]
 		var t := b + n
+		# Plant directly in a tuft rather than trying to stack above it.
+		if new_id == Blocks.Id.SAPLING and get_block_world(b.x,b.y,b.z) == Blocks.Id.GRASS_TUFT:
+			t = b
 		# M13l-G: "placeable" items (torch, props.place.entity) spawn an
 		# ENTITY, never a voxel. Walkable: the player-capsule check that
 		# governs blocks does not apply; support + occupancy do.
@@ -2898,7 +2915,8 @@ func _apply_ray_edit(new_id: int) -> void:
 			print("M13LG_PLACE ok torch=(%d,%d,%d) item=%d left=%d" % [
 				t.x, t.y, t.z, new_id, _inventory.count_of(new_id) if _inventory != null else -1])
 			return
-		if get_block_world(t.x, t.y, t.z) != Blocks.Id.AIR:
+		var target := get_block_world(t.x,t.y,t.z)
+		if target != Blocks.Id.AIR and not (new_id == Blocks.Id.SAPLING and target == Blocks.Id.GRASS_TUFT):
 			print("M6E_CLICK PLACE_BLOCKED occupied t=%s" % str(t))
 			return
 		if _intersects_player(t):

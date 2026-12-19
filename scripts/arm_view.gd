@@ -67,9 +67,16 @@ func set_held_item(id: int) -> void:
 		_held.remove_child(child)
 		child.queue_free()
 	_torch.visible = Items.place_entity(id) == "torch"
-	_held.visible = not _torch.visible and Items.is_item(id)
+	_held.visible = not _torch.visible and (Items.is_item(id) or id == Blocks.Id.SAPLING)
 	_chop = _held.visible and Items.category(id) in ["tool", "weapon"]
-	if _held.visible:
+	if id == Blocks.Id.SAPLING:
+		var sprout := MeshInstance3D.new()
+		sprout.mesh = preload("res://scripts/block_model.gd").cube(id)
+		sprout.scale = Vector3.ONE*.56
+		sprout.position.y = .16
+		sprout.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_held.add_child(sprout)
+	elif _held.visible:
 		if not _chop or not _attach_tool(id):
 			_attach_icon(id)
 	_apply_transform()

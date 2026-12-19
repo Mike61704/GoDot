@@ -7,6 +7,23 @@ static func cube(id: int, chip := -1) -> ArrayMesh:
 	var key := Vector2i(id,chip)
 	if _cache.has(key):
 		return _cache[key]
+	if id == Blocks.Id.SAPLING and chip < 0:
+		var v := PackedVector3Array()
+		var n := PackedVector3Array()
+		var c := PackedColorArray()
+		var u := PackedVector2Array()
+		var idx := PackedInt32Array()
+		Mesher.append_sapling(Vector3.DOWN*.45,v,n,c,u,idx)
+		var mesh := ArrayMesh.new()
+		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,WorldRoot._arrays(v,n,c,u,idx))
+		var green := StandardMaterial3D.new()
+		green.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		green.vertex_color_use_as_albedo = true
+		green.albedo_texture = TexturesPlants.texture()
+		green.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		mesh.surface_set_material(0,green)
+		_cache[key] = mesh
+		return mesh
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
 	var mat := StandardMaterial3D.new()

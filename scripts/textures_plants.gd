@@ -33,7 +33,7 @@ static func crown() -> ImageTexture:
 	var img := Image.create(128,128,false,Image.FORMAT_RGBA8)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 913
-	for i in 23:
+	for i in 27:
 		var base := Vector2(rng.randf_range(-8,136),rng.randf_range(-8,136))
 		var axis := Vector2.from_angle(rng.randf()*TAU)
 		blade(img,base,base+axis*30,1,Color("514328"))
@@ -78,4 +78,6 @@ static func build_image() -> Image:
 				img.fill_rect(Rect2i(Vector2i(head)-Vector2i(2,2),Vector2i(5,5)),Color("ffdf68") if id != Blocks.Id.FLOWER_YELLOW else Color("964724"))
 		img.fix_alpha_edges()
 		strip.blit_rect(img,Rect2i(0,0,TILE,TILE),Vector2i(col_of(id)*TILE,0))
+	# White sample for the vertex-colored sapling in the shared plant material.
+	strip.fill_rect(Rect2i(0,0,6,6),Color.WHITE)
 	return strip

@@ -7,7 +7,8 @@ and monsters threaten the roads and settlements after dark.
 
 **[Medieval fantasy roadmap and seven phase trackers](docs/ROADMAP.md)**
 
-- [Health, experience and combat](https://github.com/Mike61704/GoDot/issues/33)
+- [Health, mana, experience and combat](https://github.com/Mike61704/GoDot/issues/33)
+- [Spellbook, staves and imbued items](docs/ROADMAP.md#mana-spells-and-imbued-equipment)
 - [Wildlife, farming, autonomous towns, guards and enemies](https://github.com/Mike61704/GoDot/issues/36)
 
 ## PLAYING

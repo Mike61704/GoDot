@@ -19,7 +19,7 @@
 |---|---|---|
 | 1 | Crafting, smelting and storage | [#31](https://github.com/Mike61704/GoDot/issues/31) |
 | 2 | Building blocks and functional interiors | [#32](https://github.com/Mike61704/GoDot/issues/32) |
-| 3 | Health, experience and combat | [#33](https://github.com/Mike61704/GoDot/issues/33) |
+| 3 | Health, mana, experience, combat and magic | [#33](https://github.com/Mike61704/GoDot/issues/33) |
 | 4 | Water, lava, gravity and fire | [#34](https://github.com/Mike61704/GoDot/issues/34) |
 | 5 | Biomes, resources and exploration | [#35](https://github.com/Mike61704/GoDot/issues/35) |
 | 6 | Wildlife, farming, towns and enemies | [#36](https://github.com/Mike61704/GoDot/issues/36) |
@@ -75,7 +75,44 @@ Establish the rules shared by players, animals, guards and enemies before introd
 - [ ] Equip visible gambesons, mail, helmets and plate armor with protection and wear. Track durability per tool, repair costs, broken gear and remaining uses.
 - [ ] Give swords reach, timing and hit feedback. Add bow draw, projectile flight, arrow recovery, shields, crossbows, spears and daggers. Share hit detection, blocking, knockback and cooldowns with Phase 6.
 
-- [ ] Support spellbooks, staves, wands and learned spells. Show mana costs, casting time, cooldowns, range, resistance and interruptions. Prototype light, healing, wards, elemental attacks, hexes and dispelling. Give melee and ranged characters ways to counter magic without learning it. Test a shield against a spell and a remedy against a curse.
+#### Mana, spells and imbued equipment
+
+**First adventure** — A village witch teaches you Wisp Light before you enter a flooded mine. You can spend mana lighting the tunnels and freezing a crossing, or carry torches and save your energy for the wraith below. Bring a shard from the mine to the smith and choose whether to bind it to your staff or your pickaxe.
+
+The numbers below are starting values for balance tests. Keep them in shared data so players, NPCs and enemies follow the same rules.
+
+- [ ] Show health, mana and level progress together on the HUD, with distinct icons and optional numbers. Preview the selected spell's cost on the mana bar and show its remaining cooldown. Show casting time, range and resistances in the spellbook. Explain failed casts.
+- [ ] Start with 100 mana. Recover 4 per second after three seconds without spending mana. A mana draught restores 30 with a shared 20-second potion cooldown. Cap recovery at maximum mana. An empty pool prevents casting and never drains health.
+- [ ] Earn general XP for useful outcomes such as rescuing a wounded guard or cleansing a curse. Award credit once per objective. Casting repeatedly into empty space gives no XP. Offer level-up choices between vitality, increased mana and nonmagical skills.
+- [ ] Learn spells from mentors, quest rewards and recovered grimoires. Prepare three in a spellbook. Equip a staff or wand, cycle prepared spells and hold then release to cast. Support rebinding and a cancel action. Keep mining, building and ordinary hotbar selection available.
+- [ ] Check range, line of sight, valid targets, cooldown and available mana at release. Spend mana and start the cooldown exactly once on success. Canceling or being interrupted during preparation costs nothing. A released projectile that misses still costs mana.
+
+| Starter spell | Mana | Cooldown | Effect and limits |
+|---|---:|---:|---|
+| Wisp Light | 10 | 2 s | A floating light follows the caster for 45 seconds. Recasting refreshes it. |
+| Ember Bolt | 15 | 1 s | Launch a fire projectile. Rain weakens it and a shield can block it. |
+| Frost Step | 20 | 5 s | Freeze a short path across water for 12 seconds. Warn before thawing and preserve later player edits. |
+| Mend | 25 | 8 s | Heal yourself or one wounded ally. Reject full-health targets. |
+| Aegis | 30 | 12 s | Absorb one frontal hit within four seconds. Flanking bypasses the ward. |
+| Wither Hex | 20 | 10 s | Weaken one enemy for six seconds. A brewed antidote clears the effect. |
+| Dispel | 20 | 6 s | Remove one hostile enchantment or interrupt a summoned creature. Respect protected town wards. |
+
+#### Staves, wands and item abilities
+
+- [ ] Model a two-handed staff and a one-handed wand with distinct grips, casting motions, sounds and readable spell effects. Let the player inspect a focus before equipping it. An ash staff can extend Wisp Light, a frost staff can widen the ice path and a duelist's wand can shorten Ember Bolt's windup.
+- [ ] At a rune bench, combine a compatible item, a cut gem and a learned rune. Preview the exact ability, trigger, cost and cooldown before consuming materials. Start with one rune slot per item. Explain replacement and salvage rules before confirming.
+- [ ] Store the rune, charges, cooldown and durability on each item instance. Keep differently imbued items separate. Moving, trading, dropping or reloading an item must never refill it or reset its cooldown.
+- [ ] Give noncasters useful enchanted equipment. Passive effects and charged items work without a staff. Show charges separately from personal mana and allow a smith or enchanter to recharge items with gems.
+
+| Imbued item | Trigger | Ability and tradeoff |
+|---|---|---|
+| Prospector's pickaxe | Activate | Spend one of three charges to hear a directional chime near ore. No automatic mining. |
+| Lantern ring | Equip | Cast a faint glow at no mana cost while occupying a ring slot. |
+| Ember blade | Land a hit | Spend one charge to ignite a target, with a five-second cooldown. The empty sword still deals physical damage. |
+| Wayfarer's boots | Take a long fall | Spend 15 mana to soften the landing. Show a warning when mana is low. |
+| Mirror shield | Time a block | Reflect a hostile spell once every 20 seconds. A reflected spell cannot bounce again. |
+
+**Magic play check** — Learn a spell, equip a staff, cast until mana runs low, cancel a cast and recover. Verify that a spell costing 25 works at exactly 25 mana and fails at 24. Imbue one of two identical pickaxes, use a charge, trade it and reload. Only the enchanted pickaxe should carry two remaining charges. Complete the mine encounter again using torches, a bridge and a shield.
 
 **Play check** — Survive a fall, eat, equip armor, block an attack, defeat a training target and level up. Die, respawn and reload. Confirm health, inventory, XP and durability follow the chosen rules.
 

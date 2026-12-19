@@ -305,6 +305,12 @@ func _tabs() -> void:
 		label.size_flags_horizontal = SIZE_EXPAND_FILL
 		label.clip_text = true
 		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+		# 12-19 (Mike): clip_text drops a Label's intrinsic min width to
+		# zero, so the description column COLLAPSED to ellipsis on his
+		# window ("what is W for?"). The descriptions are the point of
+		# this page — they now carry an explicit floor (190 >= longest
+		# action name at 17px), and ellipsis only ever trims the tail.
+		label.custom_minimum_size = Vector2(190,0)
 		grid.add_child(label)
 		var b := _mk_button(grid,"Bind_"+a,"")
 		b.custom_minimum_size = Vector2(139,38)

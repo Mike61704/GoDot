@@ -19,13 +19,61 @@ func _chk(cond: bool, msg: String) -> void:
 		print("CRAFT_REVIEW_FAIL %s" % msg)
 
 
+## Deterministic layout guards (Mike 12-19 x2: one pretty screenshot is
+## not vetting; column collapse is a MATH fact the engine can assert).
+## 1) every visible Label/Button must have the width its text needs —
+##    catches clip_text collapsing a column to ellipsis at ANY window
+##    size, not just the one a capture happens to render;
+## 2) every visible child must be enclosed by its parent's global rect —
+##    catches "buttons floating onto the terrain" forever.
+func _fits(c) -> bool:             # Label or Button; untyped on purpose (Control has no .text)
+	var txt: String = c.text
+	if txt.is_empty():
+		return true
+	var f: Font = c.get_theme_font("font")
+	var fs: int = c.get_theme_font_size("font_size")
+	# measure per LINE: get_string_size on a whole multi-line string
+	# returns the one-line width and false-fails wrapped help blocks.
+	var wmax := 0.0
+	for ln in txt.split("\n"):
+		wmax = maxf(wmax, f.get_string_size(ln, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	return wmax <= c.size.x + 0.5
+
+
+func _escapes(p: Rect2, ch: Rect2) -> bool:
+	# FAIL only when the child is >1.5px OUTSIDE the parent: grow the
+	# PARENT out. 1.5px absorbs container float rounding (theme button
+	# rows are 40.8px tall while minimum math truncates), but the real
+	# defect class (columns at 1px, buttons 100+px off-card) can never
+	# hide under it.
+	return not p.grow(1.5).encloses(ch)
+
+
+func _walk(c: Control) -> void:
+	for ch in c.get_children():
+		if not (ch is Control):
+			continue
+		var k := ch as Control
+		if not k.is_visible_in_tree():
+			continue
+		if k is Label or k is Button:
+			_chk(_fits(k), "text overruns its box: '%s' (%s width %.0fpx)"
+				% [k.text, k.name, k.size.x])
+		if not (c is ScrollContainer) and _escapes(c.get_global_rect(), k.get_global_rect()):
+			_chk(false, "%s '%s' escapes parent %s" % [k.get_class(), k.name, c.name])
+		_walk(k)
+
+
 func _initialize() -> void:
 	run.call_deferred()
 
 
-func snap(path: String) -> void:
+func snap(path: String, walk: Control = null) -> void:
 	for i in 5:
 		await process_frame
+	if walk != null:
+		# audit the exact settled layout the snapshot is about to bake
+		_walk(walk)
 	await RenderingServer.frame_post_draw
 	if root.get_texture().get_image().save_png(path) != OK:
 		quit(1)
@@ -80,7 +128,7 @@ func run() -> void:
 	await process_frame
 	await process_frame
 	_chk(hud._craft._sel == idx, "card click did not select (sel=%d want %d)" % [hud._craft._sel, idx])
-	await snap("res://artifacts/craft_review.png")
+	await snap("res://artifacts/craft_review.png", hud._craft._panel)
 	# Three real Craft-button clicks: two succeed (6 stone + 4 sticks),
 	# the third is refused (sticks gone) and must SAY so.
 	for i in 3:

@@ -287,6 +287,13 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 		_climbing_out = false
 	var swimming := depth > .65 and not _climbing_out
 	if swimming:
+		# Only forward input follows the view. Preserve lateral strafing and
+		# let explicit ascent/descent override pitch near banks.
+		var forward := Basis(Vector3.UP, yaw) * Vector3.FORWARD
+		var amount := maxf(0, dir.dot(forward))
+		if amount > .001 and not jump and not dive:
+			var angle := pitch * smoothstep(.075, .20, absf(pitch))
+			dir += amount * (forward * (cos(angle) - 1.0) + Vector3.UP * sin(angle))
 		_swim(dt, dir, depth, jump, sprint, dive)
 	else:
 		# Shin-deep water slows walking without disabling ordinary jumps.
@@ -347,6 +354,11 @@ func _swim(dt: float, dir: Vector3, depth: float, jump: bool, sprint: bool, dive
 			_climbing_out = true
 			velocity.y = sqrt(2.0 * gravity * (depth + 1.16))
 			return
+	elif target.y < -.001:
+		rise = target.y
+	elif target.y > .001:
+		# Settle at the same waterline as Space instead of launching into air.
+		rise = minf(target.y, (depth - .96) * 5.0)
 	velocity.y = lerpf(maxf(velocity.y, -4.5), rise, 1.0 - exp(-9.0 * dt))
 
 

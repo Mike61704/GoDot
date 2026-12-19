@@ -57,6 +57,14 @@ func run() -> void:
 	cam.rotation = Vector3.ZERO
 	await steps(150)
 	check(absf(player.position.y - 8.57) < .03 and not player.underwater,"float")
+	await steps(30,Vector2.ZERO,false,false,-1.25)
+	check(not player.underwater, "looking down without moving stays afloat")
+	await steps(60,Vector2.DOWN,false,false,-1.25)
+	check(player.underwater and player.position.y < 6.6 and player.position.z < 7.6, "aim dive")
+	await steps(100,Vector2.DOWN,false,false,1.25)
+	check(not player.underwater and absf(player.position.y - 8.89) < .05, "aim ascent")
+	player.position = Vector3(8,8.57,8)
+	player.velocity = Vector3.ZERO
 	await steps(60,Vector2.ZERO,false,true)
 	check(player.underwater and player.position.y < 6.3 and cam.environment.fog_enabled,"dive")
 	await capture("underwater",cam.global_position,Vector3(5,6,2))
@@ -92,10 +100,10 @@ func run() -> void:
 	quit(1 if failed else 0)
 
 
-func steps(count: int, dir := Vector2.ZERO, rise := false, dive := false) -> void:
+func steps(count: int, dir := Vector2.ZERO, rise := false, dive := false, pitch := 0.0) -> void:
 	for i in count:
 		await physics_frame
-		player.move_and_turn(1.0/60,dir,0,0,rise,false,dive)
+		player.move_and_turn(1.0/60,dir,0,pitch,rise,false,dive)
 
 
 func capture(label: String, eye: Vector3, aim: Vector3) -> void:

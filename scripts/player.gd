@@ -45,9 +45,10 @@ var view_pitch := 0.0
 # and ESC would look like a no-op when captured. With intent, the ESC branch
 # and the auto-release converge on the same answer regardless of ordering.
 var _want_captured := true
-var _lock_abs_last := Vector2.INF  # 12-18 RDP: last get_mouse_position() while "captured"
-var _lock_abs_drift := 0.0          # EMWA of |cursor sample delta|; nonzero while locked = FAKE lock (RDP)
-var _rdp_fake := false  # LATCHED fake-lock verdict (RDP cursor parks = drift decays; unlatching mid-aim would toggle steering off). Cleared on re-capture.
+var _pointer_last := Vector2.INF
+var _software_look := false
+var _pointer_travel := 0.0
+var _warp_from := Vector2.INF
 
 @onready var _camera: Camera3D = $Camera3D
 
@@ -59,10 +60,7 @@ func camera() -> Camera3D:
 
 func _ready() -> void:
 	if not external_drive:
-		_want_captured = true
-		_rdp_fake = false
-		_lock_abs_last = Vector2.INF
-		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+		_capture_pointer()
 	# M6 (t_ee253a23): user://settings.cfg lookups - NO file => block skipped,
 	# @export defaults stay exactly as pinned (0.0025 sensitivity, 75 fov).
 	if SettingsStore.file_loaded():
@@ -92,28 +90,77 @@ func _unhandled_input(event: InputEvent) -> void:
 			else:
 				# player mounted bare (unit harnesses, no WorldRoot host):
 				# keep the M4 flip so ESC can still re-arm capture there.
-				_want_captured = true
-				_rdp_fake = false
-				_lock_abs_last = Vector2.INF
-				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
+				_capture_pointer(_software_look)
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8 and captured():
+		# Allow switching explicitly on remote clients that mask capture failure.
+		_capture_pointer(not _software_look)
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_X:
 		_live_dig_probe()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		_want_captured = true
-		# NOTE: intentionally NOT clearing _rdp_fake here — in-world dig
-		# clicks re-assert an already-active capture; clearing would kill
-		# the emulation latch and dead the mouse for ~1s after every swing
-		# while the detector re-warms. Cleared only on genuine (re)arming
-		# transitions (_ready, ESC flip).
-		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-	elif event is InputEventMouseMotion and captured() and not _rdp_fake:
-		view_yaw -= event.relative.x * mouse_sensitivity
-		view_pitch = clampf(view_pitch - event.relative.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
-		# Fake-lock forensic (12-18, Mike RDP bug #3): a REAL lock warps the
-		# cursor to center, so global stays pinned and relative does the
-		# work. Detection lives in _physics_process (samples the cursor
-		# directly) because RDP "locked" mode may deliver no motion events
-		# at all to hang a detector on.
+		if not captured() or not captured_engine():
+			_capture_pointer(_software_look)
+	elif event is InputEventMouseMotion and captured() and not _software_look:
+		var motion: Vector2 = event.screen_relative
+		# Synthetic events from play tests only populate relative.
+		_look_by(motion if motion != Vector2.ZERO else event.relative)
+
+
+func _look_by(motion: Vector2) -> void:
+	view_yaw -= motion.x * mouse_sensitivity
+	view_pitch = clampf(view_pitch - motion.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
+
+
+func _capture_pointer(software := false) -> void:
+	_want_captured = true
+	_software_look = software
+	_pointer_last = Vector2.INF
+	_warp_from = Vector2.INF
+	_pointer_travel = 0.0
+	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN if software else Input.MOUSE_MODE_CAPTURED
+
+
+func _pointer_step(point: Vector2, size: Vector2, dt: float) -> Vector2:
+	# Physical client pixels for both position and warp. A remote host may
+	# accept a warp immediately, deliver it one tick late, or ignore it.
+	var step := Vector2.ZERO if _pointer_last == Vector2.INF else point - _pointer_last
+	var center := (size * .5).floor()
+	if _warp_from != Vector2.INF:
+		# Select the nearest plausible baseline for delayed or rejected warps.
+		var anchor := center if point.distance_squared_to(center) < point.distance_squared_to(_warp_from) else _warp_from
+		step = point - anchor
+		_warp_from = Vector2.INF
+	_pointer_last = point
+	# A locked remote cursor still at the physical edge cannot report
+	# more deltas. Continue yaw only while pinned, never in the interior.
+	if absf(step.x) < .01 and (point.x <= 1 or point.x >= size.x - 2):
+		step.x = signf(point.x - center.x) * LOOK_KEY_RATE * dt / maxf(mouse_sensitivity, .0001)
+	return step
+
+
+func _poll_pointer(dt: float) -> void:
+	if not captured() or DisplayServer.get_name() == "headless":
+		return
+	var window := get_window()
+	if not window.has_focus():
+		_pointer_last = Vector2.INF
+		_warp_from = Vector2.INF
+		return
+	var size := Vector2(window.size)
+	var point := Vector2(DisplayServer.mouse_get_position() - window.position)
+	if not _software_look:
+		# Real capture keeps the OS pointer fixed. Only switch when the
+		# physical cursor actually travels away from the window center.
+		if _pointer_last != Vector2.INF:
+			_pointer_travel += point.distance_to(_pointer_last)
+		_pointer_last = point
+		if _pointer_travel > 25 and point.distance_to(size*.5) > 24:
+			_capture_pointer(true)
+		return
+	_look_by(_pointer_step(point, size, dt))
+	if not Rect2(size*.13, size*.74).has_point(point):
+		_warp_from = point
+		DisplayServer.warp_mouse((size*.5).floor())
+		# Resolve the warp on the next poll, after the OS processes it.
 
 
 ## TEMP M6e live forensic (11-19, X key): run the PRODUCTION ray+edit path
@@ -183,13 +230,7 @@ func _live_dig_probe() -> void:
 	print(host.call("ev_dump", wk))
 
 
-## M4 authoritative capture state = the INTENT flag, not the engine mode:
-## the headless display server is a dummy and refuses MOUSE_MODE_CAPTURED
-## (proven: play_test run 1), and the engine's ESC auto-release moves the
-## engine mode out from under any mode-only gate. On a real window the two
-## agree at every transition this script performs; the engine-mode conjunct
-## in the motion handler above additionally kills stale motion events in the
-## same frame after an engine-side release.
+## Intent is authoritative even on the headless test server.
 func captured() -> bool:
 	return _want_captured
 
@@ -207,7 +248,7 @@ func release_capture() -> void:
 ## True only when the ENGINE also reports captured — real windows; the
 ## headless gate prints this as informational (dummy server: false).
 func captured_engine() -> bool:
-	return _want_captured and Input.get_mouse_mode() == Input.MOUSE_MODE_CAPTURED
+	return _want_captured and Input.mouse_mode in [Input.MOUSE_MODE_CAPTURED, Input.MOUSE_MODE_CONFINED_HIDDEN]
 
 
 func _physics_process(delta: float) -> void:
@@ -243,30 +284,7 @@ func _physics_process(delta: float) -> void:
 	if lx != 0.0 or ly != 0.0:
 		view_yaw -= lx * LOOK_KEY_RATE * delta
 		view_pitch = clampf(view_pitch + ly * LOOK_KEY_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
-	# Software pointer-lock emulation (12-18, Mike RDP rounds #2-#5): RDP
-	# claims capture but keeps the OS cursor an absolute device, so relative
-	# events are dead. v2 deflection-proportional steering made the camera
-	# chase the parked cursor forever (Mike: "drifts infinitely") — wrong
-	# model. Instead SAMPLE the cursor every tick, feed the per-tick delta
-	# through the exact native look math (mouse_sensitivity), and re-warp to
-	# center: deltas between consecutive post-warp samples are true user
-	# motion, and any constant warp-target error (decorations/DPI) cancels
-	# out between samples, so nothing can accumulate into drift. Stop
-	# moving = delta 0 = camera stops, like a real lock.
-	if captured() and _want_captured:
-		var mp: Vector2 = get_viewport().get_mouse_position()
-		if _lock_abs_last != Vector2.INF:
-			var step: Vector2 = mp - _lock_abs_last
-			if _rdp_fake:
-				view_yaw -= step.x * mouse_sensitivity
-				view_pitch = clampf(view_pitch - step.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
-			else:
-				_lock_abs_drift = _lock_abs_drift * 0.985 + absf(step.x) + absf(step.y)
-				if _lock_abs_drift > 25.0:
-					_rdp_fake = true
-		_lock_abs_last = mp
-		if _rdp_fake:
-			Input.warp_mouse(get_viewport().get_visible_rect().size * 0.5)
+	_poll_pointer(delta)
 	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"), Input.is_key_pressed(KEY_CTRL))
 
 

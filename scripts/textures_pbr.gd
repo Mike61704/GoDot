@@ -18,7 +18,7 @@ extends RefCounted
 const TILE := 256          # tile interior px (bake_atlas.TILE)
 const GUT := 8             # replicated gutter px PER SIDE (bake_atlas.GUT)
 const PITCH := TILE + 2 * GUT  # cell pitch 272 (bake_atlas.PITCH)
-const COUNT := 23          # tiles in the row (bake_atlas.TILES.size())
+const COUNT := 30          # tiles in the row (bake_atlas.TILES.size())
 
 const ALBEDO_PATH := "res://assets/textures/atlas_pbr/atlas_albedo.png"
 const NORMAL_PATH := "res://assets/textures/atlas_pbr/atlas_normal.png"
@@ -29,7 +29,8 @@ const ORM_PATH := "res://assets/textures/atlas_pbr/atlas_orm.png"
 const TILES := ["stone", "dirt", "grass", "grass_side", "sand", "sandstone",
 	"gravel", "cobblestone", "stone_bricks", "brick", "obsidian", "log",
 	"log_top", "leaf", "planks", "iron_block", "gold_block", "diamond_block",
-	"ore_coal", "ore_iron", "ore_gold", "ore_diamond", "glass"]
+	"ore_coal", "ore_iron", "ore_gold", "ore_diamond", "glass",
+	"log_wall", "hewn_oak", "timber_frame", "limewash", "thatch", "oak_shingles", "ashlar"]
 
 # face tile by MAIN block id (Blocks.Id), keyed [px, nx, py, ny, pz, nz] —
 # same fi order as Mesher.FACES. Only ids that can reach the OPAQUE bucket are
@@ -56,6 +57,13 @@ const FACES_PBR := {
 	Blocks.Id.GOLD_ORE:      [20, 20, 20, 20, 20, 20],
 	Blocks.Id.DIAMOND_ORE:   [21, 21, 21, 21, 21, 21],
 	Blocks.Id.DIAMOND_BLOCK: [17, 17, 17, 17, 17, 17],
+	Blocks.Id.LOG_WALL: [23, 23, 23, 23, 23, 23],
+	Blocks.Id.HEWN_OAK: [24, 24, 12, 12, 24, 24],
+	Blocks.Id.TIMBER_FRAME: [25, 25, 25, 25, 25, 25],
+	Blocks.Id.LIMEWASH: [26, 26, 26, 26, 26, 26],
+	Blocks.Id.THATCH: [27, 27, 27, 27, 27, 27],
+	Blocks.Id.OAK_SHINGLES: [28, 28, 28, 28, 28, 28],
+	Blocks.Id.ASHLAR: [29, 29, 29, 29, 29, 29],
 }
 
 static var _foliage: Texture2D

@@ -1,0 +1,44 @@
+extends SceneTree
+const Models := preload("res://scripts/frontier_assets.gd")
+var failed := false
+
+
+func check(ok: bool, reason: String) -> void:
+	if not ok:
+		push_error(reason)
+		failed = true
+
+
+func _initialize() -> void:
+	run.call_deferred()
+
+
+func run() -> void:
+	var ids := range(250,266) + [302,303,309,310] + range(500,508)
+	var arm := ArmView.new()
+	arm.setup()
+	root.add_child(arm)
+	for id in ids:
+		var model := Models.model(id)
+		check(model != null, "No mesh for %d" % id)
+		var icon := Items.icon(id)
+		check(icon != null and icon.get_size() == Vector2(64,64), "Missing icon %d" % id)
+		arm.set_held_item(id)
+		var held := arm._held.get_child(0) as MeshInstance3D
+		check(held != null and held.mesh == model, "Hand fallback %d" % id)
+		var drop := ItemDrop.new()
+		drop.setup(id,1,Vector3.ZERO)
+		check(drop._mesh.get_child_count() == 1 and drop._mesh.get_child(0).mesh == model,
+			"Drop fallback %d" % id)
+		drop.free()
+	check(Blocks.NAMES.size() == Blocks.COUNT and Blocks.PALETTE.size() == Blocks.COUNT, "Block registry")
+	check(TexturesPBR.atlas_size() == Vector2i(TexturesPBR.COUNT*TexturesPBR.PITCH, TexturesPBR.PITCH), "PBR extent")
+	for id in range(Blocks.Id.LOG_WALL,Blocks.Id.ASHLAR+1):
+		check(Items.is_block(id) and Blocks.is_solid(id) and Blocks.break_time(id)>0, "Missing block %d" % id)
+		check(Blocks.particle_count(id)>0 and PlayerInventory.resolve_drop(id,Vector3i.ZERO)==[id,1], "Drop %d" % id)
+		for face in 6:
+			var tile := TexturesPBR.tile_for(id,face)
+			check(tile>=0 and tile<TexturesPBR.COUNT, "Tile %d" % id)
+	if not failed:
+		print("FRONTIER_OK models=",ids.size()," blocks=7")
+	quit(int(failed))

@@ -340,7 +340,7 @@ func _build_panel() -> void:
 	_groups = {"Terrain": [],"Building": [],"Plants": [],"Tools": [],"Armor": [],"Supplies": [],"Food": []}
 	for id in range(1, Blocks.COUNT):
 		var group := "Terrain"
-		if id >= Blocks.Id.PLANKS and id < Blocks.Id.COAL_ORE: group = "Building"
+		if (id >= Blocks.Id.PLANKS and id < Blocks.Id.COAL_ORE) or id >= Blocks.Id.LOG_WALL: group = "Building"
 		elif id >= Blocks.Id.LOG and id < Blocks.Id.PLANKS: group = "Plants"
 		_groups[group].append(id)
 	for id in Items.catalog_ids():
@@ -348,6 +348,7 @@ func _build_panel() -> void:
 		match Items.category(id):
 			"tool","weapon","placeable": _groups.Tools.append(id)
 			"armor": _groups.Armor.append(id)
+			"building": _groups.Building.append(id)
 			"food": _groups.Food.append(id)
 			_: _groups.Supplies.append(id)
 	for group in _groups:

@@ -18,7 +18,7 @@ func _initialize() -> void:
 			return
 		atlases.append(image)
 	var tiles := []
-	for i in 23:
+	for i in int(atlases[0].get_width() / STRIDE):
 		var maps := []
 		for atlas: Image in atlases:
 			maps.append(atlas.get_region(Rect2i(i*STRIDE+GUT,GUT,SIZE,SIZE)))
@@ -118,7 +118,7 @@ func _initialize() -> void:
 		if atlas.save_png(BASE+MAPS[layer]+".png") != OK:
 			quit(1)
 			return
-	print("BAKE_OK tiles=23 layers=3")
+	print("BAKE_OK tiles=%d layers=3" % tiles.size())
 	quit()
 
 

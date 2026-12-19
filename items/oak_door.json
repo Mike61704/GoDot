@@ -1,0 +1,8 @@
+{
+  "id": 500,
+  "name": "Oak Door",
+  "category": "building",
+  "icon": "res://assets/icons/oak_door.png",
+  "stack": 64,
+  "props": {}
+}

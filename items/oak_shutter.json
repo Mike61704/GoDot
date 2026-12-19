@@ -1,0 +1,8 @@
+{
+  "id": 503,
+  "name": "Oak Shutter",
+  "category": "building",
+  "icon": "res://assets/icons/oak_shutter.png",
+  "stack": 64,
+  "props": {}
+}

@@ -1,0 +1,32 @@
+extends RefCounted
+## Shared model for preview, hand and pickup. Imported meshes are shared resources.
+## Door and window GLBs keep the left jamb as their local origin for future hinges.
+static var _models := {}
+
+
+static func model(id: int) -> Mesh:
+	if not Items.is_item(id):
+		return null
+	var name := Items.item_name(id).to_snake_case().replace("golden_", "gold_")
+	if Items.category(id) not in ["armor", "building"] and not name.ends_with("_ingot"):
+		return null
+	if not _models.has(id):
+		var path := "res://assets/models/" + name + ".glb"
+		if not ResourceLoader.exists(path, "PackedScene"):
+			return null
+		var source := (load(path) as PackedScene).instantiate()
+		var part := source as MeshInstance3D
+		if not part:
+			var parts := source.find_children("*", "MeshInstance3D", true, false)
+			if parts.size() == 1:
+				part = parts[0]
+		if part:
+			_models[id] = part.mesh
+		source.free()
+	return _models.get(id)
+
+
+static func fit(part: MeshInstance3D, size: float, center := Vector3.ZERO) -> void:
+	var box := part.mesh.get_aabb()
+	part.scale = Vector3.ONE * size / box.size[box.size.max_axis_index()]
+	part.position = center - part.basis * box.get_center()

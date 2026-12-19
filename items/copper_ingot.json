@@ -1,0 +1,8 @@
+{
+  "id": 309,
+  "name": "Copper Ingot",
+  "category": "material",
+  "icon": "res://assets/icons/copper_ingot.png",
+  "stack": 64,
+  "props": {}
+}

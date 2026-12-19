@@ -22,7 +22,8 @@ TILES = ["stone", "dirt", "grass", "grass_side", "sand", "sandstone", "gravel",
          "cobblestone", "stone_bricks", "brick", "obsidian", "log", "log_top",
          "leaf", "planks", "iron_block", "gold_block", "diamond_block",
          "ore_coal", "ore_iron", "ore_gold", "ore_diamond",
-         "glass"]
+         "glass",
+         "log_wall", "hewn_oak", "timber_frame", "limewash", "thatch", "oak_shingles", "ashlar"]
 # playtest block id -> (top, side, bottom) tile indices
 FACES = {
     1: ("stone", "stone", "stone"),

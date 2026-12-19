@@ -1,0 +1,8 @@
+{
+  "id": 506,
+  "name": "Smithing Anvil",
+  "category": "building",
+  "icon": "res://assets/icons/smithing_anvil.png",
+  "stack": 64,
+  "props": {}
+}

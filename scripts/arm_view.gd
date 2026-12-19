@@ -1,5 +1,6 @@
 class_name ArmView
 extends Node3D
+const Frontier := preload("res://scripts/frontier_assets.gd")
 ## Camera-local grip. Hand and held tool share the exact same pivot.
 const GripMesh := preload("res://scripts/grip_mesh.gd")
 const REST := Vector3(.255,-.184,-.53)
@@ -77,7 +78,15 @@ func set_held_item(id: int) -> void:
 		sprout.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		_held.add_child(sprout)
 	elif _held.visible:
-		if not _chop or not _attach_tool(id):
+		var asset := Frontier.model(id)
+		if asset:
+			var part := MeshInstance3D.new()
+			part.mesh = asset
+			part.rotation_degrees = Vector3(9, -16, 0)
+			Frontier.fit(part, .32, Vector3(0, .15, 0))
+			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			_held.add_child(part)
+		elif not _chop or not _attach_tool(id):
 			_attach_icon(id)
 	_apply_transform()
 

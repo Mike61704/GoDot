@@ -1,0 +1,8 @@
+{
+  "id": 505,
+  "name": "Charcoal Furnace",
+  "category": "building",
+  "icon": "res://assets/icons/charcoal_furnace.png",
+  "stack": 64,
+  "props": {}
+}

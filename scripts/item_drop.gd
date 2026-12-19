@@ -1,5 +1,6 @@
 class_name ItemDrop
 extends Node3D
+const Frontier := preload("res://scripts/frontier_assets.gd")
 ## M10 (t_3fe67ef6): dropped-item entity — tiny spinning cube that bobs,
 ## gets attracted to the player within 1.5 m, collected on contact.
 ## Worker WIP re-surfaced by the orchestrator hand-finish (11-20 21:1x;
@@ -64,6 +65,11 @@ func _build_mesh() -> void:
 		_mesh.mesh = Model.cube(item_id)
 		_mesh.scale = CUBE_SIZE
 		_mesh.rotation.x = .06
+	elif Frontier.model(item_id):
+		var part := MeshInstance3D.new()
+		part.mesh = Frontier.model(item_id)
+		Frontier.fit(part, .32)
+		_mesh.add_child(part)
 	else:
 		var icon := QuadMesh.new()
 		icon.size = Vector2(.32,.32)

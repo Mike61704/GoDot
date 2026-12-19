@@ -1325,7 +1325,9 @@ static func _mat_opaque() -> StandardMaterial3D:
 			_opa.normal_texture = TexturesPBR.normal_tex()
 			_opa.roughness_texture = TexturesPBR.orm_tex()
 			_opa.roughness_texture_channel = BaseMaterial3D.TEXTURE_CHANNEL_GREEN
-			_opa.vertex_color_use_as_albedo = false
+			_opa.vertex_color_use_as_albedo = true  # 12-18: COLOR now carries
+			# pure skylight gray (mesher gray_col branch) — palette stays out
+			# of the PBR look, darkness comes back. See mesher.gd face loop.
 			# Mipmaps live in the atlas .import sidecars (added 12-18).
 			# MIPs+aniso not optional: 256px tiles minify hard at vista
 			# range; the old NEAREST_WITH_MIPS law was a 16px-tile rule.

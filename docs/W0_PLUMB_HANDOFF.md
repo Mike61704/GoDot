@@ -115,3 +115,17 @@ already captured = no re-arm); cleared only on _ready/ESC-flip. Event
 relative path guarded off while latched. Field law: fake-lock paths are
 headless-invisible — the ONLY real test is Mike's own RDP session; never
 ship one on headless green alone.
+
+## Cave darkness restored under PBR (12-18, CONFIRMED by Mike: "torch makes it feel alive")
+Root cause chain (Mike: "mining was as bright as above ground"): M13 baked
+skylight into vertex COLOR; the v13-v15 PBR verdict set
+_opa.vertex_color_use_as_albedo=false to stop PALETTE mudding -> the DARKNESS
+rode out too (leaf/water mats stayed vc=true, so cave feel only appeared near
+trees). NOT a lighting-model bug: probes proved shaft/tunnel levels bake
+correctly (column model: shaft sunlit = physical, tunnel under roof = dark).
+Fix: mesher gray_col branch (textures ON => COLOR = pure light gray,
+palette+face-tints out; textures OFF => legacy bytes exact) + opaque PBR mat
+vc=true. Bonus: TINT_* face multipliers gone under PBR = the c0ff7cb "blocky
+frame" (double-shaded sides) goes too. law: any material flag that drops a
+vertex channel must be audited against EVERY baked channel (color carries
+BOTH palette and light in this mesh format).

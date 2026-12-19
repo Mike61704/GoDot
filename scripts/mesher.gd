@@ -254,6 +254,10 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 	lcurve.resize(16)
 	for _lv in 16:
 		lcurve[_lv] = Lighting.light_curve(_lv)
+	# 12-18: textures ON => vertex COLOR is pure skylight gray (see face-loop
+	# branch); textures OFF => legacy palette x face-tint x light bytes. Read
+	# once per build so every face in a region agrees; static + thread-safe.
+	var gray_col: bool = WorldRoot._gfx_textures_on()
 	# Built by hand instead of via SurfaceTool: the voxel format is exactly
 	# VERTEX/NORMAL/COLOR/TEX_UV/INDEX (slot 12 for INDEX, 4 for TEX_UV in
 	# Godot 4!), and hand-building keeps zero surprise attributes (SurfaceTool
@@ -421,10 +425,29 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						fl = _sample_light(hm, x + int(n.x), y + int(n.y), z + int(n.z))
 					var lf: float = lcurve[fl]
 					var tint_v: Color = face[1]
-					var tint := Color(
-						base_color.r * tint_v.r * lf,
-						base_color.g * tint_v.g * lf,
-						base_color.b * tint_v.b * lf, 1.0)
+					# 12-18 (Mike: "mining was as bright as above ground"): the
+					# PBR verdict (v13-v15) killed vertex-color-as-albedo to
+					# stop PALETTE hues muddying the woven atlas, and the
+					# M13 skylight rode out with it — caves baked dark but
+					# the renderer ignored it (only leaf/water surfaces still
+					# honored vertex color, so darkness flickered in at trees).
+					# Fix: with textures ON, COLOR carries PURE LIGHT gray —
+					# the atlas paints the color, the M12 sun paints face
+					# direction, and the face tints (TINT_*) are dropped too
+					# (they double-shade under a real sun: the "blocky frame"
+					# c0ff7cb named). Textures OFF keeps the exact legacy
+					# palette x tint x light bytes (M6 flat look untouched).
+					# Caveat: graphics/textures is a start-up setting; an
+					# in-process toggle could pair stale-color meshes with
+					# swapped materials until the world rebuilds.
+					var tint: Color
+					if gray_col:
+						tint = Color(lf, lf, lf, 1.0)
+					else:
+						tint = Color(
+							base_color.r * tint_v.r * lf,
+							base_color.g * tint_v.g * lf,
+							base_color.b * tint_v.b * lf, 1.0)
 					# 4 unique verts + (c0,c1,c2)+(c0,c2,c3) indices — dedup is
 					# irrelevant to correctness; SurfaceTool's vertex welding is
 					# what dragged in tangents in the first place.

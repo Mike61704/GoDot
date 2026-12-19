@@ -91,6 +91,17 @@ func run() -> void:
 			check(not id in ids and hud._tile_tex(id) != null,"duplicate or missing icon "+str(id))
 			ids.append(id)
 	check(ids.size() == Items.catalog_ids().size(),"catalog completeness")
+	for dims in [Vector2i(577,360),Vector2i(1280,720),Vector2i(1920,1080)]:
+		root.size = dims
+		for i in 3: await process_frame
+		click(hud._tabs.Fittings)
+		check(hud._category == "Fittings", "open fittings at "+str(dims))
+		check(hud._groups.Fittings.size() == 24, "fittings count")
+		for i in 24:
+			click(hud._panel_slots[i].bg)
+			check(inv.selected_id() == 508+i, "fitting selection "+str(i))
+		click(hud._tabs.Food)
+		check(hud._category == "Food", "last tab at "+str(dims))
 	click(hud._tabs.Tools)
 	check(hud._category == "Tools","category")
 	click(hud._panel_slots[0].bg)

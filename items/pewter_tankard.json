@@ -1,0 +1,8 @@
+{
+  "id": 529,
+  "name": "Pewter Tankard",
+  "category": "fitting",
+  "icon": "res://assets/icons/pewter_tankard.png",
+  "stack": 64,
+  "props": {}
+}

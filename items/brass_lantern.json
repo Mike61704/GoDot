@@ -1,0 +1,8 @@
+{
+  "id": 524,
+  "name": "Brass Lantern",
+  "category": "fitting",
+  "icon": "res://assets/icons/brass_lantern.png",
+  "stack": 64,
+  "props": {}
+}

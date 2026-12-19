@@ -1,0 +1,8 @@
+{
+  "id": 526,
+  "name": "Stag Banner",
+  "category": "fitting",
+  "icon": "res://assets/icons/stag_banner.png",
+  "stack": 64,
+  "props": {}
+}

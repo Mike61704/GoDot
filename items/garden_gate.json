@@ -1,0 +1,8 @@
+{
+  "id": 513,
+  "name": "Garden Gate",
+  "category": "fitting",
+  "icon": "res://assets/icons/garden_gate.png",
+  "stack": 64,
+  "props": {}
+}

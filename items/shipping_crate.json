@@ -1,0 +1,8 @@
+{
+  "id": 522,
+  "name": "Shipping Crate",
+  "category": "fitting",
+  "icon": "res://assets/icons/shipping_crate.png",
+  "stack": 64,
+  "props": {}
+}

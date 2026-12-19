@@ -1,0 +1,8 @@
+{
+  "id": 516,
+  "name": "Wool Bed",
+  "category": "fitting",
+  "icon": "res://assets/icons/wool_bed.png",
+  "stack": 64,
+  "props": {}
+}

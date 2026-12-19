@@ -1,0 +1,8 @@
+{
+  "id": 518,
+  "name": "Trestle Table",
+  "category": "fitting",
+  "icon": "res://assets/icons/trestle_table.png",
+  "stack": 64,
+  "props": {}
+}

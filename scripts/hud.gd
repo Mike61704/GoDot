@@ -337,7 +337,7 @@ func _build_panel() -> void:
 		_panel_slots.append(w)
 	_caption("Backpack",34,81,22,Color("b4ccde")).name = "Bag"
 	_caption("Reserve",520,83,18,Color("b4ccde")).name = "Reserve"
-	_groups = {"Terrain": [],"Building": [],"Plants": [],"Tools": [],"Armor": [],"Supplies": [],"Food": []}
+	_groups = {"Terrain": [],"Building": [],"Fittings": [],"Plants": [],"Tools": [],"Armor": [],"Supplies": [],"Food": []}
 	for id in range(1, Blocks.COUNT):
 		var group := "Terrain"
 		if (id >= Blocks.Id.PLANKS and id < Blocks.Id.COAL_ORE) or id >= Blocks.Id.LOG_WALL: group = "Building"
@@ -349,15 +349,16 @@ func _build_panel() -> void:
 			"tool","weapon","placeable": _groups.Tools.append(id)
 			"armor": _groups.Armor.append(id)
 			"building": _groups.Building.append(id)
+			"fitting": _groups.Fittings.append(id)
 			"food": _groups.Food.append(id)
 			_: _groups.Supplies.append(id)
 	for group in _groups:
 		var b := Button.new()
-		b.position = Vector2(34 + _tabs.size()*113,76)
-		b.size = Vector2(106,42)
+		b.position = Vector2(34 + _tabs.size()*99,76)
+		b.size = Vector2(94,42)
 		b.text = group
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size",18)
+		b.add_theme_font_size_override("font_size",16)
 		b.pressed.connect(_choose_group.bind(group))
 		_panel.add_child(b)
 		_tabs[group] = b

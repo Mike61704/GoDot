@@ -14,7 +14,7 @@ func _initialize() -> void:
 
 
 func run() -> void:
-	var ids := range(250,266) + [302,303,309,310] + range(500,508)
+	var ids := range(250,266) + [302,303,309,310] + range(500,532)
 	var arm := ArmView.new()
 	arm.setup()
 	root.add_child(arm)

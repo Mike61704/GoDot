@@ -19,9 +19,15 @@ func label_at(title: String, center: Vector2, size: int, ink: Color) -> void:
 	root.add_child(caption)
 
 
+func fittings() -> bool:
+	return false
+
+
 func run() -> void:
 	var icons := "--icons" in OS.get_cmdline_user_args()
 	var ids := range(250,266) + [302,303,309,310,500,501,502,503,504,505,506,507]
+	if fittings():
+		ids = range(508,532)
 	root.size = Vector2i(256,256) if icons else Vector2i(1260,990)
 	root.transparent_bg = icons
 	root.msaa_3d = Viewport.MSAA_4X
@@ -47,7 +53,8 @@ func run() -> void:
 	rim.light_color = Color("abcfff")
 	root.add_child(rim)
 	if not icons:
-		label_at("THE FRONTIER   /   JOINERY & METALWORK", Vector2(630,19),24,Color("eec588"))
+		var title := "FITTINGS & FURNITURE" if fittings() else "JOINERY & METALWORK"
+		label_at("THE FRONTIER   /   "+title, Vector2(630,19),24,Color("eec588"))
 	for i in ids.size():
 		var id: int = ids[i]
 		var part := MeshInstance3D.new()
@@ -57,7 +64,11 @@ func run() -> void:
 			quit(1)
 			return
 		part.rotation_degrees = Vector3(14,-24,0)
-		if id >= 504:
+		if id in [512,513,514,526]:
+			part.rotation_degrees = Vector3(9,-18,0)
+		elif id in [515,527]:
+			part.rotation_degrees = Vector3(52,-24,0)
+		elif id >= 504:
 			part.rotation_degrees = Vector3(23,-29,0)
 		elif id >= 500:
 			part.rotation_degrees = Vector3(6,-16,0)
@@ -83,13 +94,15 @@ func run() -> void:
 			var col := i%4 if i < 16 else 4+(i-16)%3
 			var row := floori(i/4.0) if i < 16 else floori((i-16)/3.0)
 			var pos := Vector2(90 + col*180,133 + row*173)
-			Models.fit(part, 1.24 * correction, Vector3(pos.x-630,495-pos.y,0)/100)
-			label_at(Items.item_name(id),pos+Vector2(0,68),15,Color("f1dfc6"))
+			if fittings():
+				pos = Vector2(105+(i%6)*210,151+floori(i/6.0)*229)
+			Models.fit(part, (1.7 if fittings() else 1.24) * correction, Vector3(pos.x-630,495-pos.y,0)/100)
+			label_at(Items.item_name(id),pos+Vector2(0,92 if fittings() else 68),15,Color("f1dfc6"))
 	if icons:
 		print("ICONS_OK ",ids.size())
 		quit()
 		return
-	for i in 7:
+	for i in range(0 if fittings() else 7):
 		var id := Blocks.Id.LOG_WALL+i
 		var part := MeshInstance3D.new()
 		part.mesh = Cube.cube(id)
@@ -101,7 +114,7 @@ func run() -> void:
 		label_at(Blocks.NAMES[id].capitalize(),Vector2(90+180*i,930),16,Color("eec588"))
 	for frame in 6:
 		await RenderingServer.frame_post_draw
-	var path := "res://artifacts/frontier.png"
+	var path := "res://artifacts/fittings.png" if fittings() else "res://artifacts/frontier.png"
 	if root.get_texture().get_image().save_png(path) != OK:
 		quit(1)
 		return

@@ -1,0 +1,8 @@
+{
+  "id": 511,
+  "name": "Stone Slab",
+  "category": "fitting",
+  "icon": "res://assets/icons/stone_slab.png",
+  "stack": 64,
+  "props": {}
+}

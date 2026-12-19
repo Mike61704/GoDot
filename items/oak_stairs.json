@@ -1,0 +1,8 @@
+{
+  "id": 508,
+  "name": "Oak Stairs",
+  "category": "fitting",
+  "icon": "res://assets/icons/oak_stairs.png",
+  "stack": 64,
+  "props": {}
+}

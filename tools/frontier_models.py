@@ -76,6 +76,8 @@ class Model:
             mat = dict(baseColorFactor=rgba, metallicFactor=.45 if gleam else 0,
                        roughnessFactor=.16 if glass else .37 if gleam else .78)
             doc["materials"].append(dict(pbrMetallicRoughness=mat, alphaMode="BLEND" if glass else "OPAQUE"))
+            if color in ("fff2ac", "f78427", "ffd778"):
+                doc["materials"][-1]["emissiveFactor"] = [.68, .24, .045]
             doc["meshes"][0]["primitives"].append(dict(material=len(doc["materials"])-1,
                 attributes=dict(POSITION=write(vertices), NORMAL=write(normals)), indices=write(ids, True)))
         doc["buffers"] = [{"byteLength":len(data)}]

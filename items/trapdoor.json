@@ -1,0 +1,8 @@
+{
+  "id": 515,
+  "name": "Trapdoor",
+  "category": "fitting",
+  "icon": "res://assets/icons/trapdoor.png",
+  "stack": 64,
+  "props": {}
+}

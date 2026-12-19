@@ -71,12 +71,12 @@ log_top, leaf, ore_coal, ore_iron, ore_gold, ore_diamond. Artificial tiles
 7007990959099d0a (was d99c96e0). Geometry masters re-proven identical same
 commit: persist 9f10edfb, TEXTURE_OK pins=16 (atlas_raw 052721a3 unchanged).
 Fresh-cache battery consensus (double-run byte-identical; nohud/metrics stable):
-- terrain_capture 1024x768  7e58420e36c3bfaa42bf4724a3712318a44f8d5858446856655de8b3b7a7a9a5 (was 7958d025)
-- stream_capture 2880x1920  9a6ff49629d1ce05b06e050fd7c6533367eb8b5785652462d7addc9b708c4924
-- menu_capture 2880x1920    cddfb5947ece2ec662a319f4606dba676b8eae715a1769576c573dda546f593d
-- backdrop (menu_bg.png)    1049c6daadfb345e295a141e10392af07bd58acf7c5ff05311bbca047f8275bb
-- hud_nohud (hotbar geom)   fd2f64f471e203488517107d520cb9bf868e18fd172837a6054c92c103d9137c (identical pre/post weave)
-- canopy_capture 1024x768   83feea6f263916bf4e9bbb029c7ed341338747407439e1f039b6f988f0def526 (TRIPLE-run; blessed in-file; was 5b47cf94)
+- terrain_capture 1024x768  cc3b1eb0bfc02bdc63bc681636efe41dc47e5c224214106abe0bf8396a542c4b (was 7e58420e; 12-18 cave-dark PBR round: COLOR=light-only shifts every shaded pixel)
+- stream_capture 2880x1920  527b9420d3a4dfb02f62be60b487a3fce925d8a6fc459dc0573c78bf89ed61d2 (was 9a6ff496)
+- menu_capture 2880x1920    078ce291cf71f436b35952556535070d123514039cff950da19bbefaf1201bf1 (was cddfb594)
+- backdrop (menu_bg.png)    320a64d063e5f318d005a7fad0728ff85ca01e6c47ba2e85a61a2182e0072056 (was 1049c6da)
+- hud_nohud (hotbar geom)   db731ce91005348cb4307d09d3bbfb875e77d7b69ec4d0cdbb47e7cfcea244d4 (was fd2f64f4; world-behind-HUD darkened)
+- canopy_capture 1024x768   a24073e019a0b7715ee943a7c26963343e35626fbdb5ab39e53075386ab0511c (QUAD-run byte-identical 691459 B; blessed in-file 12-18 darkness round; was 83feea6f)
 - hud_capture WITH-HUD layer cannot reach byte consensus (day-clock text + hand
   bob; treat CAPTURE_OK only, anchor on nohud twin).
 ALSO this commit: RDP playability fixes (Mike desktop testing 12-18): arrow-key

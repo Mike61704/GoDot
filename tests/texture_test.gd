@@ -176,10 +176,26 @@ func _initialize() -> void:
 	check(wm.roughness_texture == P.orm_tex()
 		and wm.roughness_texture_channel == BaseMaterial3D.TEXTURE_CHANNEL_GREEN,
 		"opaque ORM-G roughness law broken")
-	check(wm.vertex_color_use_as_albedo == false,
-		"palette vertex modulation must stay OFF while PBR albedo is ON")
+	check(wm.vertex_color_use_as_albedo == true,
+		"12-18 dark-cave law: PBR opaque MUST multiply vertex color — COLOR "
+		+ "carries pure skylight gray from the mesher (the pre-12-18 OFF verdict "
+		+ "evicted M13 cave darkness with the palette muddle). Grayscale is "
+		+ "asserted below: palette must NOT ride back in.")
 	check(wm.texture_filter == BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC,
 		"opaque PBR filter must be LINEAR_WITH_MIPMAPS_ANISOTROPIC (256px tiles minify; the NEAREST law was a 16px rule)")
+	# 12-18: every opaque vertex COLOR must be pure gray (r==g==b) under PBR —
+	# the channel carries skylight ONLY; a saturated color here means PALETTE
+	# rode back into the PBR look (the muddle the v13 verdict rejected).
+	var rd_g: Dictionary = WorldGen.generate_region(1337, 0, 0)
+	var pa_g: Array = Mesher.build_chunk_arrays(rd_g, 8, 1, 8, {})
+	var cc_g: PackedColorArray = pa_g[0][3]
+	var gray_ok := cc_g.size() > 0
+	for cix in cc_g.size():
+		var cv: Color = cc_g[cix]
+		if absf(cv.r - cv.g) > 0.0001 or absf(cv.g - cv.b) > 0.0001:
+			gray_ok = false
+			break
+	check(gray_ok, "PBR opaque vertex COLOR must be pure light gray (palette locked out)")
 	# M11f: surface 0 (opaque) must be PURE OPAQUE — the M11e whole-world scissor
 	# killed the depth prepass for every block (Mike 08:19 "lags really bad",
 	# measured 357 vs 497 fps). The LEAF cutout moved to a dedicated scissored

@@ -11,6 +11,10 @@ func _initialize() -> void:
 	for i in 60:
 		p._unhandled_input(motion)
 	var ok := is_equal_approx(p.view_yaw,-15.0)
+	motion.screen_relative = Vector2.ZERO
+	p._unhandled_input(motion)
+	ok = ok and is_equal_approx(p.view_yaw,-15.125)
+	p.view_yaw = -15.0
 	motion.screen_relative = Vector2(2880,1779)
 	p._unhandled_input(motion)
 	ok = ok and is_equal_approx(p.view_yaw,-15.0)
@@ -31,7 +35,7 @@ func _initialize() -> void:
 	for i in 30:
 		p._look_by(p._pointer_step(center,size))
 	ok = ok and is_equal_approx(p.view_yaw,yaw)
-	p._pointer_last = Vector2(1279,360)
+	ok = ok and p._pointer_step(Vector2(1279,360),size) == Vector2.ZERO
 	for i in 60:
 		p._warp_pending = true
 		p._look_by(p._pointer_step(Vector2(1279,360),size))

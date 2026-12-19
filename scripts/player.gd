@@ -59,6 +59,22 @@ func camera() -> Camera3D:
 	return _camera
 
 
+static func _remote_session() -> bool:
+	if OS.get_name() != "Windows" or DisplayServer.get_name() == "headless":
+		return false
+	var session := OS.get_environment("SESSIONNAME").to_lower()
+	if not session.is_empty():
+		return session.begins_with("rdp-")
+	# Launchers may lack SESSIONNAME. Only inspect the current session marker.
+	var query := OS.get_environment("SystemRoot").path_join("System32/qwinsta.exe")
+	var output := []
+	if FileAccess.file_exists(query) and OS.execute(query, [], output) == 0:
+		for row in String(output[0]).split("\n"):
+			if row.begins_with(">"):
+				return row.substr(1).strip_edges().to_lower().begins_with("rdp-")
+	return false
+
+
 func _ready() -> void:
 	Bindings.apply()
 	if not external_drive:
@@ -66,7 +82,7 @@ func _ready() -> void:
 		window.size_changed.connect(_reset_pointer)
 		window.focus_exited.connect(_reset_pointer)
 		window.focus_entered.connect(_reset_pointer)
-		_capture_pointer()
+		_capture_pointer(_remote_session())
 	# M6 (t_ee253a23): user://settings.cfg lookups - NO file => block skipped,
 	# @export defaults stay exactly as pinned (0.0025 sensitivity, 75 fov).
 	if SettingsStore.file_loaded():
@@ -106,11 +122,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			_capture_pointer(_software_look)
 	elif event is InputEventMouseMotion and not _software_look and _look_active():
 		var motion: Vector2 = event.screen_relative
-		# Screen-relative motion is independent of window scale. Only synthetic
-		# harness input needs the viewport-relative fallback.
-		if motion == Vector2.ZERO and DisplayServer.get_name() == "headless":
-			motion = event.relative
-		_look_by(motion)
+		# Some input drivers only populate viewport-relative movement.
+		_look_by(event.relative if motion == Vector2.ZERO else motion)
 
 
 func _reset_pointer() -> void:
@@ -142,10 +155,12 @@ func _capture_pointer(software := false) -> void:
 	_want_captured = true
 	_software_look = software
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN if software else Input.MOUSE_MODE_CAPTURED
+	if is_inside_tree():
+		print("MOUSE_LOOK mode=", "cursor" if software else "native")
 
 
 func _pointer_step(point: Vector2, size: Vector2) -> Vector2:
-	# Manual remote mode only. A blocked warp must never generate motion.
+	# Remote mode only. A blocked warp must never generate motion.
 	var last := _pointer_last
 	_pointer_last = point
 	if last == Vector2.INF or last == point:
@@ -155,7 +170,12 @@ func _pointer_step(point: Vector2, size: Vector2) -> Vector2:
 		if point.distance_squared_to(center) < point.distance_squared_to(last):
 			last = center
 			_warp_pending = false
-	return point - last
+	var step := point - last
+	# A remote client can snap back to the pre-warp edge after acknowledging
+	# the center. Rebase there instead of turning through the cursor jump.
+	if absf(step.x) > size.x*.35 or absf(step.y) > size.y*.35:
+		return Vector2.ZERO
+	return step
 
 
 func _poll_pointer() -> void:
@@ -163,8 +183,9 @@ func _poll_pointer() -> void:
 	if not _software_look or not _look_active() or DisplayServer.get_name() == "headless":
 		return
 	var window := get_window()
-	var size := window.get_visible_rect().size
-	var point := window.get_mouse_position()
+	# Read the OS position directly even when the client sends no Godot motion events.
+	var size := Vector2(window.size)
+	var point := Vector2(DisplayServer.mouse_get_position() - window.position)
 	if not Rect2(Vector2.ZERO,size).has_point(point):
 		_pointer_last = Vector2.INF
 		_warp_pending = false
@@ -172,7 +193,7 @@ func _poll_pointer() -> void:
 	_look_by(_pointer_step(point,size))
 	if not _warp_pending and not Rect2(size*.13, size*.74).has_point(point):
 		_warp_pending = true
-		window.warp_mouse((size*.5).floor())
+		DisplayServer.warp_mouse((size*.5).floor())
 
 
 ## TEMP M6e live forensic (11-19, X key): run the PRODUCTION ray+edit path

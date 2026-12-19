@@ -83,12 +83,17 @@ static func _load(p: String) -> Texture2D:
 	return t
 
 static func tile_for(id: int, fi: int) -> int:
-	var row: Array = FACES_PBR.get(id, null)
-	if row == null:
+	# Godot 4: a typed `Array` var can NOT hold null — the old
+	# `FACES_PBR.get(id, null)` assignment itself errored before the
+	# fallback ran, silently killing mesher tile lookups for any id
+	# missing a PBR row (12-18 dev-log SCRIPT ERROR). has() first.
+	if not FACES_PBR.has(id):
 		# opaque id without a PBR row = wiring bug; stone is the loudest
 		# possible fallback color, assert keeps headless gates honest.
+		push_warning("PBR no face map for block id %d" % id)
 		assert(false, "no PBR face map for block id %d" % id)
 		return 0
+	var row: Array = FACES_PBR[id]
 	return int(row[fi])
 
 static func uv_rect(t: int) -> Rect2:

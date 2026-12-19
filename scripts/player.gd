@@ -38,8 +38,9 @@ var view_pitch := 0.0
 # and ESC would look like a no-op when captured. With intent, the ESC branch
 # and the auto-release converge on the same answer regardless of ordering.
 var _want_captured := true
-var _lock_abs_last := Vector2.ZERO  # 12-18 RDP: last event.global while "captured"
-var _lock_abs_drift := 0.0          # EMWA of |global delta|; nonzero while locked = FAKE lock (RDP)
+var _lock_abs_last := Vector2.INF  # 12-18 RDP: last get_mouse_position() while "captured"
+var _lock_abs_drift := 0.0          # EMWA of |cursor sample delta|; nonzero while locked = FAKE lock (RDP)
+var _rdp_fake := false  # LATCHED fake-lock verdict (RDP cursor parks = drift decays; unlatching mid-aim would toggle steering off). Cleared on re-capture.
 
 @onready var _camera: Camera3D = $Camera3D
 
@@ -52,6 +53,8 @@ func camera() -> Camera3D:
 func _ready() -> void:
 	if not external_drive:
 		_want_captured = true
+		_rdp_fake = false
+		_lock_abs_last = Vector2.INF
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	# M6 (t_ee253a23): user://settings.cfg lookups - NO file => block skipped,
 	# @export defaults stay exactly as pinned (0.0025 sensitivity, 75 fov).
@@ -83,25 +86,24 @@ func _unhandled_input(event: InputEvent) -> void:
 				# player mounted bare (unit harnesses, no WorldRoot host):
 				# keep the M4 flip so ESC can still re-arm capture there.
 				_want_captured = true
+				_rdp_fake = false
+				_lock_abs_last = Vector2.INF
 				Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_X:
 		_live_dig_probe()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_want_captured = true
+		_rdp_fake = false
+		_lock_abs_last = Vector2.INF
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
 	elif event is InputEventMouseMotion and captured():
 		view_yaw -= event.relative.x * mouse_sensitivity
 		view_pitch = clampf(view_pitch - event.relative.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
 		# Fake-lock forensic (12-18, Mike RDP bug #3): a REAL lock warps the
-		# cursor to center, so event.global stays put and relative does the
-		# work. RDP claims lock anyway but streams ABSOLUTE input: relative
-		# ~0 (camera frozen, Mike's symptom) while global sweeps the window.
-		# EMWA the global motion; sustained nonzero drift = fake lock, which
-		# switches on the cursor-proportional steering in _physics_process.
-		var g: Vector2 = event.global_position
-		if _lock_abs_last != Vector2.ZERO:
-			_lock_abs_drift = _lock_abs_drift * 0.985 + absf(g.x - _lock_abs_last.x) + absf(g.y - _lock_abs_last.y)
-		_lock_abs_last = g
+		# cursor to center, so global stays pinned and relative does the
+		# work. Detection lives in _physics_process (samples the cursor
+		# directly) because RDP "locked" mode may deliver no motion events
+		# at all to hang a detector on.
 
 
 ## TEMP M6e live forensic (11-19, X key): run the PRODUCTION ray+edit path
@@ -231,14 +233,22 @@ func _physics_process(delta: float) -> void:
 	if lx != 0.0 or ly != 0.0:
 		view_yaw -= lx * LOOK_KEY_RATE * delta
 		view_pitch = clampf(view_pitch + ly * LOOK_KEY_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
-	# RDP mouse steering (12-18, Mike #2/#3): over remote desktop pointer lock
-	# is claimed but fake — captured() reports true, relative events carry no
-	# movement, and the cursor visibly roams. _lock_abs_drift (forensic above)
-	# detects exactly that signature; a real lock keeps drift ~0 and headless
-	# injections carry no absolute motion, so both stay on the relative path.
-	# Steer PROPORTIONALLY from cursor offset vs viewport center: park the
-	# cursor where you want to look and the camera follows.
-	if _want_captured and (not captured() or _lock_abs_drift > 25.0):
+	# RDP mouse steering (12-18, Mike #2/#3/#4): over remote desktop pointer
+	# lock is claimed but fake — captured() reports true, yet the OS cursor
+	# roams. Detection must NOT depend on motion events (RDP-locked mode can
+	# deliver none): sample get_mouse_position() every physics tick. A real
+	# lock warps the cursor to center so the sample is pinned (drift ~0);
+	# RDP's cursor sweeps (drift grows). Drift > 25 => steer PROPORTIONALLY
+	# from cursor offset vs viewport center: park the cursor where you want
+	# to look and the camera follows. Headless: cursor sits still => inert.
+	if captured() and _want_captured:
+		var mp: Vector2 = get_viewport().get_mouse_position()
+		if _lock_abs_last != Vector2.INF:
+			_lock_abs_drift = _lock_abs_drift * 0.985 + absf(mp.x - _lock_abs_last.x) + absf(mp.y - _lock_abs_last.y)
+			if _lock_abs_drift > 25.0:
+				_rdp_fake = true
+		_lock_abs_last = mp
+	if _want_captured and (not captured() or _rdp_fake):
 		var c: Vector2 = get_viewport().get_visible_rect().size * 0.5
 		var d: Vector2 = (get_viewport().get_mouse_position() - c) / c
 		d.x = clampf(d.x, -1.0, 1.0)

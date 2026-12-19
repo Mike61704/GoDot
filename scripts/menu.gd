@@ -265,7 +265,7 @@ func _build_layout() -> void:
 	settings_panel.name = "SettingsPanel"
 	settings_panel.add_theme_constant_override("separation",7)
 	key_page = VBoxContainer.new()
-	key_page.add_theme_constant_override("separation",12)
+	key_page.add_theme_constant_override("separation",10)
 	resized.connect(_fit)
 	_fit()
 
@@ -287,15 +287,27 @@ func _tabs() -> void:
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation",18)
-	grid.add_theme_constant_override("v_separation",9)
-	key_page.add_child(grid)
+	grid.add_theme_constant_override("v_separation",6)
+	# 12-18 overflow (Mike): +1 action pushed the 4th row past the fixed
+	# 606px page and the buttons floated onto the terrain. The grid now
+	# lives in a fixed-height scroll viewport at the SAME height the
+	# 12-action grid used, and bind rows run a tighter pitch — any
+	# future action count fits without moving Restore/Back again.
+	var grid_scroll := ScrollContainer.new()
+	grid_scroll.name = "KeyGridScroll"
+	grid_scroll.custom_minimum_size = Vector2(0,318)   # 13 actions = 7 rows x 40 + seps = 316 measured 12-18
+	grid_scroll.size_flags_horizontal = SIZE_EXPAND_FILL
+	grid_scroll.add_child(grid)
+	key_page.add_child(grid_scroll)
 	for a in Bindings.ACTIONS:
 		var label := Label.new()
 		label.text = Bindings.ACTIONS[a][0]
 		label.size_flags_horizontal = SIZE_EXPAND_FILL
+		label.clip_text = true
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 		grid.add_child(label)
 		var b := _mk_button(grid,"Bind_"+a,"")
-		b.custom_minimum_size = Vector2(139,42)
+		b.custom_minimum_size = Vector2(139,38)
 		b.size_flags_horizontal = SIZE_FILL
 		b.clip_text = true
 		key_buttons[a] = b

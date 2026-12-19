@@ -57,11 +57,21 @@ def inspect_log(text, marker, importing=False):
              'EditorSettings not instantiated yet when getting setting "export/android/shutdown_adb_on_exit".',
              "Cannot represent 0x9E3779B97F4A7C15 as a 64-bit signed integer, since the value is too large.",
              "Cannot represent 0xC2B2AE3D27D4EB4F as a 64-bit signed integer, since the value is too large.")
+    # Host audio endpoint absent (Windows switched/muted the default
+    # output): Godot's own driver init fails on EVERY boot while no
+    # audio device exists. The repo has no audio code yet (integration
+    # branch pending, docs/AUDIO.md), so these two exact lines are
+    # machine state, never gameplay. Surfaced, not silently dropped.
+    audio_env = ("WASAPI: init_output_device error.",
+                 'Condition "hr != ((HRESULT)0x00000000)" is true. Returning: ERR_CANT_OPEN')
     success = ""
     for line in text.splitlines():
         line = line.strip()
         if importing and line.startswith("ERROR: ") and line[7:] in known:
             print("BASELINE", line)
+            continue
+        if line.startswith("ERROR: ") and line[7:] in audio_env:
+            print("AUDIO-ENV-OK", line)
             continue
         if re.search(r"(^|\s)(ERROR:|FAIL:|[A-Z_]+_FAIL\b|[A-Z_]+_FAILED\b)", line):
             raise RuntimeError(line[:300])

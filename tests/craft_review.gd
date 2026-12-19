@@ -65,6 +65,11 @@ func run() -> void:
 	root.add_child(hud)
 	hud.attach_inventory(inv)
 	hud._toggle_craft()
+	# ScrollContainer lays out rows on its first child-sort pass;
+	# clicking before that frame sees all rows stacked at origin (the
+	# 12-18 sel=10 flake). Real clicks always come a frame later.
+	for i in 5:
+		await process_frame
 	# Select the stone pickaxe card BY CLICKING its card control — the
 	# selection path itself runs through the real input pipeline.
 	var idx := 0

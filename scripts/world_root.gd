@@ -548,6 +548,104 @@ func _spawn_block_drop(cell: Vector3i, broken_id: int) -> void:
 	print("M10_DROP item=%d n=%d at (%d,%d,%d)" % [item_id, int(d[1]), cell.x, cell.y, cell.z])
 
 
+# Sparse timers in the seed save. Only loaded regions advance.
+var _garden_elapsed := 0.0
+
+func _soil(p: Vector3i) -> bool:
+	return get_block_world(p.x,p.y-1,p.z) in [Blocks.Id.GRASS, Blocks.Id.DIRT]
+
+func _schedule(p: Vector3i, id: int, seconds: float) -> void:
+	var key := "%d,%d,%d" % [p.x,p.y,p.z]
+	_inventory.garden[key] = [p.x,p.y,p.z,id,seconds]
+	_inventory.mark_dirty()
+
+func _cut_tree(p: Vector3i) -> void:
+	# Only a trunk with a crown supplies a sapling. Placed building logs
+	# cannot be repeatedly recycled into saplings.
+	var top := p.y
+	while top < 62 and top-p.y < 9 and get_block_world(p.x,top+1,p.z) == Blocks.Id.LOG:
+		top += 1
+	if get_block_world(p.x,top+1,p.z) != Blocks.Id.LEAF: return
+	var base := p
+	while base.y > 1 and get_block_world(base.x,base.y-1,base.z) == Blocks.Id.LOG:
+		base.y -= 1
+	if _soil(base):
+		_spawn_block_drop(p,Blocks.Id.SAPLING)
+	for x in range(p.x-3,p.x+4):
+		for z in range(p.z-3,p.z+4):
+			for y in range(maxi(1,top-5),top+2):
+				if get_block_world(x,y,z) != Blocks.Id.LEAF: continue
+				var leaf := Vector3i(x,y,z)
+				var key := "%d,%d,%d" % [x,y,z]
+				if not _inventory.garden.has(key):
+					_schedule(leaf,Blocks.Id.LEAF,3.0+float(WorldGen._hash2(_cfg_seed+y,x,z)%130)*.1)
+
+func _supported_leaf(p: Vector3i) -> bool:
+	# Preserve overlapping crowns attached to another soil-rooted trunk.
+	for x in range(p.x-3,p.x+4):
+		for z in range(p.z-3,p.z+4):
+			if (p.x-x)**2 + (p.z-z)**2 > 10: continue
+			for y in range(p.y-1,mini(p.y+2,64)):
+				var bottom := y
+				while bottom > 0 and get_block_world(x,bottom,z) == Blocks.Id.LOG:
+					bottom -= 1
+				if bottom < y and _soil(Vector3i(x,bottom+1,z)) and get_block_world(x,bottom+2,z) == Blocks.Id.LOG:
+					return true
+	return false
+
+func _grow(p: Vector3i, edits: Dictionary) -> bool:
+	if not _soil(p): return false
+	var shape := WorldGen.tree_shape(WorldGen._hash2(_cfg_seed,p.x,p.z))
+	for off: Vector3i in shape:
+		var at := p+off
+		if at.y >= WorldGen.REGION_HEIGHT or _torch_cells.has(at) or _intersects_player(at) or edits.has(at):
+			return false
+		if off != Vector3i.ZERO and get_block_world(at.x,at.y,at.z) != Blocks.Id.AIR:
+			return false
+	for off: Vector3i in shape:
+		edits[p+off] = shape[off]
+	return true
+
+func _tick_garden(dt: float) -> void:
+	if not _inventory or _inventory.garden.is_empty(): return
+	_garden_elapsed += dt
+	if _garden_elapsed < .75: return
+	var edits := {}
+	var jobs := _inventory.garden
+	for key in jobs.keys():
+		var task: Array = jobs[key]
+		var p := Vector3i(int(task[0]),int(task[1]),int(task[2]))
+		var id := int(task[3])
+		var actual := get_block_world(p.x,p.y,p.z)
+		if actual < 0: continue
+		if actual == id:
+			if id == Blocks.Id.SAPLING: _inventory.mark_dirty()
+			task[4] -= _garden_elapsed
+			if task[4] > 0: continue
+			if id == Blocks.Id.SAPLING and not _grow(p,edits):
+				task[4] = 10.0
+				continue
+			if id == Blocks.Id.LEAF and not _supported_leaf(p):
+				edits[p] = Blocks.Id.AIR
+		jobs.erase(key)
+		_inventory.mark_dirty()
+	_garden_elapsed = 0
+	# One mesh rebuild per affected column, even for an entire crown.
+	var dirty := {}
+	for p: Vector3i in edits:
+		var region := Vector2i(p.x>>8,p.z>>8)
+		var data: Dictionary = regions[region] if streaming else rd
+		apply_edit_static(data,p.x&255,p.y,p.z&255,edits[p])
+		if streaming: _rmeta[region]["dirty"] = true
+		_edit_counter += 1
+		for dir in [Vector3i.ZERO,Vector3i.LEFT,Vector3i.RIGHT,Vector3i.FORWARD,Vector3i.BACK]:
+			var near: Vector3i = p+dir
+			dirty[Vector2i(near.x>>4,near.z>>4)] = true
+	for col in dirty:
+		_col_stamp[col] = int(_col_stamp.get(col,0))+1
+		_build_or_rebuild(col)
+
+
 func _tick_drops(delta: float) -> void:
 	if _drops.is_empty() or _inventory == null or player == null:
 		return
@@ -657,6 +755,7 @@ func _m9_tick(delta: float) -> void:
 	# M10: world drops bob/attract/pickup (interactive-only; _drops empty
 	# for gates). Kept in the same guarded tick as the arm = zero physics
 	# cadence disturbance for scripted paths.
+	_tick_garden(delta)
 	_tick_drops(delta)
 	# 1) Swing visual: host owns the clock; ArmSwing owns the state machine.
 	#    M9-FIX (orchestrator 11-20): begin_swing fires from _unhandled_input
@@ -2288,6 +2387,9 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 	# pinned drop table.
 	if _inventory != null and id == Blocks.Id.AIR and _pre != Blocks.Id.AIR:
 		_spawn_block_drop(Vector3i(x, y, z), _pre)
+		if _pre == Blocks.Id.LOG: _cut_tree(Vector3i(x,y,z))
+	if _inventory != null and id == Blocks.Id.SAPLING:
+		_schedule(Vector3i(x,y,z),id,45.0+float(WorldGen._hash2(_cfg_seed,x,z)%31))
 	# M13l-G: torches left the voxel grid (item 116 -> entity, see the
 	# torch section) — edit_block no longer special-cases them.
 	if streaming:
@@ -2811,6 +2913,7 @@ func _apply_ray_edit(new_id: int) -> void:
 		if _inventory != null and (new_id <= 0 or new_id >= Blocks.COUNT):
 			print("M10_PLACE denied id=%d (item-only / empty hand)" % new_id)
 			return
+		if new_id == Blocks.Id.SAPLING and (not _soil(t) or _torch_cells.has(t)): return
 		edit_block(t.x, t.y, t.z, new_id)
 		# M10: consume AFTER the edit lands (blocked paths never consume).
 		# Creative consume_place = always-true, no decrement (pinned rule).
@@ -3023,8 +3126,8 @@ static func _sync_gfx_materials() -> void:
 		_wat.set_shader_parameter("ripples", want != null)
 	if _lf != null:
 		_lf.albedo_texture = TexturesPBR.foliage_tex() if want else null
-	if _plt != null and _plt.albedo_texture != want:
-		_plt.albedo_texture = want
+	if _plt != null:
+		_plt.albedo_texture = TexturesPlants.texture() if want else null
 	# M11b: per-id plant mats follow the same toggle. Plants ALWAYS sample
 	# the cutout strip (TexturesPlants), never the opaque atlas — atlas law
 	# (100% opaque columns) protects the atlas, the strip is its own asset.

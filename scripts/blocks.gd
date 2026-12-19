@@ -59,7 +59,7 @@ enum Id {
 const COUNT := 30
 
 ## Plant ids rendered as crossed quads instead of cubes (mesher branch).
-const PLANT_MIN := Id.GRASS_TUFT
+const PLANT_MIN := Id.SAPLING
 const PLANT_MAX := Id.FLOWER_ORANGE
 
 const NAMES: PackedStringArray = [
@@ -193,18 +193,15 @@ static func is_opaque(id: int) -> bool:
 static func is_solid(id: int) -> bool:
 	return id != Id.AIR and id != Id.WATER and not is_plant(id)
 
-## M11: crossed-quad decoration (tuft + flowers). The MESHER renders these
-## as X-planes; sapling (id 8) is deliberately NOT a plant — Mike signed
-## off on its cube look at M10 ship, and re-topping it would churn that
-## milestone's ruling for nothing.
+## Walk-through foliage rendered on crossed planes.
 static func is_plant(id: int) -> bool:
-	return id >= Id.GRASS_TUFT and id <= Id.FLOWER_ORANGE
+	return id >= Id.SAPLING and id <= Id.FLOWER_ORANGE
 
 ## M11b: the six decor ids in ascending order (per-id material tables,
 ## boot warming, scissor mat cloning — Mesher._materials consumes this).
 static func plant_ids() -> Array:
 	var out: Array = []
-	for i in range(Id.GRASS_TUFT, Id.FLOWER_ORANGE + 1):
+	for i in range(Id.SAPLING, Id.FLOWER_ORANGE + 1):
 		out.append(i)
 	return out
 

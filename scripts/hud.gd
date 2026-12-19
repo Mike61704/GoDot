@@ -416,11 +416,11 @@ func _tile_tex(id: int) -> Texture2D:
 				water.fill_rect(Rect2i((y*3)%11,y,5,1),Color("7fdef7"))
 				water.fill_rect(Rect2i(y%9,y-1,7,1),Color("36abdc"))
 			tex = ImageTexture.create_from_image(water)
-		elif TexturesPlants.SOURCES.has(id):
+		elif Blocks.is_plant(id):
 			var plant := AtlasTexture.new()
 			plant.atlas = TexturesPlants.texture()
 			var size := TexturesPlants.TILE
-			plant.region = Rect2((id-Blocks.Id.GRASS_TUFT)*size,0,size,size)
+			plant.region = Rect2(TexturesPlants.col_of(id)*size,0,size,size)
 			plant.filter_clip = true
 			tex = plant
 		elif id == Blocks.Id.LEAF:

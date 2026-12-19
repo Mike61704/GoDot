@@ -51,7 +51,6 @@ const FACES_PBR := {
 	Blocks.Id.OBSIDIAN:      [10, 10, 10, 10, 10, 10],
 	Blocks.Id.IRON_BLOCK:    [15, 15, 15, 15, 15, 15],
 	Blocks.Id.GOLD_BLOCK:    [16, 16, 16, 16, 16, 16],
-	Blocks.Id.SAPLING:       [13, 13, 13, 13, 13, 13],
 	Blocks.Id.COAL_ORE:      [18, 18, 18, 18, 18, 18],
 	Blocks.Id.IRON_ORE:      [19, 19, 19, 19, 19, 19],
 	Blocks.Id.GOLD_ORE:      [20, 20, 20, 20, 20, 20],
@@ -63,7 +62,7 @@ static var _foliage: Texture2D
 
 static func foliage_tex() -> Texture2D:
 	if not _foliage:
-		_foliage = _load("res://assets/textures/atlas_pbr/atlas_foliage.png")
+		_foliage = TexturesPlants.crown()
 	return _foliage
 
 static var _albedo: Texture2D = null

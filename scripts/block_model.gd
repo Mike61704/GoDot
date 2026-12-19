@@ -38,7 +38,8 @@ static func cube(id: int, chip := -1) -> ArrayMesh:
 		elif id == Blocks.Id.LEAF:
 			rect = Rect2(0,0,1,1)
 		elif plant:
-			rect = Rect2((TexturesPlants.col_of(id)*16+.5)/TexturesPlants.W,.03125,15.0/TexturesPlants.W,.9375)
+			var tile := TexturesPlants.TILE
+			rect = Rect2((TexturesPlants.col_of(id)*tile+.5)/TexturesPlants.W,.5/tile,(tile-1.0)/TexturesPlants.W,1.0-1.0/tile)
 		else:
 			rect = Rect2(TexturesAtlas.uv_of(id,0,0),TexturesAtlas.uv_of(id,1,1)-TexturesAtlas.uv_of(id,0,0))
 		if chip >= 0 and pbr:

@@ -58,6 +58,7 @@ var _selected := 0
 var _creative := false
 # Unassigned Creative slots mirror the player's normal hotbar until customized.
 var _picks := {}
+var garden := {}
 
 
 func reset_pick() -> void:
@@ -381,13 +382,14 @@ func save_data() -> Dictionary:
 			slots_out.append({"i": i, "id": int(s["id"]), "n": int(s["count"])})
 	# M13l-F (t_0bc69b33): payload v2 -- slot id 15 is PLANKS now. v1 payloads
 	# (torch era) stored the torch as block id 15; load_data remaps ONLY v1.
-	return {"v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate()}
+	return {"v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate(), "garden": garden.duplicate(true)}
 
 
 func load_data(d: Dictionary) -> void:
 	_reset_slots()
 	_creative = false
 	_picks.clear()
+	garden.clear()
 	if d.is_empty():
 		return
 	var ver := int(d.get("v", 0))
@@ -395,6 +397,12 @@ func load_data(d: Dictionary) -> void:
 		return  # unknown version: fresh start (documented policy)
 	_selected = clampi(int(d.get("sel", 0)), 0, HOTBAR_SIZE - 1)
 	_creative = bool(d.get("creative", false))
+	var timers = d.get("garden", {})
+	if timers is Dictionary:
+		for key in timers:
+			var job = timers[key]
+			if job is Array and job.size() == 5 and int(job[3]) in [Blocks.Id.SAPLING,Blocks.Id.LEAF]:
+				garden[key] = job.duplicate()
 	var picks = d.get("picks", {})
 	if picks is Dictionary:
 		for slot in picks:

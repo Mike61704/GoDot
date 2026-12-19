@@ -128,6 +128,32 @@ static func _mix(n: int) -> int:
 
 
 ## Stable per-world-column hash. Negative coords mix fine (int64 wraps).
+# Coordinates relative to the first log. Both natural and planted trees
+# use this footprint, bounded to three blocks on either side.
+static func tree_shape(hv: int) -> Dictionary:
+	var shape := {}
+	var kind := (hv >> 12) % 5
+	var pine := kind == 4
+	var height := [3,4,5,7,8][kind] as int
+	height += (hv >> 20) % 2
+	for y in height:
+		shape[Vector3i(0,y,0)] = Blocks.Id.LOG
+	var layers := [2,2,3,3,2] if kind == 3 else [2,2,1]
+	if kind == 0: layers = [1,2,1]
+	if pine: layers = [2,2,1,2,1,1,0]
+	for i in layers.size():
+		var radius: int = layers[i]
+		var y := height + i - layers.size() + 1
+		for x in range(-radius,radius+1):
+			for z in range(-radius,radius+1):
+				var d := x*x+z*z
+				var roll := _hash2(hv+y,x,z)%100
+				if d > radius*radius+1 or (d >= radius*radius and d > 1 and roll < 30): continue
+				var pos := Vector3i(x,y,z)
+				if not shape.has(pos): shape[pos] = Blocks.Id.LEAF
+	return shape
+
+
 static func _hash2(seed: int, gx: int, gz: int) -> int:
 	var n := gx * -7046029254386353131 + gz * -4658895288449192103 + seed * -7723592293110705685
 	n = _mix(n ^ (seed >> 7))
@@ -312,7 +338,7 @@ func _generate(rx: int, rz: int) -> Dictionary:
 	for z in range(3, REGION_SIZE - 3):
 		for x in range(3, REGION_SIZE - 3):
 			var h := heights[x + z * REGION_SIZE]
-			if h <= SEA_LEVEL + 1 or h > REGION_HEIGHT - 10:
+			if h <= SEA_LEVEL + 1 or h > REGION_HEIGHT - 11:
 				continue
 			var base := (x << 6) + (z << 14)
 			if blocks[base + h] != Blocks.Id.GRASS:
@@ -326,29 +352,16 @@ func _generate(rx: int, rz: int) -> Dictionary:
 			# less leaf geometry (gen, mesh, and the canopy overdraw he feels).
 			if hv % 200 >= 3:  # ~1.5% of eligible columns (was 3%)
 				continue
-			var trunk := 4 + int((hv >> 8) % 3)  # 4..6
-			var top := h + trunk
-			for y in range(h + 1, top + 1):
-				blocks[base + y] = Blocks.Id.LOG
-			for dy in range(-2, 2):
-				var ly := top + dy
-				for dz in range(-2, 3):
-					for dx in range(-2, 3):
-						if dy < 1:
-							if absi(dx) == 2 and absi(dz) == 2:
-								continue  # round the corners
-							if dx == 0 and dz == 0 and dy <= 0:
-								continue  # keep the trunk visible
-						elif absi(dx) + absi(dz) > 1:
-							continue  # cross on the very top
-						var px := x + dx
-						var pz := z + dz
-						var pidx := (px << 6) + (pz << 14) + ly
-						if blocks[pidx] == Blocks.Id.AIR:
-							blocks[pidx] = Blocks.Id.LEAF
-							var i2 := px + pz * REGION_SIZE
-							if ly > hm[i2]:
-								hm[i2] = ly
+			var shape := tree_shape(hv)
+			for off: Vector3i in shape:
+				var px := x + off.x
+				var pz := z + off.z
+				var ly := h + 1 + off.y
+				var idx := _idx(px,ly,pz)
+				if blocks[idx] == Blocks.Id.AIR or blocks[idx] == Blocks.Id.LEAF:
+					blocks[idx] = shape[off]
+					var col := px + pz*REGION_SIZE
+					hm[col] = maxi(hm[col],ly)
 
 	var _t4 := Time.get_ticks_msec()
 	# ---- M11 MEADOW pass (Mike: "grass and flowers of a few different
@@ -371,21 +384,16 @@ func _generate(rx: int, rz: int) -> Dictionary:
 				continue                      # grass blocks only, never sand/water
 			if blocks[_idx(x, ty + 1, z)] != Blocks.Id.AIR:
 				continue                      # trunk directly overhead: skip
-			var r := _hash2(_seed ^ 0x4D454144, (rx << 8) + x, (rz << 8) + z) % 1000
+			var gx := (rx << 8) + x
+			var gz := (rz << 8) + z
+			var roll := _hash2(_seed ^ 0x4D454144,gx,gz)
+			# Jitter patch boundaries so flower stands fade into shorter grass.
+			var patch := _hash2(_seed+123,(gx+int(roll%4))>>3,(gz+int((roll>>5)%4))>>3)
 			var pid := -1
-			# M13c (Mike 11-23: "still not seeing much grass ... pretty random
-			# with the grass all over"): the scatter was correct but too sparse
-			# (~27% of grass columns). Tufts 20%->50%; flowers keep ~2.2% each
-			# as accents. Non-grass terrain (sand/water/stone) still gets none.
-			# M13e (Mike 11-23: "dial back the flowers ... too many"): flower
-			# bands halved 2.2%->1.1% each (11%->5.5% of grass tops). Tufts
-			# stay 50% — he wants the grass, just fewer flowers.
-			if r < 500: pid = Blocks.Id.GRASS_TUFT      # ~50% of grass tops
-			elif r < 511: pid = Blocks.Id.FLOWER_RED
-			elif r < 522: pid = Blocks.Id.FLOWER_BLUE
-			elif r < 533: pid = Blocks.Id.FLOWER_YELLOW
-			elif r < 544: pid = Blocks.Id.FLOWER_PINK
-			elif r < 555: pid = Blocks.Id.FLOWER_ORANGE # ~1.1% per flower
+			if (roll>>12)%100 < (17 if patch%5 == 0 else 2):
+				pid = Blocks.Id.FLOWER_RED + int(((patch if roll%5 else roll)>>9)%5)
+			elif (roll>>24)%100 < 25+(patch>>18)%48:
+				pid = Blocks.Id.GRASS_TUFT
 			if pid >= 0:
 				blocks[_idx(x, ty + 1, z)] = pid
 				# heightmap NOT bumped: plants ride on top of grass and the

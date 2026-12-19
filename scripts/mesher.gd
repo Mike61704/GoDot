@@ -301,7 +301,7 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 	var vo := UV_INSET / float(TexturesAtlas.H)
 	var vstep := UV_STEP / float(TexturesAtlas.H)
 	# M11b: plant quads sample the 96x16 cutout strip (6 cols) — own U step.
-	var pustep := UV_STEP / float(TexturesPlants.W)
+	var pustep := (TexturesPlants.TILE-1.0) / TexturesPlants.W
 
 	var ox := cx * CHUNK
 	var oy := cy * CHUNK
@@ -319,17 +319,7 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 				var id: int = blocks[col + y]
 				if id == Blocks.Id.AIR:
 					continue
-				# M11 MEADOW: plants render as TWO CROSSED QUADS (the MC
-				# X-plane), never cubes. No neighbor culling (they're scenery;
-				# hide nothing, need nothing). Vertex color = PALETTE entry,
-				# same contract as the opaque bucket: texture ON multiplies
-				# palette x art (palette is the bright tile family, so the
-				# multiply stays honest), texture OFF (M6 flat mode) paints a
-				# recognizable colored plane instead of a blank sheet.
-				# Diagonals span x=z and x=-z through the cell center; verts
-				# keep the full 1.0 footprint so the tile's bottom backdrop
-				# row welds seamlessly onto the block below (seam-kill by
-				# design, texture_test tile law keeps it opaque).
+				# Offset and rotate each pair of intersecting planes within its cell.
 				if Blocks.is_plant(id):
 					var pbkt: Dictionary = _plant_bucket(pbs, id)
 					var pv: PackedVector3Array = pbkt["v"]
@@ -338,26 +328,32 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					var pu: PackedVector2Array = pbkt["u"]
 					var pi: PackedInt32Array = pbkt["i"]
 					var pcol := Blocks.PALETTE[id]
-					var puo := (float(TexturesPlants.col_of(id)) * UV_TILE0 + UV_INSET) / float(TexturesPlants.W)
+					var puo := (float(TexturesPlants.col_of(id)) * TexturesPlants.TILE + .5) / float(TexturesPlants.W)
 					var pvb := pu.size()
 					pv.resize(pvb + 8); pn.resize(pvb + 8); pc.resize(pvb + 8)
 					pu.resize(pvb + 8); pi.resize(pi.size() + 12)
+					var roll := WorldGen._hash2(y,x,z)
+					var scale_y := .88 if id == Blocks.Id.SAPLING else .47 + float(roll%50)*.01
+					var width := .36 + float((roll>>8)%18)*.01
+					var angle := float((roll>>16)%157)*.01
+					p0 += Vector3(.5+float((roll>>24)%25-12)*.01,0,.5+float((roll>>32)%25-12)*.01)
+					if gray_col:
+						pcol = Color.WHITE.darkened(float((roll>>40)%21)*.01)
 					for q in 2:
-						var qa := Vector3(-0.5 if q == 0 else 0.5, 0.0, -0.5)
-						var qb := Vector3(0.5 if q == 0 else -0.5, 0.0, 0.5)
-						var nrm := Vector3(1.0, 0.0, 1.0).normalized() if q == 0 \
-							else Vector3(1.0, 0.0, -1.0).normalized()
+						var qa := Vector3.RIGHT.rotated(Vector3.UP,angle+q*PI*.5)*width
+						var qb := -qa
+						var nrm := qa.cross(Vector3.UP).normalized()
 						pv[pvb + q * 4 + 0] = p0 + qa
-						pv[pvb + q * 4 + 1] = p0 + qa + Vector3.UP
-						pv[pvb + q * 4 + 2] = p0 + qb + Vector3.UP
+						pv[pvb + q * 4 + 1] = p0 + qa + Vector3.UP*scale_y
+						pv[pvb + q * 4 + 2] = p0 + qb + Vector3.UP*scale_y
 						pv[pvb + q * 4 + 3] = p0 + qb
 						for k in 4:
 							pn[pvb + q * 4 + k] = nrm
 							pc[pvb + q * 4 + k] = pcol
-						pu[pvb + q * 4 + 0] = Vector2(puo, vo + vstep)          # bl
-						pu[pvb + q * 4 + 1] = Vector2(puo, vo)                  # tl
-						pu[pvb + q * 4 + 2] = Vector2(puo + pustep, vo)          # tr
-						pu[pvb + q * 4 + 3] = Vector2(puo + pustep, vo + vstep)  # br
+						pu[pvb + q * 4 + 0] = Vector2(puo, 1.0-.5/TexturesPlants.TILE)          # bl
+						pu[pvb + q * 4 + 1] = Vector2(puo, .5/TexturesPlants.TILE)                  # tl
+						pu[pvb + q * 4 + 2] = Vector2(puo + pustep, .5/TexturesPlants.TILE)          # tr
+						pu[pvb + q * 4 + 3] = Vector2(puo + pustep, 1.0-.5/TexturesPlants.TILE)  # br
 						var ib := pi.size() - 12 + q * 6
 						pi[ib + 0] = pvb + q * 4 + 0
 						pi[ib + 1] = pvb + q * 4 + 2
@@ -479,7 +475,7 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						cc[b + k] = tint
 						var r2: Vector2 = ring[k]
 						if is_leaf:
-							uu[b + k] = r2
+							uu[b + k] = Vector2(1.0-r2.x,r2.y) if (x+y+z)%2 else r2
 						elif pbr:
 							uu[b + k] = Vector2(
 								pr.position.x + r2.x * pr.size.x,

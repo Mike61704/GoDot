@@ -500,6 +500,36 @@ func _on_quit_pressed() -> void:
 
 # ---- single player view ----------------------------------------------------
 
+var delete_button: Button
+var confirm_delete: ConfirmationDialog
+var delete_seed: int
+var world_note: Label
+
+func _request_delete() -> void:
+	var rows := saves_list.get_selected_items()
+	if rows.size() != 1: return
+	delete_seed = _save_seeds[rows[0]]
+	confirm_delete.dialog_text = "Move world %d to the Recycle Bin?\nThis includes terrain, builds and inventory.\nStart this seed again to generate a fresh world." % delete_seed
+	confirm_delete.popup_centered()
+
+func _delete_confirmed() -> void:
+	if not delete_seed in _save_seeds: return
+	var folder := WorldConfig.save_root.path_join("seed_%d" % delete_seed)
+	var parent := DirAccess.open(WorldConfig.save_root)
+	if parent == null or parent.is_link(folder.get_file()) or not DirAccess.dir_exists_absolute(folder):
+		world_note.text = "Could not access this world."
+		return
+	var error := _trash_world(ProjectSettings.globalize_path(folder))
+	if error != OK:
+		world_note.text = "Could not remove world %d. Your save was kept." % delete_seed
+		return
+	_refresh_saves()
+	seed_input.text = str(delete_seed)
+	world_note.text = "World %d removed. Start to regenerate this seed." % delete_seed
+
+func _trash_world(path: String) -> Error:
+	return OS.move_to_trash(path)
+
 func _build_single_player() -> void:
 	var sl := Label.new()
 	sl.text = "World seed"
@@ -524,14 +554,27 @@ func _build_single_player() -> void:
 	single_panel.add_child(svl)
 	saves_list = ItemList.new()
 	saves_list.name = "SavesList"
-	saves_list.custom_minimum_size = Vector2(440, 320)
+	saves_list.custom_minimum_size = Vector2(440, 245)
 	saves_list.add_theme_constant_override("v_separation",10)
 	saves_list.item_selected.connect(_on_save_activated)
 	saves_list.item_activated.connect(_on_save_activated)
 	single_panel.add_child(saves_list)
+	delete_button = _mk_button(single_panel,"DeleteWorld","Delete selected world")
+	delete_button.add_theme_color_override("font_color",Color("ffab90"))
+	delete_button.pressed.connect(_request_delete)
+	world_note = Label.new()
+	world_note.add_theme_font_size_override("font_size",18)
+	single_panel.add_child(world_note)
+	confirm_delete = ConfirmationDialog.new()
+	confirm_delete.title = "Delete world"
+	confirm_delete.ok_button_text = "Delete world"
+	confirm_delete.confirmed.connect(_delete_confirmed)
+	add_child(confirm_delete)
 
 
 func _on_seed_changed(t: String) -> void:
+	saves_list.deselect_all()
+	delete_button.disabled = true
 	# sanitize to digits + a single optional leading minus (int64 seeds)
 	var out := ""
 	for i in t.length():
@@ -550,6 +593,8 @@ func _parse_seed(t: String) -> int:
 
 
 func _refresh_saves() -> void:
+	delete_button.disabled = true
+	world_note.text = "Select a saved world or enter a seed to play."
 	saves_list.clear()
 	_save_seeds.clear()
 	var lst := SettingsStore.list_world_saves()
@@ -567,8 +612,9 @@ func _on_save_activated(idx: int) -> void:
 	if idx < 0 or idx >= _save_seeds.size():
 		return
 	var s: int = int(_save_seeds[idx])
-	if s >= 0:
+	if saves_list.is_item_selectable(idx):
 		seed_input.text = str(s)
+		delete_button.disabled = false
 
 
 func _on_start_pressed() -> void:

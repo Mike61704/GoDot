@@ -16,6 +16,12 @@ Create an upright voxel tool as a static GLB. Keep the shaft straight along +Y, 
 
 All tools share the motion in scripts/arm_view.gd. A missing model falls back to the inventory icon. The grip remains fixed through the swing. Head shapes and lengths vary, so check tip placement in the game. The visual arc does not change mining reach, speed or damage.
 
+## Included models
+
+The game loads 21 models from assets/models. The original iron pickaxe is preserved. The other 20 are standalone GLBs with explicit materials and a Grip marker. The bow uses a centered grip. The remaining tools have a lower grip.
+
+Running python tools/forge_tools.py rebuilds those 20 files and overwrites their current contents. Skip the generator when replacing a tool with a custom GLB. A new model only needs to follow the naming and orientation rules above.
+
 ## Verification
 
-Run the Godot editor executable with --headless --script res://tests/grip_test.gd from the project folder. The test temporarily assigns the bundled axe to item 108 in memory. For a visual check use --resolution 960x540 --script res://tests/grip_capture.gd without headless mode. The capture saves the iron pickaxe at rest and at contact in artifacts/.
+Run the Godot editor executable with --headless --script res://tests/grip_test.gd from the project folder. The test checks every tool and weapon over 35 poses, then verifies the missing-model fallback and torch. For a visual check use --resolution 960x540 --script res://tests/grip_capture.gd without headless mode. The capture saves the iron pickaxe at rest and at contact in artifacts/.

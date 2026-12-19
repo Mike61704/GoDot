@@ -9,13 +9,16 @@ func run() -> void:
 	arm.setup()
 	root.add_child(arm)
 	var poses: Array[Transform3D] = []
-	var axe := Items.props(108)
-	axe["held_scene"] = "res://assets/vendor/voxel_survival_camp/GLB/axe.glb"
-	for id in [103,108]:
+	var ids := range(101,116) + range(200,206)
+	for id in ids:
 		arm.set_held_item(id)
 		var mount := arm._held.get_node_or_null("ToolMount") as Node3D
 		if not mount:
 			fail("missing 3D model for %d" % id)
+			return
+		var socket := mount.find_child("Grip",true,false) as Node3D
+		if id != 103 and (not socket or not socket.global_position.is_equal_approx(arm._hand.global_position)):
+			fail("missing or misaligned grip on %d" % id)
 			return
 		var local := mount.transform
 		var rest := arm._arm_root.transform
@@ -25,7 +28,7 @@ func run() -> void:
 			if mount.transform != local or arm._held.transform != Transform3D.IDENTITY:
 				fail("grip drift")
 				return
-			if id == 103:
+			if id == ids[0]:
 				poses.append(pose)
 			elif not pose.is_equal_approx(poses[i]):
 				fail("tool-dependent pose")
@@ -33,11 +36,13 @@ func run() -> void:
 		if not rest.is_equal_approx(arm._arm_root.transform) or poses[17].origin.z >= rest.origin.z - .1:
 			fail("missing extension or recovery")
 			return
-	axe.erase("held_scene")
+	var shovel := Items.props(113)
+	shovel["held_scene"] = "res://assets/models/missing_tool.glb"
 	arm.set_held_item(113)
 	if not arm._held.get_child(0) is MeshInstance3D:
 		fail("missing sprite fallback")
 		return
+	shovel.erase("held_scene")
 	arm.set_held_item(116)
 	if not arm._torch.visible or arm._held.visible:
 		fail("torch swap")
@@ -46,7 +51,7 @@ func run() -> void:
 	if arm._torch.visible or arm._held.visible:
 		fail("empty hand")
 		return
-	print("GRIP_OK models=2 poses=35 fallback=ok torch=ok")
+	print("GRIP_OK models=21 poses=35 fallback=ok torch=ok")
 	quit()
 
 

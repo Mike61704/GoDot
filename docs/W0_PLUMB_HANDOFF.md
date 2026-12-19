@@ -105,3 +105,13 @@ run at least one real-load gate after script edits; (b) --export-release
 silently leaves GoDotW0.tmp when the target exe is RUNNING (Windows
 rename-lock) and the shipped exe stays stale — kill instances + verify
 exe mtime/size changed before zipping/uploading.
+
+## v3 software pointer-lock emulation (12-18, CONFIRMED WORKING by Mike over RDP)
+Final RDP mouse model: per-physics-tick cursor SAMPLE delta fed through native
+look math + Input.warp_mouse(center) each tick (stop moving = stop turning;
+parked-cursor deflection models drift forever — Mike's v2 report). Detection:
+drift EMWA while "captured"; latched (_rdp_fake) across dig clicks (mode
+already captured = no re-arm); cleared only on _ready/ESC-flip. Event
+relative path guarded off while latched. Field law: fake-lock paths are
+headless-invisible — the ONLY real test is Mike's own RDP session; never
+ship one on headless green alone.

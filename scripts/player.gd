@@ -17,7 +17,6 @@ extends CharacterBody3D
 
 const LOOK_CLAMP := 1.45  # +-83 deg pitch limit
 const LOOK_KEY_RATE := 1.6  # rad/s camera steer for the RDP key cluster (12-18)
-const RDP_LOOK_RATE := 2.6  # rad/s full-deflection cursor-proportional steer (12-18)
 
 @export var walk_speed := 5.0
 @export var run_speed := 8.0   # M13i (Mike: "add a run feature when pressing shift"):
@@ -93,10 +92,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		_live_dig_probe()
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		_want_captured = true
-		_rdp_fake = false
-		_lock_abs_last = Vector2.INF
+		# NOTE: intentionally NOT clearing _rdp_fake here — in-world dig
+		# clicks re-assert an already-active capture; clearing would kill
+		# the emulation latch and dead the mouse for ~1s after every swing
+		# while the detector re-warms. Cleared only on genuine (re)arming
+		# transitions (_ready, ESC flip).
 		Input.set_mouse_mode(Input.MOUSE_MODE_CAPTURED)
-	elif event is InputEventMouseMotion and captured():
+	elif event is InputEventMouseMotion and captured() and not _rdp_fake:
 		view_yaw -= event.relative.x * mouse_sensitivity
 		view_pitch = clampf(view_pitch - event.relative.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
 		# Fake-lock forensic (12-18, Mike RDP bug #3): a REAL lock warps the
@@ -233,29 +235,30 @@ func _physics_process(delta: float) -> void:
 	if lx != 0.0 or ly != 0.0:
 		view_yaw -= lx * LOOK_KEY_RATE * delta
 		view_pitch = clampf(view_pitch + ly * LOOK_KEY_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
-	# RDP mouse steering (12-18, Mike #2/#3/#4): over remote desktop pointer
-	# lock is claimed but fake — captured() reports true, yet the OS cursor
-	# roams. Detection must NOT depend on motion events (RDP-locked mode can
-	# deliver none): sample get_mouse_position() every physics tick. A real
-	# lock warps the cursor to center so the sample is pinned (drift ~0);
-	# RDP's cursor sweeps (drift grows). Drift > 25 => steer PROPORTIONALLY
-	# from cursor offset vs viewport center: park the cursor where you want
-	# to look and the camera follows. Headless: cursor sits still => inert.
+	# Software pointer-lock emulation (12-18, Mike RDP rounds #2-#5): RDP
+	# claims capture but keeps the OS cursor an absolute device, so relative
+	# events are dead. v2 deflection-proportional steering made the camera
+	# chase the parked cursor forever (Mike: "drifts infinitely") — wrong
+	# model. Instead SAMPLE the cursor every tick, feed the per-tick delta
+	# through the exact native look math (mouse_sensitivity), and re-warp to
+	# center: deltas between consecutive post-warp samples are true user
+	# motion, and any constant warp-target error (decorations/DPI) cancels
+	# out between samples, so nothing can accumulate into drift. Stop
+	# moving = delta 0 = camera stops, like a real lock.
 	if captured() and _want_captured:
 		var mp: Vector2 = get_viewport().get_mouse_position()
 		if _lock_abs_last != Vector2.INF:
-			_lock_abs_drift = _lock_abs_drift * 0.985 + absf(mp.x - _lock_abs_last.x) + absf(mp.y - _lock_abs_last.y)
-			if _lock_abs_drift > 25.0:
-				_rdp_fake = true
+			var step: Vector2 = mp - _lock_abs_last
+			if _rdp_fake:
+				view_yaw -= step.x * mouse_sensitivity
+				view_pitch = clampf(view_pitch - step.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
+			else:
+				_lock_abs_drift = _lock_abs_drift * 0.985 + absf(step.x) + absf(step.y)
+				if _lock_abs_drift > 25.0:
+					_rdp_fake = true
 		_lock_abs_last = mp
-	if _want_captured and (not captured() or _rdp_fake):
-		var c: Vector2 = get_viewport().get_visible_rect().size * 0.5
-		var d: Vector2 = (get_viewport().get_mouse_position() - c) / c
-		d.x = clampf(d.x, -1.0, 1.0)
-		d.y = clampf(d.y, -1.0, 1.0)
-		if absf(d.x) > 0.10 or absf(d.y) > 0.10:
-			view_yaw -= d.x * RDP_LOOK_RATE * delta
-			view_pitch = clampf(view_pitch - d.y * RDP_LOOK_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
+		if _rdp_fake:
+			Input.warp_mouse(get_viewport().get_visible_rect().size * 0.5)
 	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"))
 
 

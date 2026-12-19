@@ -1,51 +1,38 @@
-# GoDot — Agent Rules
+# VoxelCraft project rules for Hermes, Qwen and Codex
 
-Voxel game ("GoDot", Godot 4.7.2-stable .NET build). GDScript for gameplay/systems,
-C# reserved for hot paths later. Config version 5, Forward+ renderer.
+Read this before editing. The owner is Mike. This is a medieval fantasy voxel game in Godot 4.7.2, Forward+, GDScript. Work in C:/Users/Mike6/source/voxelgodot. See docs/ROADMAP.md for intent. A roadmap entry is planned work until the code and tests prove otherwise.
 
-## Engine & commands
+## How to get a good result
 
-- Editor binary: `C:/Users/Mike6/Tools/Godot/Godot_v4.7.2-stable_mono_win64/Godot_v4.7.2-stable_mono_win64_console.exe`
-- Import assets (run after adding/changing any resource):
-  `<editor> --headless --path <repo> --import`
-- Run a scene windowed: `<editor> --path <repo> --scene res://scenes/main.tscn`
-- Run a headless test: `<editor> --headless --path <repo> --script res://tests/foo.gd`
-  (test script extends SceneTree or MainLoop; `print()` output goes to stdout.)
+Before editing, read the opening and matching section of [the craft guide](docs/CRAFT.md). For mixed tasks use every relevant section. Give any delegated model the same brief and references. Keep the plan short and proceed.
 
-## The Verify Loop (non-negotiable)
+- **Define the player moment.** Turn vague words into observable results. For a satisfying hit, show anticipation, acceleration, impact aligned with feedback and a controlled return. Pick one existing example to match and one specific failure to catch.
+- **Build one example.** For art, judge silhouette first, then material, scale and lighting in game. For behavior, trace success, refusal, interruption and reload. For a bug, reproduce it, compare two plausible causes and isolate one variable before changing the implementation.
+- **Critique and revise.** Compare before and after under identical conditions. Identify the biggest remaining defect with a frame, location or reproduction. Fix it and repeat the comparison before making variants. Check that an existing example still works. If the evidence is missing, say so. Never invent observations.
+- **Use the second model as a critic when available.** Give it the request and evidence, ask it to find a concrete failure independently, then verify the finding yourself. Use the builder and critic prompts in the guide. Keep one writer.
 
-Every feature PR must be proven, not claimed:
+## Start every task
 
-1. headless import exits 0
-2. relevant headless test prints its `*_OK` line
-3. for visual work: windowed run with a script that calls
-   `get_viewport().get_texture().get_image().save_png(...)`, commits the PNG into
-   `artifacts/`, and prints `CAPTURE_OK <path>`
-4. all of the above run from a fresh clone/worktree, not the author's dir
+1. Run `git status -sb`, `git remote -v` and `git fetch origin`. Verify Mike61704/GoDot. Record the starting SHA and any pre-existing changes. Never sweep other work into your patch. Stop if someone else is editing your target files or the index already contains unrelated changes.
+2. Keep main stable. For new work start `git switch -c dev/<issue>-<short-name> origin/main` after checking the checkout. Resume an existing task on its own dev branch. One writer at a time per working directory. Never switch out another active task, reset, clean, force-push or bypass hooks.
+3. Read the relevant row in [the QA guide](docs/QUALITY.md). Write one sentence describing the player-visible result, a way to reproduce it, and a failure case. Inspect the actual runtime call path and a working example. Choose the smallest complete change.
+4. For a bug, demonstrate it first. For an asset, render one representative item in the game before producing variants. For a new mechanic, prove one end-to-end interaction including failure and reload before expanding it.
 
-Never claim "renders correctly" without an attached capture.
+## Verify before handoff
 
-## Conventions
+- Inspect `git diff` and stage only the intended files by name, including required resources, imports, UIDs and tests. Never use a blanket add. Check `git diff --cached --stat`.
+- Run `python tools/verify.py <routes> --visual` for a visible change. Choose routes from blocks, tools, mining, world, sky, ui, input or all. Omit --visual only for nonvisual changes. It tests a fresh staged snapshot. Read the logs and open the generated PNGs. A success marker alone cannot judge an image. If you cannot see it, report visual review pending.
+- Add a focused regression test for new behavior. The route suite only covers existing behavior. No weakening checks, updating golden hashes just to pass, hiding errors, or claiming success from launch alone. After two failed attempts at the same symptom, stop guessing, collect a trace and test a different explanation. Report a specific blocker if unresolved.
+- Keep one relevant screenshot for visual changes under artifacts/ as described in docs/QUALITY.md. Rerun after staging changes, then repeat the same command with --check. Include a real test output line in the commit. For documentation-only edits, check links and staged whitespace instead.
+- If publication is requested, push only the dev branch and open a draft PR. Include the tested commit, evidence, remaining risks and an exact play check. Never publish private saves or raw diagnostic logs.
 
-- Scripts in `scripts/`, scenes in `scenes/`, tests in `tests/`, screenshots in `artifacts/`.
-- Chunk = 16x16x16. Region = 16x16 chunks (256x256 columns). World height 64 for now.
-- Block ids: `scripts/blocks.gd` is the single source of truth (enum + palette). Don't
-  hardcode block ints elsewhere.
-- Deterministic worldgen: seed passed explicitly, stored in region files. No time-based
-  seeds in gameplay code.
-- Do NOT edit `project.godot` main_scene or add autoloads without noting it in your PR —
-  parallel branches will collide there.
+## Approval boundary
 
-## Git
+Hermes and its local models may implement, test and recommend. They cannot approve their own work, merge, push to main or instruct a second local agent to approve. Only Mike or a separate Codex review may give QA approval for the exact PR head SHA. A passing suite, silence or a model's self-review is not approval. Any new commit invalidates it. Mike or an authorized Codex session handles the GitHub merge after approval. Keep the branch available until then.
 
-- Work on a branch per task (the worktree flow gives you one). Never commit to main.
-- Workers push their branch to `origin` when done. Do not merge, do not force-push.
-- Keep commits focused; final commit message must include the test output line
-  (e.g. `WORLDGEN_OK rows=128 ...`).
+## Invariants
 
-## Known gotchas
-
-- `.godot/` is gitignored; a fresh worktree needs one `--import` pass before anything runs.
-- Scene/script text files: keep `format=3` and unique `uid://` tags when hand-authoring .tscn.
-- The first GPU enumerated is the 5060 Ti (display); Vulkan Forward+ is the render method —
-  don't switch to GL Compatibility to "fix" headless.
+- Blocks are defined in scripts/blocks.gd. Preserve IDs and old saves. Use explicit seeds, 16-cube chunks, 256 by 256 columns per region, and a world height of 64. Keep rendering operations on the main thread.
+- Respect settings, inventory, Creative and Survival, and native and Remote Desktop controls. Check imported model orientation and grip. Test on disposable data. Never change real player settings for a test.
+- Keep the main scene, autoloads, renderer and dependencies stable unless the task requires changes. Explain any such change. Use full Godot 4.7.2 mono console paths or the GODOT environment variable. Use `--headless --script res://tests/<name>.gd` for focused checks.
+- Report what changed, what you observed, what you did not verify and the next decision. Keep the distinction between implemented, tested, visually reviewed and approved.

@@ -7,4 +7,4 @@ cache/
 # artifacts explicitly with `git add -f artifacts/<file>.png` when required
 artifacts/*
 !artifacts/.gitkeep
-
+work/quality/

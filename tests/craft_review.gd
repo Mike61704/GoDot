@@ -145,6 +145,42 @@ func run() -> void:
 	var lit_sb = hud._craft._craft_btn.get_theme_stylebox("normal")
 	_chk(lit_sb.bg_color == Color("c9a15a"),
 		"craftable Craft button is not lit brass (got %s)" % lit_sb.bg_color)
+	# QA #40 round 3: PROPERTY ACCURACY. Every detail-pane line is checked
+	# against the shipping engine's own answers for every recipe output.
+	# The three misses this section exists to prevent, all from real QA:
+	# "Stacks to 1" while the inventory enforces 64; "Mining speed 4.0x"
+	# while mining_seconds() delivers ~2.3x; and a Durability line for a
+	# feature nothing in gameplay consumes.
+	for ci in hud._craft._cards.size():
+		var uid := int(hud._craft._cards[ci]["r"]["output"]["id"])
+		var joined := " ".join(hud._craft._property_lines(uid))
+		_chk(not joined.contains("Durability"),
+			"recipe %d shows Durability but no gameplay path consumes it" % ci)
+		_chk(joined.contains("Stacks to %d" % PlayerInventory.MAX_STACK),
+			"recipe %d stack line is not the enforced cap (line: %s)" % [ci, joined])
+		_chk(not joined.contains("Stacks to 1"),
+			"recipe %d shows a DECLARED stack size the inventory ignores" % ci)
+		if Items.is_item(uid) and not Items.prop(uid, "tool", {}).is_empty():
+			var tool: Dictionary = Items.prop(uid, "tool", {})
+			var rating := float(tool.get("speed", 1.0))
+			var target := String(tool.get("target", "hand"))
+			# Mirror the panel's representative-block walk exactly, then
+			# assert the label matches the live-computed effective number.
+			for b in range(1, Blocks.COUNT):
+				if String(Blocks.required_tool(b)) != target:
+					continue
+				var base := Blocks.break_time(b)
+				var t := Items.mining_seconds(b, uid)
+				if base > 0.0 and t > 0.0:
+					var eff := base / t
+					_chk(eff < rating - 0.05,
+						"tool %d effective multiplier not below raw rating (%0.2f vs %0.2f): diminishing returns bypassed?" % [uid, eff, rating])
+					_chk(joined.contains("(%0.1fx on" % [eff]),
+						"tool %d label lacks effective %0.1fx from mining_seconds" % [uid, eff])
+				else:
+					_chk(joined.contains("Speed rating %0.1fx" % [rating]),
+						"tool %d unminable representative must show rating label" % uid)
+				break
 	await snap("res://artifacts/craft_review.png", hud._craft._panel)
 	# Three real Craft-button clicks: two succeed (6 stone + 4 sticks),
 	# the third is refused (sticks gone) and must SAY so.

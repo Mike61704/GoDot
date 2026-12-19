@@ -683,19 +683,44 @@ func _style_craft_btn(can: bool) -> void:
 func _property_lines(id: int) -> Array[String]:
 	var lines: Array[String] = []
 	if Items.is_item(id):
+		# QA #40 round 3: show ENFORCED numbers, not declared ones.
+		# player_inventory.gd gates every merge on its global MAX_STACK (64)
+		# and never consults Items.stack_size — which is exactly how two
+		# "stack: 1" stone pickaxes shared one slot behind our old label.
+		# Per-item stacking is future work; until then the honest display
+		# is the cap the game actually applies.
 		lines.append("%s   Stacks to %d" % [Items.category(id).capitalize(),
-			Items.stack_size(id)])
+			PlayerInventory.MAX_STACK])
 		var tool: Dictionary = Items.prop(id, "tool", {})
 		if not tool.is_empty():
-			lines.append("Tool type: %s   Mining speed %0.1fx" % [
-				String(tool.get("target", "hand")).capitalize(),
-				float(tool.get("speed", 1.0))])
-			lines.append("Durability: %d swings" % int(tool.get("durability", 0)))
+			# Items.mining_seconds() compresses raw speed through
+			# 1 + 0.42*(speed-1) with a 0.29s floor, so the raw rating is
+			# NOT the delivered multiplier. Print rating + the effective
+			# figure measured against the FIRST block whose affinity
+			# matches — value computed live from the shipping function,
+			# never a JSON passthrough.
+			var target := String(tool.get("target", "hand"))
+			var rating := float(tool.get("speed", 1.0))
+			var label := "Tool type: %s   Speed rating %0.1fx" % [
+				target.capitalize(), rating]
+			for b in range(1, Blocks.COUNT):
+				if String(Blocks.required_tool(b)) == target:
+					var base := Blocks.break_time(b)
+					var t := Items.mining_seconds(b, id)
+					if base > 0.0 and t > 0.0:
+						label = "Tool type: %s   Speed %0.1fx (%0.1fx on %s)" % [
+							target.capitalize(), rating, base / t,
+							String(Blocks.NAMES[b]).to_lower()]
+					break
+			lines.append(label)
+			# "Durability: N swings" DROPPED (QA #40 round 3): nothing in
+			# gameplay consumes durability yet, so the number changed no
+			# player behavior. Re-add it the day tools actually wear out.
 		var food: Dictionary = Items.prop(id, "food", {})
 		if not food.is_empty():
 			lines.append("Restores %d hunger" % int(food.get("hunger", 0)))
 	elif id > 0 and id < Blocks.COUNT:
-		lines.append("Placeable block   Stacks to 64")
+		lines.append("Placeable block   Stacks to %d" % PlayerInventory.MAX_STACK)
 		var bt := Blocks.break_time(id)
 		if bt >= 0.0:
 			lines.append("Bare-hand mine time %0.1f s" % bt)

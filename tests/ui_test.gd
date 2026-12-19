@@ -1,0 +1,111 @@
+extends SceneTree
+
+var failed := false
+
+func check(ok: bool, why: String) -> void:
+	if not ok:
+		failed = true
+		push_error(why)
+
+func _initialize() -> void:
+	run.call_deferred()
+
+func key(code: int) -> void:
+	for down in [true,false]:
+		var e := InputEventKey.new()
+		e.keycode = code
+		e.pressed = down
+		root.push_input(e,true)
+
+func click(c: Control, button := MOUSE_BUTTON_LEFT) -> void:
+	var pt := c.get_global_rect().get_center()
+	var motion := InputEventMouseMotion.new()
+	motion.position = pt
+	root.push_input(motion,true)
+	for down in [true,false]:
+		var e := InputEventMouseButton.new()
+		e.position = pt
+		e.button_index = button
+		e.pressed = down
+		root.push_input(e,true)
+
+func run() -> void:
+	# The test mutates the in-memory view only. Don't write the player's profile.
+	SettingsStore.current().clear()
+	SettingsStore.current().merge(SettingsStore.DEFAULTS)
+	root.size = Vector2i(1280,720)
+	var m := GameMenu.new()
+	root.add_child(m)
+	for i in 4: await process_frame
+	var valley := m.get_node("Backdrop")
+	var start: Vector3 = valley.camera.position
+	valley._process(1)
+	check(start != valley.camera.position,"camera still")
+	click(m.find_child("SettingsButton",true,false))
+	for i in 3: await process_frame
+	check(m.settings_panel.is_visible_in_tree(),"settings click")
+	click(m.controls_tab)
+	for i in 3: await process_frame
+	check(m.key_page.is_visible_in_tree(),"keys click")
+	click(m.key_buttons.inventory)
+	key(KEY_W)
+	check(m.pending == "inventory" and "Already" in m.key_hint.text,"duplicate assignment")
+	key(KEY_ESCAPE)
+	check(m.pending == "" and m.key_page.visible,"cancel remap")
+	SettingsStore.current()["keys/inventory"] = KEY_I
+	SettingsStore.current()["keys/move_forward"] = KEY_B
+	Bindings.apply()
+	var codes := []
+	for e in InputMap.action_get_events("move_forward"): codes.append(e.keycode)
+	check(KEY_B in codes and KEY_UP in codes and not KEY_W in codes,"movement remap")
+	m.free()
+	var inv := PlayerInventory.new()
+	root.add_child(inv)
+	inv.add(Blocks.Id.DIRT,9)
+	var hud := GameHUD.new()
+	root.add_child(hud)
+	hud.attach_inventory(inv)
+	key(KEY_E)
+	check(not hud.is_inventory_open(),"old binding")
+	key(KEY_I)
+	check(hud.is_inventory_open(),"new binding")
+	for dims in [Vector2i(577,360),Vector2i(1920,1080),Vector2i(1024,768)]:
+		root.size = dims
+		for i in 3: await process_frame
+		var bounds := hud._panel.get_global_rect()
+		var vp := root.get_visible_rect()
+		check(vp.encloses(bounds) and bounds.get_center().distance_to(vp.get_center()) < 1.0,"fit "+str(dims))
+		click(hud._panel_slots[27].bg,MOUSE_BUTTON_RIGHT)
+		check(hud.held_total() == 5,"split")
+		click(hud._panel_slots[27].bg)
+		check(hud.held_total() == 0 and inv.selected_count() == 9,"merge")
+	key(KEY_ESCAPE)
+	check(not hud.is_inventory_open(),"close")
+	inv.set_creative(true)
+	key(KEY_I)
+	var ids := []
+	for group in hud._groups:
+		var rows: Array = hud._groups[group]
+		check(rows.size() <= 27,"overflow "+group)
+		for id in rows:
+			check(not id in ids and hud._tile_tex(id) != null,"duplicate or missing icon "+str(id))
+			ids.append(id)
+	check(ids.size() == Items.catalog_ids().size(),"catalog completeness")
+	click(hud._tabs.Tools)
+	check(hud._category == "Tools","category")
+	click(hud._panel_slots[0].bg)
+	check(inv.selected_id() == hud._groups.Tools[0],"equip")
+	var save := JSON.parse_string(JSON.stringify(inv.save_data())) as Dictionary
+	inv.load_data(save)
+	check(inv.selected_id() == hud._groups.Tools[0],"reload")
+	click(hud._panel_slots[27].bg,MOUSE_BUTTON_RIGHT)
+	check(inv.selected_id() == Blocks.Id.DIRT,"reset slot")
+	key(KEY_3)
+	click(hud._panel_slots[1].bg)
+	check(inv.selected_index() == 2 and inv.selected_id() == hud._groups.Tools[1],"slot switch")
+	key(KEY_I)
+	inv.set_creative(false)
+	inv.select_slot(0)
+	check(inv.selected_id() == Blocks.Id.DIRT and inv.selected_count() == 9,"survival preserved")
+	if not failed: print("UI_OK catalog=",ids.size()," sizes=3 bindings=",Bindings.ACTIONS.size())
+	quit(int(failed))

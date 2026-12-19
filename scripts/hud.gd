@@ -42,14 +42,12 @@ var _load_pct := 0
 # style; panel hidden at boot => pinned captures structurally untouched).
 var _inv: PlayerInventory = null
 var _hot_root: Control = null
-var _cross_bars: Array[ColorRect] = []  # named+tracked 11-21: hidden while
-                                        # the inventory panel is open
 var _hot_slots: Array[Dictionary] = []     # {bg:ColorRect, sw:ColorRect, lbl:Label, sel:ColorRect}
 var _panel: ColorRect = null
 var _panel_slots: Array[Dictionary] = []   # same shape, indices 0..35 (0..8 hotbar mirror)
 var _inv_open := false
 var _held_stack: Dictionary = {}  # the "cursor stack" while panel is open
-var _drag_slot := -1  # slot under an active LMB drag (release handling)
+
 
 ## Call BEFORE add_child (WorldRoot._ready pattern, like player.external_drive).
 func setup(w: WorldRoot, p) -> void:
@@ -82,7 +80,6 @@ func _ready() -> void:
 		bar.offset_bottom = hh
 		bar.name = "CrosshairBar"  # 11-21 (Mike): hide while the translucent
 		root.add_child(bar)      # inventory panel is up — crosshair bled through
-		_cross_bars.append(bar)
 	_label = Label.new()
 	_label.name = "DebugLabel"
 	_label.position = Vector2(14, 12)
@@ -173,6 +170,8 @@ func _ready() -> void:
 	_highlight.visible = false
 	if world != null:
 		world.add_child(_highlight)
+	else:
+		add_child(_highlight)
 
 
 ## M10: WorldRoot calls this right after setup()/add_child() when (and
@@ -198,7 +197,9 @@ func _on_vp_resized() -> void:
 	_hot_root.queue_free()
 	_hot_root = null
 	_hot_slots.clear()
+	_fit_panel()
 	_build_hotbar()
+	_hot_root.visible = not _inv_open
 	_refresh_hotbar()
 
 
@@ -212,6 +213,7 @@ func _slot_widget(parent: Control, pos: Vector2, size: float) -> Dictionary:
 	var sw := TextureRect.new()  # M11-pull-forward 11-21 (Mike: "just colored
 	# blocks"): slot art is the atlas tile itself via AtlasTexture region —
 	# same pixels the world mesher renders, zero second art path.
+	sw.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	sw.stretch_mode = TextureRect.STRETCH_SCALE
 	sw.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sw.position = pos + Vector2(size * 0.14, size * 0.14)
@@ -250,10 +252,7 @@ func _slot_widget(parent: Control, pos: Vector2, size: float) -> Dictionary:
 
 
 func _ui_scale() -> float:
-	# One uniform scale for hotbar+inventory, MC-style GUI-size behavior
-	# (Mike 11-21: 577x360 window — fixed-px layout cannot fit a ~488px
-	# header and 472px hotbar; shrinking both together can). Recomputed per
-	# open/build: the window is resizable mid-game.
+	# Compact gameplay strip. The modal uses its own viewport fit.
 	var vp: Vector2 = get_viewport().get_visible_rect().size
 	return clampf(minf(minf(vp.x / 520.0, vp.y / 320.0), 1.0), 0.45, 1.0)
 
@@ -273,66 +272,120 @@ func _build_hotbar() -> void:
 		_hot_slots.append(_slot_widget(_hot_root, Vector2(x0 + i * (SLOT + GAP) * s, y0), SLOT * s))
 
 
+var _veil: ColorRect
+var _heading: Label
+var _hint: Label
+var _hover: Label
+var _cursor: Dictionary
+var _groups := {}
+var _tabs := {}
+var _category := "Terrain"
+var _was_captured := false
+const GOLD := Color("ffc15a")
+
+func _caption(text: String, x: int, y: int, font_size: int, tint := Color.WHITE) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.position = Vector2(x,y)
+	label.add_theme_font_size_override("font_size",font_size)
+	label.add_theme_color_override("font_color",tint)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_panel.add_child(label)
+	return label
+
+func _fit_panel() -> void:
+	var viewport := get_viewport().get_visible_rect().size
+	var factor := minf(viewport.x/970, viewport.y/700)
+	_panel.scale = Vector2.ONE * factor
+	_panel.position = (viewport - _panel.size * factor) * .5
+	_veil.size = viewport
+
 func _build_panel() -> void:
-	const SLOT := 44.0
-	const GAP := 4.0
-	var s := _ui_scale()
-	var title_text := "Inventory  (E close | click: move stack, RMB: split | G creative, 1-9/wheel: select)"
-	# Mike's ruling 11-21 (screenshot): the 13px header measured ~488px wide
-	# and spilled past the old 436px box ("1-9/wheel: select)" painted on the
-	# grass). Design box sized BY THE FONT; then the whole panel shrinks with
-	# the UI scale to fit small windows, text and all. HUD is a CanvasLayer
-	# (no theme API on self) — measure through the tree's root Control.
-	var tfont: Font = get_node("Root2D").get_theme_default_font()
-	var pw := SLOT * 9 + GAP * 10
-	var title_size := tfont.get_string_size(title_text, HORIZONTAL_ALIGNMENT_LEFT,
-		-1.0, 13.0)  # viewport -1 = unbounded; .x is the painted width
-	pw = maxf(pw, title_size.x + 24.0)
-	var ph := SLOT * 4 + GAP * 5 + 34.0
-	var vp: Vector2 = get_viewport().get_visible_rect().size
+	_veil = ColorRect.new()
+	_veil.color = Color("040e1e99")
+	_veil.z_index = 4
+	_veil.hide()
+	add_child(_veil)
 	_panel = ColorRect.new()
 	_panel.name = "InvPanel"
-	_panel.color = Color(0.05, 0.05, 0.07, 0.88)
-	_panel.position = Vector2((vp.x - pw * s) / 2.0, maxf(4.0, (vp.y - (ph + 64.0) * s) / 2.0))
-	# Layout size stays DESIGN px; the node's scale multiplies position/size/
-	# children uniformly (get_global_rect and the atlas of the Control honor
-	# the transform; hand-rolled hit-tests must divide by it — see
-	# _panel_slot_at). Multiplying size here too would double-shrink.
-	_panel.size = Vector2(pw, ph)
-	_panel.scale = Vector2(s, s)
-	_panel.visible = false
-	_panel.mouse_filter = Control.MOUSE_FILTER_STOP  # swallow clicks while open
+	_panel.color = Color("102232")
+	_panel.size = Vector2(852,594)
+	_panel.hide()
 	_panel.z_index = 5
 	add_child(_panel)
-	var title := Label.new()
-	title.text = title_text
-	title.position = Vector2(10, 6)
-	title.size = Vector2(pw - 20, 22)
-	title.add_theme_font_size_override("font_size", 13)
-	title.add_theme_color_override("font_color", Color(0.9, 0.9, 0.95))
-	title.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(title)
+	_fit_panel()
+	_heading = _caption("Inventory",32,17,34,GOLD)
+	_hover = _caption("",347,24,21)
+	_hover.size.x = 470
+	_hover.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_hint = _caption("",32,542,19,Color("c2d5e6"))
+	_caption("HOTBAR",32,400,17,GOLD)
+	_caption("1 - 9",768,400,17,Color("a4bcd1"))
 	for r in 4:
 		for c in 9:
-			# Row map (panel rows top->bottom): 0-2 = main grid (inv slots
-			# 9..35), 3 = hotbar mirror (inv slots 0..8).
-			var idx := r * 9 + c + 9 if r < 3 else c
-			var p := Vector2(GAP + c * (SLOT + GAP), 34.0 + GAP + r * (SLOT + GAP))
-			var w := _slot_widget(_panel, p, SLOT)
-			w["map"] = idx  # panel slot -> inventory slot index
+			var idx := r*9+c+9 if r < 3 else c
+			var w := _slot_widget(_panel,Vector2(34+c*88,133+r*88 if r < 3 else 435),80)
+			w.bg.color = Color("20384c") if r < 3 else Color("2a455a")
+			w.lbl.add_theme_font_size_override("font_size",19)
+			w.sel.get_theme_stylebox("panel").border_color = GOLD
+			w.map = idx
 			_panel_slots.append(w)
-	# armor row (4 slots, static, non-interactive M10 layout-only per spec)
-	var albl := Label.new()
-	albl.text = "armor"
-	albl.position = Vector2(10, ph - 26.0)
-	albl.add_theme_font_size_override("font_size", 11)
-	albl.add_theme_color_override("font_color", Color(0.6, 0.6, 0.65))
-	albl.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_panel.add_child(albl)
+	# These four legacy slots can contain overflow from pickups.
 	for a in 4:
-		var w2 := _slot_widget(_panel, Vector2(60.0 + a * (SLOT + GAP), ph - 30.0 - SLOT * 0.1), SLOT)
-		w2["map"] = -1  # sentinel: armor slots not clickable this milestone
-		_panel_slots.append(w2)
+		var w := _slot_widget(_panel,Vector2(608+a*53,74),46)
+		w.map = 36+a
+		_panel_slots.append(w)
+	_caption("Backpack",34,81,22,Color("b4ccde")).name = "Bag"
+	_caption("Reserve",520,83,18,Color("b4ccde")).name = "Reserve"
+	_groups = {"Terrain": [],"Building": [],"Plants": [],"Tools": [],"Armor": [],"Supplies": [],"Food": []}
+	for id in range(1, Blocks.COUNT):
+		var group := "Terrain"
+		if id >= Blocks.Id.PLANKS and id < Blocks.Id.COAL_ORE: group = "Building"
+		elif id >= Blocks.Id.LOG and id < Blocks.Id.PLANKS: group = "Plants"
+		_groups[group].append(id)
+	for id in Items.catalog_ids():
+		if Items.is_block(id): continue
+		match Items.category(id):
+			"tool","weapon","placeable": _groups.Tools.append(id)
+			"armor": _groups.Armor.append(id)
+			"food": _groups.Food.append(id)
+			_: _groups.Supplies.append(id)
+	for group in _groups:
+		var b := Button.new()
+		b.position = Vector2(34 + _tabs.size()*113,76)
+		b.size = Vector2(106,42)
+		b.text = group
+		b.focus_mode = Control.FOCUS_NONE
+		b.add_theme_font_size_override("font_size",18)
+		b.pressed.connect(_choose_group.bind(group))
+		_panel.add_child(b)
+		_tabs[group] = b
+	_cursor = _slot_widget(_panel,Vector2.ZERO,62)
+	_cursor.bg.hide()
+	_cursor.lbl.add_theme_font_size_override("font_size",18)
+	_cursor.sw.z_index = 2
+	_cursor.lbl.z_index = 3
+
+func _choose_group(group: String) -> void:
+	_category = group
+	for key in _tabs:
+		_tabs[key].modulate = GOLD if key == group else Color.WHITE
+	_refresh_panel()
+
+func _hover_item() -> void:
+	var pos := _panel.get_local_mouse_position()
+	_cursor.sw.position = pos + Vector2(9,9)
+	_cursor.lbl.position = pos + Vector2(0,31)
+	var idx := _panel_slot_at(get_viewport().get_mouse_position())
+	var id := 0
+	if idx >= 0:
+		if idx < 9: id = _inv.hotbar_display()[idx].id
+		elif _inv.is_creative():
+			if idx-9 < _groups[_category].size(): id = _groups[_category][idx-9]
+		elif idx < 36: id = _inv.grid_display()[idx-9].id
+		else: id = _inv.armor_display()[idx-36].id
+	_hover.text = PlayerInventory.item_name(id).capitalize() if id > 0 else ""
+
 
 
 func _inv_paint_slot(w: Dictionary, entry: Dictionary, selected: bool) -> void:
@@ -356,6 +409,20 @@ func _tile_tex(id: int) -> Texture2D:
 		var tex: Texture2D = null
 		if id >= Blocks.COUNT and Items.exists(id):
 			tex = Items.icon(id)  # M13l: non-block item icon (null if none authored)
+		elif id == Blocks.Id.WATER:
+			var water := Image.create(16,16,false,Image.FORMAT_RGBA8)
+			water.fill(Color("2584be"))
+			for y in [2,6,10,14]:
+				water.fill_rect(Rect2i((y*3)%11,y,5,1),Color("7fdef7"))
+				water.fill_rect(Rect2i(y%9,y-1,7,1),Color("36abdc"))
+			tex = ImageTexture.create_from_image(water)
+		elif TexturesPlants.SOURCES.has(id):
+			var plant := AtlasTexture.new()
+			plant.atlas = TexturesPlants.texture()
+			var size := TexturesPlants.TILE
+			plant.region = Rect2((id-Blocks.Id.GRASS_TUFT)*size,0,size,size)
+			plant.filter_clip = true
+			tex = plant
 		elif id == Blocks.Id.LEAF:
 			tex = TexturesPBR.foliage_tex()
 		elif TexturesPBR.FACES_PBR.has(id):
@@ -386,158 +453,121 @@ func _refresh_hotbar() -> void:
 
 
 func _refresh_panel() -> void:
-	if _inv == null or _panel_slots.is_empty():
-		return
-	var grid := _inv.grid_display()      # 27 entries, inv slots 9..35
-	var hot := _inv.hotbar_display()     # 9 entries, inv slots 0..8
+	if _inv == null or _panel_slots.is_empty(): return
+	var creative := _inv.is_creative()
+	var grid := _inv.grid_display()
+	var hot := _inv.hotbar_display()
 	var armor := _inv.armor_display()
-	for r in 4:
-		for c in 9:
-			var w: Dictionary = _panel_slots[r * 9 + c]
-			var entry: Dictionary = grid[r * 9 + c] if r < 3 else hot[c]
-			_inv_paint_slot(w, entry, r == 3 and c == _inv.selected_index())
-	for a in 4:
-		var w2: Dictionary = _panel_slots[36 + a]
-		_inv_paint_slot(w2, armor[a] if a < armor.size() else {}, false)
-
+	var ids: Array = _groups[_category]
+	for w in _panel_slots:
+		var idx: int = w.map
+		if idx < 9:
+			_inv_paint_slot(w,hot[idx],idx == _inv.selected_index())
+		elif idx < 36:
+			var entry: Dictionary = grid[idx-9]
+			if creative:
+				entry = {"id":ids[idx-9],"count":1} if idx-9 < ids.size() else {}
+			_inv_paint_slot(w,entry,false)
+		else:
+			for part in ["bg","sw","lbl"]: w[part].visible = not creative
+			_inv_paint_slot(w,armor[idx-36],false)
+	_inv_paint_slot(_cursor,_held_stack,false)
 
 func is_inventory_open() -> bool:
 	return _inv_open
 
-
 func _unhandled_input(ev: InputEvent) -> void:
-	if ev is InputEventKey and ev.pressed and not ev.echo and ev.keycode == KEY_F3:
+	if not ev is InputEventKey or not ev.pressed or ev.echo: return
+	if ev.keycode == Bindings.key("debug"):
 		toggle_debug()
+	elif _inv != null and ev.keycode == Bindings.key("inventory"):
+		_toggle_inv()
+	else:
+		return
+	get_viewport().set_input_as_handled()
+
+func _input(ev: InputEvent) -> void:
+	if not _inv_open: return
+	if ev is InputEventKey:
+		if ev.pressed and not ev.echo:
+			if ev.keycode in [KEY_ESCAPE,Bindings.key("inventory")]:
+				_close_inv()
+			elif ev.keycode >= KEY_1 and ev.keycode <= KEY_9:
+				_inv.select_slot(ev.keycode-KEY_1)
+				_refresh_panel()
 		get_viewport().set_input_as_handled()
 		return
-	# ---- M10: E toggles the inventory panel; ESC closes it (swallowed so
-	# the player's ESC release-capture chain never sees it while open);
-	# while the panel is open every LMB/RMB click (press AND release — the
-	# engine sends both as separate events) is routed to slot ops and
-	# marked handled, so world_root's mine/place handlers never fire and
-	# _lmb_held can never stick true from a swallowed press.
-	if _inv == null:
-		print("HUDPATH inv-null")
+	if not ev is InputEventMouseButton or not ev.pressed: return
+	if ev.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
+		_inv.cycle_slot(-1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
+		_refresh_panel()
+		get_viewport().set_input_as_handled()
 		return
-	if ev is InputEventKey and ev.pressed and not ev.echo:
-		print("HUDPATH keypress kc=%d" % int(ev.keycode))
-		if ev.keycode == KEY_E:
-			print("HUDPATH E-branch -> toggle")
-			_toggle_inv()
-			get_viewport().set_input_as_handled()
-			return
-		if ev.keycode == KEY_ESCAPE and _inv_open:
-			_close_inv()
-			get_viewport().set_input_as_handled()
-			return
-	# NOTE: panel click-manip does NOT live here — see _input() below.
+	if ev.button_index not in [MOUSE_BUTTON_LEFT,MOUSE_BUTTON_RIGHT]: return
+	var idx := _panel_slot_at(ev.position)
+	if idx < 0: return # The veil eats outside clicks. Allow category buttons through.
+	var right: bool = ev.button_index == MOUSE_BUTTON_RIGHT
+	if _inv.is_creative():
+		if idx < 9:
+			_inv.select_slot(idx)
+			if right: _inv.reset_pick()
+		elif idx-9 < _groups[_category].size():
+			_inv.pick(_groups[_category][idx-9])
+	else:
+		_held_stack = _inv.op_slot(idx,_held_stack,int(right))
+	_refresh_panel()
+	_refresh_hotbar()
+	get_viewport().set_input_as_handled()
 
-
-## Panel/hotbar click-manip lives in _input (FIRING ORDER + SWALLOW):
-## _panel is MOUSE_FILTER_STOP, so clicks landing on it never reach
-## _unhandled_input (world mine/place can't fire while the panel is up —
-## the swallow is the FEATURE). Children are IGNORE, so we receive the
-## events here via the panel's own gui_input; the bottom HOTBAR STRIP
-## (MC lets you manipulate it while the panel is open) is hit-tested in
-## _input directly and marked handled.
-func _input(ev: InputEvent) -> void:
-	## NO dedup guard here anymore (full-stack forensics 11-21 00:25-00:41):
-	## parse_input_event delivers EXACTLY ONE copy per pass (_input once,
-	# _unhandled_input once) — every "ghost duplicate" this guard was
-	# built for was the guard colliding with the OTHER pass's stamp on
-	# the same real event in the same frame. A _dedup shared across both
-	# passes devours its own events; the engine never doubles.
-
-	if _inv_open and ev is InputEventMouseButton and (ev.button_index == MOUSE_BUTTON_LEFT or ev.button_index == MOUSE_BUTTON_RIGHT):
-		var btn := 0 if ev.button_index == MOUSE_BUTTON_LEFT else 1
-		if ev.pressed:
-			var slot := -1
-			if _panel.get_global_rect().has_point(ev.position):
-				slot = _panel_slot_at(ev.position)
-			else:
-				slot = _hotbar_slot_at(ev.position)
-			if slot >= 0:
-				_drag_slot = slot
-				_held_stack = _inv.op_slot(slot, _held_stack, btn)
-				_refresh_panel()
-				_refresh_hotbar()
-				get_viewport().set_input_as_handled()
-		elif ev.button_index == MOUSE_BUTTON_LEFT and _drag_slot >= 0:
-			_drag_slot = -1  # release after an LMB drag: cursor stays on pointer (MC behavior)
-			get_viewport().set_input_as_handled()
-
-
-## Bottom hotbar strip hit-test (panel-open only calls this): the strip's
-## slots duplicate hotbar indices 0..8 (MC-legal to click while open).
-func _hotbar_slot_at(gp: Vector2) -> int:
-	if _hot_root == null:
-		return -1
-	var local := gp - _hot_root.global_position
-	for i in _hot_slots.size():
-		var bg: ColorRect = _hot_slots[i]["bg"]
-		if Rect2(bg.position, bg.size).has_point(local):
-			return i
-	return -1
-
-
-## Test-facing: units riding the cursor stack (0 when empty). Public on
-## purpose — the M10 smoke asserts the pick actually LEFT the strip.
 func held_total() -> int:
-	return int(_held_stack.get("count", 0)) if not _held_stack.is_empty() else 0
-
+	return int(_held_stack.get("count",0))
 
 func _toggle_inv() -> void:
-	print("HUDPATH toggle start open_state=%s panel=%s" % [str(_inv_open), str(_panel != null)])
 	if _inv_open:
 		_close_inv()
-	else:
-		_inv_open = true
-		_panel.visible = true
-		for b in _cross_bars:
-			b.visible = false  # panel is translucent; the + must not bleed through
-		_held_stack = {}
-		_refresh_panel()
-		if player != null and player.has_method("release_capture"):
-			player.release_capture()  # free the cursor; next world click re-arms (M4 law)
-		print("M10_INV open")
-
+		return
+	_inv_open = true
+	_veil.show()
+	_panel.show()
+	_hot_root.hide()
+	get_node("Root2D").hide()
+	var creative := _inv.is_creative()
+	_heading.text = "Creative" if creative else "Inventory"
+	_hint.text = "Choose a slot, then an item.   Right-click slot to reset.   Esc to close" if creative else "Left click   Move stack          Right click   Split / place one          Esc   Close"
+	for b in _tabs.values(): b.visible = creative
+	_panel.get_node("Bag").visible = not creative
+	_panel.get_node("Reserve").visible = not creative
+	_choose_group(_category)
+	if player != null:
+		player.inventory_open = true
+		_was_captured = player.captured()
+		player.release_capture()
+	if world != null:
+		world._lmb_held = false
+		world._rmb_held = false
 
 func _close_inv() -> void:
-	_inv_open = false
-	_panel.visible = false
-	for b in _cross_bars:
-		b.visible = true
 	if not _held_stack.is_empty():
-		# Held cursor stack on close: merge into the FIRST partial same-item
-		# stack if one exists, else swap into the first empty slot (single
-		# op_slot call — held is a local copy, sweeping every slot would
-		# duplicate it: caught in review). Inventory full => the stack
-		# vanishes (documented M10 simplification, no ground refund yet).
-		var disp: Array = _inv.hotbar_display() + _inv.grid_display() + _inv.armor_display()
-		var empty_i := -1
-		var merge_i := -1
-		for i in disp.size():
-			var e: Dictionary = disp[i]
-			if e.is_empty():
-				if empty_i < 0:
-					empty_i = i
-			elif int(e.get("id", 0)) == int(_held_stack.get("id", 0)) and int(e.get("count", 0)) < PlayerInventory.MAX_STACK:
-				if merge_i < 0:
-					merge_i = i
-		if merge_i >= 0:
-			_inv.op_slot(merge_i, _held_stack, 0)
-		elif empty_i >= 0:
-			_inv.op_slot(empty_i, _held_stack, 0)
-		else:
-			print("M10_INV lost held stack id=%d n=%d (inv full)" % [int(_held_stack.get("id", 0)), int(_held_stack.get("count", 0))])
-	_held_stack = {}
+		var added := _inv.add(_held_stack.id,_held_stack.count)
+		_held_stack.count -= added
+		if _held_stack.count > 0:
+			_hint.text = "No space left. Place the held items before closing."
+			_refresh_panel()
+			return
+		_held_stack = {}
+	_inv_open = false
+	_panel.hide()
+	_veil.hide()
+	get_node("Root2D").show()
+	_hot_root.show()
 	_inv.mark_dirty()
 	_refresh_hotbar()
-	print("M10_INV close")
+	if player != null: player.inventory_open = false
+	if _was_captured and player != null:
+		player.resume_capture()
 
 
-## Panel-local coords -> inventory slot index (-1 = no slot / armor /
-## outside). Uses the slot widgets' own bg geometry: robust to resize.
+
 func _panel_slot_at(gp: Vector2) -> int:
 	# Panel nodes are in the panel's DESIGN space; _panel.scale s (11-21 UI
 	# auto-shrink) sits between screen px and layout px. Inverting the node
@@ -545,7 +575,7 @@ func _panel_slot_at(gp: Vector2) -> int:
 	# screen click exactly into that space — hand-comparing raw px would
 	# hit the wrong slots at s<1.
 	var local: Vector2 = _panel.get_global_transform().affine_inverse() * gp
-	for i in 36:  # clickable rows only (36..39 = armor, map=-1)
+	for i in (36 if _inv.is_creative() else 40):
 		var w: Dictionary = _panel_slots[i]
 		var bg: ColorRect = w["bg"]
 		if Rect2(bg.position, bg.size).has_point(local):
@@ -580,6 +610,7 @@ func _process(delta: float) -> void:
 	_update_highlight()
 	_update_loading()
 	_update_top_hud()
+	if _inv_open: _hover_item()
 	if _mode_toast_t > 0.0:
 		_mode_toast_t -= delta
 		if _mode_toast_t <= 0.0:
@@ -745,7 +776,7 @@ func set_creative_state(on: bool, toast: bool) -> void:
 	if _mode_label == null:
 		return
 	if toast:
-		_mode_label.text = "Creative mode ON" if on else "Creative mode OFF"
+		_mode_label.text = "Creative   /   %s opens catalog" % OS.get_keycode_string(Bindings.key("inventory")) if on else "Survival"
 		_mode_label.visible = true
 		_mode_toast_t = 2.0
 	else:

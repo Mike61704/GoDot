@@ -41,7 +41,7 @@ func _process(_dt: float) -> void:
 	# UI-actually-PAINTED geometry proof (the bug this gate shipped once:
 	# anchors collapsed to 0x0 under the Node2D parent and the "capture"
 	# was a clear-color gray with every widget off-screen).
-	var box := menu.find_child("CenterBox", true, false) as Control
+	var box := menu.find_child("MainButtons", true, false) as Control
 	var btn := menu.find_child("SinglePlayerButton", true, false) as Control
 	if box == null or btn == null or box.size.x < 400.0 \
 			or btn.global_position.y < 0.0 or btn.global_position.y > menu.size.y \
@@ -52,7 +52,7 @@ func _process(_dt: float) -> void:
 		get_tree().quit(1)
 		return
 	# M6c pixel contract (computed on the SAME Image that gets saved, so
-	# the gate and the evidence can never disagree): the photographic
+	# the gate and the evidence can never disagree): the animated
 	# backdrop must paint (uniq > 800 — the pre-M6 flat-navy field was the
 	# era's tell), and the frame must be full-bleed (zero all-black rows
 	# or columns; the old pillarbox scare, now an assertion not folklore).

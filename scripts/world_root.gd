@@ -2714,20 +2714,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			_inventory.select_slot(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_G:
+		elif event.keycode == Bindings.key("creative"):
 			_inventory.set_creative(not _inventory.is_creative())
 			print("WR M10_CREATIVE now=%s" % str(_inventory.is_creative()))
 			if hud != null and hud.has_method("set_creative_state"):
 				hud.set_creative_state(_inventory.is_creative(), true)  # M13j: toast + indicator
 			_inventory.mark_dirty()
 			get_viewport().set_input_as_handled()
-		elif event.keycode == KEY_T:
+		elif event.keycode == Bindings.key("torch"):
 			# M13l-G: the torch is a non-block ITEM now (was Blocks.Id.TORCH).
 			# Test-grant one. Already holding one -> T selects an empty slot
 			# to hide it (item kept); otherwise add a torch + select it. Toggles
 			# the held-torch view so Mike can A/B the warm light against no light.
 			var tid := Items.find_entity("torch")
-			if _inventory.selected_id() == tid:
+			if _inventory.is_creative():
+				_inventory.pick(0 if _inventory.selected_id() == tid else tid)
+			elif _inventory.selected_id() == tid:
 				var fe := _inventory.first_empty_slot()
 				if fe >= 0:
 					_inventory.select_slot(fe)

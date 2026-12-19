@@ -56,6 +56,21 @@ func _path() -> String:
 var _slots: Array[Dictionary] = []
 var _selected := 0
 var _creative := false
+# Unassigned Creative slots mirror the player's normal hotbar until customized.
+var _picks := {}
+
+
+func reset_pick() -> void:
+	if not _creative: return
+	_picks.erase(_selected)
+	_dirty = true
+
+
+func pick(id: int) -> void:
+	if not _creative: return
+	if id == 0 or Items.is_block(id) or Items.is_item(id):
+		_picks[_selected] = id
+	_dirty = true
 var _dirty := false
 
 
@@ -155,12 +170,14 @@ func consume_place(id: int) -> bool:
 func selected_id() -> int:
 	if _selected < 0 or _selected >= HOTBAR_SIZE:
 		return 0
+	if _creative and _picks.has(_selected): return _picks[_selected]
 	return int(_slots[_selected].get("id", 0))
 
 
 func selected_count() -> int:
 	if _selected < 0 or _selected >= HOTBAR_SIZE:
 		return 0
+	if _creative and _picks.has(_selected): return int(_picks[_selected] > 0)
 	return int(_slots[_selected].get("count", 0))
 
 
@@ -283,6 +300,9 @@ func is_creative() -> bool:
 func hotbar_display() -> Array:
 	var out: Array = []
 	for i in HOTBAR_SIZE:
+		if _creative and _picks.has(i):
+			out.append({"id": _picks[i], "count": int(_picks[i] > 0)})
+			continue
 		out.append({"id": int(_slots[i].get("id", 0)), "count": int(_slots[i].get("count", 0))})
 	return out
 
@@ -361,12 +381,13 @@ func save_data() -> Dictionary:
 			slots_out.append({"i": i, "id": int(s["id"]), "n": int(s["count"])})
 	# M13l-F (t_0bc69b33): payload v2 -- slot id 15 is PLANKS now. v1 payloads
 	# (torch era) stored the torch as block id 15; load_data remaps ONLY v1.
-	return {"v": 2, "sel": _selected, "creative": _creative, "slots": slots_out}
+	return {"v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate()}
 
 
 func load_data(d: Dictionary) -> void:
 	_reset_slots()
 	_creative = false
+	_picks.clear()
 	if d.is_empty():
 		return
 	var ver := int(d.get("v", 0))
@@ -374,6 +395,13 @@ func load_data(d: Dictionary) -> void:
 		return  # unknown version: fresh start (documented policy)
 	_selected = clampi(int(d.get("sel", 0)), 0, HOTBAR_SIZE - 1)
 	_creative = bool(d.get("creative", false))
+	var picks = d.get("picks", {})
+	if picks is Dictionary:
+		for slot in picks:
+			if not str(slot).is_valid_int(): continue
+			var id := int(picks[slot])
+			if int(slot) in range(HOTBAR_SIZE) and (id == 0 or Items.is_block(id) or Items.is_item(id)):
+				_picks[int(slot)] = id
 	for entry in d.get("slots", []):
 		if not (entry is Dictionary):
 			continue

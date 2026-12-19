@@ -51,6 +51,13 @@ static func _ensure() -> void:
 	dir.list_dir_end()
 
 
+static func catalog_ids() -> Array:
+	_ensure()
+	var ids := _meta.keys()
+	ids.sort()
+	return ids
+
+
 static func exists(id: int) -> bool:
 	_ensure()
 	return _meta.has(id)

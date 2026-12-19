@@ -14,7 +14,7 @@ extends SceneTree
 ## the test only records that fact and re-asserts it is unchanged after.
 ##
 ## Assert surface (mirrors scripts/menu.gd docs):
-##   TitleLabel == "GoDot"; the four main buttons exist with their texts;
+##   TitleLabel == "VoxelCraft"; the four main buttons exist with their texts;
 ##   MultiplayerButton.disabled == true AND tooltip == "coming later"
 ##   (zero networking is the M6 contract); SeedInput default == "1337" ==
 ##   str(WorldConfig.DEFAULT_SEED); the settings panel's control names all
@@ -70,8 +70,8 @@ class RunDriver extends Node:
 
 		# --- main view contract -----------------------------------------
 		var title := m.find_child("TitleLabel", true, false) as Label
-		if title == null or title.text != "GoDot":
-			host._fail("TitleLabel missing or text='%s' (want GoDot)" % str(title))
+		if title == null or title.text != "VoxelCraft":
+			host._fail("TitleLabel missing or text='%s' (want VoxelCraft)" % str(title))
 			return
 		checks += 1
 		for spec in [
@@ -224,14 +224,13 @@ class RunDriver extends Node:
 				str(verl.text) if verl != null else "null", String(m.VERSION_STRING)])
 			return
 		checks += 1
-		var bdx := m.find_child("Backdrop", true, false) as TextureRect
-		if bdx == null or bdx.texture == null:
-			host._fail("Backdrop missing or textureless (assets/menu_bg.png not loading)")
+		var bdx := m.find_child("Backdrop", true, false) as Node3D
+		if bdx == null or bdx.find_children("*","MultiMeshInstance3D",true,false).size() != 2:
+			host._fail("Missing live valley or clouds")
 			return
 		checks += 1
-		var bix := m.find_child("BlockIcon", true, false) as TextureRect
-		if bix == null or bix.texture == null:
-			host._fail("BlockIcon missing or textureless (assets/block_icon.png not loading)")
+		if m.find_child("ControlsTab",true,false) == null:
+			host._fail("Missing key bindings")
 			return
 		checks += 1
 		if m.theme == null:

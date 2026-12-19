@@ -1,58 +1,9 @@
 class_name GameMenu
 extends Control
-## M6 main menu (t_ee253a23) + M6c professional polish (t_0949d991):
-## pre-rendered backdrop with a slow drift tween, the GoDot wordmark in a
-## pixel font with outline+shadow beside a block icon, a dark StyleBox theme
-## with accent hovers, styled tooltips, a version string, settings-panel
-## section headers / live readouts / active-preset highlight, and hover/click
-## AudioStreamPlayer stubs (M8 replaces the procedural blips with the pack).
-##
-## Built entirely in code (GameHUD pattern: no per-widget tscn uid churn),
-## so the HEADLESS ASSERT SURFACE is the node names below — tests/menu_test.gd
-## pins them. Renaming any of these breaks the MENU_OK gate:
-##   TitleLabel ("GoDot"), SinglePlayerButton, MultiplayerButton
-##   (disabled, tooltip "coming later" — ZERO networking, it is a roadmap
-##   label), SettingsButton, QuitButton, SeedInput (default "1337"),
-##   StartButton, SPBackButton, SavesList, SettingsBackButton,
-##   SensSlider, FovSlider, ViewDistSlider, FullscreenToggle,
-##   TexturesToggle, FogToggle, FogDensitySlider, SkyToggle,
-##   PresetFastButton, PresetBalancedButton, PresetPrettyButton.
-## M6c adds (pinned by the NEW menu_test checks): Backdrop, BackdropScrim,
-##   BlockIcon, WordmarkRow, VersionLabel, HoverSfx, ClickSfx,
-##   PlayerGroupLabel, GraphicsGroupLabel, PresetLabel, <Slider>Value labels.
-##
-## SEED MECHANISM (the M7+saves contract, see docs/M6_HANDOFF.md): Start
-## calls WorldConfig.set_world(seed) — a process-global static pair
-## (seed, save_root) that WorldRoot resolves at _ready (its world_seed/
-## save_root exports still WIN when explicitly set, the WorldConfig
-## convention tests rely on). No autoloads; scene change keeps statics.
-##
-## ESC from in-game lands here via WorldRoot.return_to_menu() AFTER the
-## dirty-region flush (same seed-scoped paths), so _refresh_saves() below
-## reflects the just-saved world on the next panel open.
-##
-## BACKDROP = res://assets/menu_bg.png: a PRE-RENDERED world still captured
-## by tests/backdrop_capture.tscn at Pretty settings (M6c card: live 3D
-## behind the menu is deliberately deferred to M7). freeze_backdrop=true
-## (set by tests/menu_capture.gd before add_child) pins the drift pose so the
-## capture png stays byte-stable across runs.
-##
-## SOUND HOOKS (M8 contract, docs/M6_HANDOFF.md): HoverSfx / ClickSfx are
-## AudioStreamPlayers on this node carrying tiny PROCEDURAL blips generated
-## in _build_sfx() (no asset, no license). M8 (t_126988be) replaces
-## .stream with the CC0 pack's ui_hover / ui_click samples and adds audio/*
-## volume rows to SettingsStore.DEFAULTS — node names and wiring stay.
-##
-## MENU_BOOT_MS is printed on the FIRST _process tick after _init: the
-## main-scene-tree boot interval (instantiate -> first idle frame), the
-## only engine phase M6 controls. Budget <= 500 ms, asserted by the
-## windowed gate (tests/menu_capture.tscn prints it every capture run).
-
+## Live valley and responsive title, world picker and settings.
 const WORLD_SCENE := "res://scenes/world.tscn"
-const VERSION_STRING := "v0.6-m6c"
+const VERSION_STRING := "VoxelCraft   /   Development build"
 
-const BACKDROP_PATH := "res://assets/menu_bg.png"
-const BLOCK_ICON_PATH := "res://assets/block_icon.png"
 const WORDMARK_FONT_PATH := "res://assets/fonts/PressStart2P-Regular.ttf"
 
 # panel-internal UI ranges (the VALUE semantics live in SettingsStore keys)
@@ -80,14 +31,13 @@ var last_boot_ms := -1          # MENU_BOOT_MS value printed this process
 var freeze_backdrop := false    # capture harness pins the drift pose
 var _t_init := 0
 var _boot_printed := false
-var _drift_started := false
+
 
 var main_box: VBoxContainer
 var single_panel: VBoxContainer
 var settings_panel: VBoxContainer
 var seed_input: LineEdit
 var saves_list: ItemList
-var backdrop: TextureRect
 var hover_sfx: AudioStreamPlayer
 var click_sfx: AudioStreamPlayer
 var _save_seeds: Array = []     # parallel to SavesList rows (-1 = note row)
@@ -126,10 +76,6 @@ func _process(_dt: float) -> void:
 	var vs := get_viewport().get_visible_rect().size
 	if size != vs and not (get_parent() is Container) and not (get_parent() is Control):
 		size = vs
-	if backdrop != null and not freeze_backdrop and not _drift_started \
-			and backdrop.size.x > 100.0:
-		_drift_started = true
-		_start_backdrop_drift()
 	if not _boot_printed:
 		_boot_printed = true
 		last_boot_ms = Time.get_ticks_msec() - _t_init
@@ -153,19 +99,14 @@ func _flat(sb_bg: Color, border: Color, radius: int, pad: float) -> StyleBoxFlat
 
 func _build_theme() -> void:
 	var t := Theme.new()
-	var f: Font = null
-	if ResourceLoader.exists(WORDMARK_FONT_PATH):
-		f = load(WORDMARK_FONT_PATH)
-		if f != null:
-			t.default_font = f
-			t.default_font_size = 16
+	t.default_font_size = 20
 	# --- Button: dark plate, amber edge on hover (the card's "accent hover")
-	var sb_n := _flat(PLATE, Color(0.28, 0.32, 0.42), 3, 18.0)
-	var sb_h := _flat(PLATE_HOVER, ACCENT, 3, 18.0)
-	var sb_p := _flat(PLATE_PRESS, ACCENT, 3, 18.0)
-	var sb_d := _flat(Color(0.10, 0.11, 0.14, 0.72), Color(0.22, 0.24, 0.28), 3, 18.0)
+	var sb_n := _flat(PLATE, Color(0.28, 0.32, 0.42), 5, 9.0)
+	var sb_h := _flat(PLATE_HOVER, ACCENT, 5, 9.0)
+	var sb_p := _flat(PLATE_PRESS, ACCENT, 5, 9.0)
+	var sb_d := _flat(Color(0.10, 0.11, 0.14, 0.72), Color(0.22, 0.24, 0.28), 5, 9.0)
 	# active-preset plate: filled accent border + faint accent wash
-	_sb_btn_accent = _flat(Color(0.16, 0.13, 0.07, 0.95), ACCENT, 3, 18.0)
+	_sb_btn_accent = _flat(Color(0.16, 0.13, 0.07, 0.95), ACCENT, 5, 9.0)
 	_sb_btn_accent.set_border_width_all(2)
 	var sb_f := StyleBoxFlat.new()
 	sb_f.draw_center = false
@@ -186,7 +127,7 @@ func _build_theme() -> void:
 	t.set_color("font_pressed_color", "Button", ACCENT)
 	t.set_color("font_disabled_color", "Button", Color(0.45, 0.47, 0.52))
 	t.set_color("font_focus_color", "Button", INK_TEXT)
-	t.set_font_size("font_size", "Button", 18)
+	t.set_font_size("font_size", "Button", 21)
 	# --- LineEdit
 	t.set_stylebox("normal", "LineEdit", _flat(Color(0.07, 0.08, 0.11, 0.95), Color(0.30, 0.34, 0.42), 3, 10.0))
 	t.set_stylebox("focus", "LineEdit", _flat(Color(0.07, 0.08, 0.11, 0.98), ACCENT, 3, 10.0))
@@ -212,7 +153,13 @@ func _build_theme() -> void:
 		t.set_stylebox(nm, "CheckBox", csb)
 	t.set_color("font_color", "CheckBox", INK_TEXT)
 	t.set_color("font_hover_color", "CheckBox", Color(1.0, 0.80, 0.45))
-	t.set_font_size("font_size", "CheckBox", 16)
+	t.set_font_size("font_size", "CheckBox", 19)
+	for state in ["checked","unchecked"]:
+		var marker := Image.create(18,18,false,Image.FORMAT_RGBA8)
+		marker.fill(ACCENT if state == "checked" else INK_DIM)
+		marker.fill_rect(Rect2i(2,2,14,14),PLATE)
+		if state == "checked": marker.fill_rect(Rect2i(4,4,10,10),ACCENT)
+		t.set_icon(state,"CheckBox",ImageTexture.create_from_image(marker))
 	# --- HSlider: dark groove + accent fill
 	var gs := StyleBoxFlat.new()
 	gs.bg_color = Color(0.10, 0.11, 0.15, 0.9)
@@ -238,136 +185,175 @@ func _build_theme() -> void:
 	for lb in ["TooltipLabel", "Label"]:
 		t.set_color("font_color", lb, INK_TEXT)
 	t.set_font_size("font_size", "TooltipLabel", 14)
-	if f != null:
-		t.set_font("font", "TooltipLabel", f)
 	theme = t
 
 
 # ---- layout ---------------------------------------------------------------
 
+var stage: Control
+var card: Panel
+var pages: VBoxContainer
+var key_page: VBoxContainer
+var controls_tab: Button
+var graphics_tab: Button
+var pending := ""
+var key_buttons := {}
+var key_hint: Label
+
 func _build_layout() -> void:
-	set_anchors_preset(Control.PRESET_FULL_RECT)
-	var bg := ColorRect.new()
-	bg.name = "Background"
-	bg.color = Color(0.05, 0.06, 0.09)
-	bg.set_anchors_preset(Control.PRESET_FULL_RECT)
-	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(bg)
-	# M6c backdrop: pre-rendered scenic still, overscanned ~3% so the slow
-	# drift tween can float without ever exposing an edge (M7 may replace
-	# this with the live streaming world; the TextureRect just loses its
-	# source at that point).
-	if ResourceLoader.exists(BACKDROP_PATH):
-		var bd := TextureRect.new()
-		bd.name = "Backdrop"
-		bd.texture = load(BACKDROP_PATH)
-		bd.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-		bd.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_COVERED
-		# Project default filter is NEAREST (pixel-art game). A photographic
-		# 2880x1920 still downscaled into the window goes to hell with
-		# NEAREST aliasing, so this ONE texture overrides: linear + mips.
-		bd.texture_filter = CanvasItem.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS
-		bd.mouse_filter = Control.MOUSE_FILTER_IGNORE
-		bd.set_anchors_preset(Control.PRESET_FULL_RECT)
-		bd.offset_left = -48.0
-		bd.offset_right = 48.0
-		bd.offset_top = -27.0
-		bd.offset_bottom = 27.0
-		add_child(bd)
-		backdrop = bd
-	# scrim: keeps button text readable no matter how bright the still is
-	var scrim := ColorRect.new()
-	scrim.name = "BackdropScrim"
-	scrim.color = Color(0.02, 0.03, 0.06, 0.60)
-	scrim.set_anchors_preset(Control.PRESET_FULL_RECT)
-	scrim.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(scrim)
-	var box := VBoxContainer.new()
-	box.name = "CenterBox"
-	box.set_anchors_preset(Control.PRESET_CENTER)
-	box.offset_left = -280.0
-	box.offset_right = 280.0
-	box.offset_top = -340.0
-	box.offset_bottom = 340.0
-	box.add_theme_constant_override("separation", 12)
-	add_child(box)
-	# wordmark row: block icon + title share a centered HBox (icon from
-	# assets/block_icon.png, baked NEAREST from the atlas tile — the pixel
-	# font at the same weight would otherwise look top-heavy)
-	var wrow := HBoxContainer.new()
-	wrow.name = "WordmarkRow"
-	wrow.alignment = BoxContainer.ALIGNMENT_CENTER
-	wrow.add_theme_constant_override("separation", 14)
-	box.add_child(wrow)
-	var icon := TextureRect.new()
-	icon.name = "BlockIcon"
-	if ResourceLoader.exists(BLOCK_ICON_PATH):
-		icon.texture = load(BLOCK_ICON_PATH)
-	icon.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	icon.stretch_mode = TextureRect.STRETCH_KEEP
-	icon.custom_minimum_size = Vector2(64, 64)
-	icon.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
-	icon.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	wrow.add_child(icon)
-	var title := Label.new()
-	title.name = "TitleLabel"
-	title.text = "GoDot"
-	var ls := LabelSettings.new()
-	ls.font_size = 46
-	ls.font_color = Color(0.96, 0.90, 0.78)
-	if ResourceLoader.exists(WORDMARK_FONT_PATH):
-		ls.font = load(WORDMARK_FONT_PATH)
-	ls.outline_size = 8
-	ls.outline_color = Color(0.04, 0.05, 0.08, 0.95)
-	ls.shadow_size = 6
-	ls.shadow_offset = Vector2(4, 6)
-	ls.shadow_color = Color(0.0, 0.0, 0.0, 0.55)
-	title.label_settings = ls
-	title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	wrow.add_child(title)
-	var sub := Label.new()
-	sub.name = "SubtitleLabel"
-	sub.text = "streamed voxel sandbox"
-	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	sub.add_theme_color_override("font_color", INK_DIM)
-	sub.add_theme_constant_override("outline_size", 4)
-	sub.add_theme_color_override("font_outline_color", Color(0.04, 0.05, 0.08, 0.9))
-	box.add_child(sub)
-	box.add_child(_spacer(22))
+	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	var valley := preload("res://scripts/menu_valley.gd").new()
+	valley.name = "Backdrop"
+	valley.frozen = freeze_backdrop
+	add_child(valley)
+	var shade := TextureRect.new()
+	shade.name = "BackdropScrim"
+	var grad := GradientTexture2D.new()
+	grad.gradient = Gradient.new()
+	grad.gradient.colors = PackedColorArray([Color("091828d6"),Color("0c1f3600")])
+	grad.fill_to = Vector2(.75,0)
+	shade.texture = grad
+	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
+	add_child(shade)
+	stage = Control.new()
+	stage.size = Vector2(1200,700)
+	add_child(stage)
 	main_box = VBoxContainer.new()
 	main_box.name = "MainButtons"
-	box.add_child(main_box)
-	single_panel = VBoxContainer.new()
-	single_panel.name = "SinglePlayerPanel"
-	box.add_child(single_panel)
-	settings_panel = VBoxContainer.new()
-	settings_panel.name = "SettingsPanel"
-	box.add_child(settings_panel)
-	# version string bottom-left (M6c card)
+	main_box.position = Vector2(42,118)
+	main_box.size = Vector2(484,460)
+	main_box.add_theme_constant_override("separation",14)
+	stage.add_child(main_box)
+	var title := Label.new()
+	title.name = "TitleLabel"
+	title.text = "VoxelCraft"
+	title.add_theme_font_override("font",load(WORDMARK_FONT_PATH))
+	title.add_theme_font_size_override("font_size", 48)
+	title.add_theme_color_override("font_color",Color("fff4cc"))
+	title.add_theme_color_override("font_outline_color",Color("152736"))
+	title.add_theme_constant_override("outline_size",9)
+	title.add_theme_color_override("font_shadow_color",Color("132130"))
+	title.add_theme_constant_override("shadow_offset_y",7)
+	title.add_theme_constant_override("shadow_outline_size",5)
+	main_box.add_child(title)
+	main_box.add_child(_spacer(22))
 	var ver := Label.new()
 	ver.name = "VersionLabel"
 	ver.text = VERSION_STRING
-	ver.add_theme_font_size_override("font_size", 14)
-	ver.add_theme_color_override("font_color", Color(0.55, 0.58, 0.66, 0.9))
-	ver.set_anchors_preset(Control.PRESET_BOTTOM_LEFT)
-	ver.offset_left = 18.0
-	ver.offset_top = -36.0
-	ver.offset_right = 240.0
-	ver.offset_bottom = -14.0
-	ver.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	add_child(ver)
+	ver.position = Vector2(42,646)
+	ver.add_theme_color_override("font_color",Color("c3d4df"))
+	stage.add_child(ver)
+	card = Panel.new()
+	card.position = Vector2(168,22)
+	card.size = Vector2(864,656)
+	var frame := _flat(Color("102232fa"),Color("547184"),8,0)
+	frame.shadow_size = 18
+	frame.shadow_color = Color("00000066")
+	card.add_theme_stylebox_override("panel",frame)
+	stage.add_child(card)
+	pages = VBoxContainer.new()
+	pages.position = Vector2(34,24)
+	pages.size = Vector2(796,606)
+	pages.add_theme_constant_override("separation",12)
+	card.add_child(pages)
+	single_panel = VBoxContainer.new()
+	single_panel.name = "SinglePlayerPanel"
+	single_panel.add_theme_constant_override("separation",15)
+	pages.add_child(single_panel)
+	settings_panel = VBoxContainer.new()
+	settings_panel.name = "SettingsPanel"
+	settings_panel.add_theme_constant_override("separation",7)
+	key_page = VBoxContainer.new()
+	key_page.add_theme_constant_override("separation",12)
+	resized.connect(_fit)
+	_fit()
 
+func _fit() -> void:
+	var factor := minf(size.x / stage.size.x, size.y / stage.size.y)
+	stage.scale = Vector2.ONE * factor
+	stage.position = (size-stage.size*factor)*.5
 
-func _start_backdrop_drift() -> void:
-	# ~26 s in / ~26 s out infinite sine zoom: slow, non-repetitive-feeling,
-	# zero per-frame code. Captures freeze it (see freeze_backdrop).
-	backdrop.pivot_offset = backdrop.size * 0.5
-	var tw := backdrop.create_tween()
-	tw.set_loops()
-	tw.tween_property(backdrop, "scale", Vector2(1.055, 1.055), 26.0) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
-	tw.tween_property(backdrop, "scale", Vector2.ONE, 26.0) \
-		.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+func _tabs() -> void:
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation",12)
+	pages.add_child(tabs)
+	graphics_tab = _mk_button(tabs,"GraphicsTab","Game & graphics")
+	controls_tab = _mk_button(tabs,"ControlsTab","Key bindings")
+	graphics_tab.pressed.connect(_switch.bind(false))
+	controls_tab.pressed.connect(_switch.bind(true))
+	pages.add_child(settings_panel)
+	pages.add_child(key_page)
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation",18)
+	grid.add_theme_constant_override("v_separation",9)
+	key_page.add_child(grid)
+	for a in Bindings.ACTIONS:
+		var label := Label.new()
+		label.text = Bindings.ACTIONS[a][0]
+		label.size_flags_horizontal = SIZE_EXPAND_FILL
+		grid.add_child(label)
+		var b := _mk_button(grid,"Bind_"+a,"")
+		b.custom_minimum_size = Vector2(139,42)
+		b.size_flags_horizontal = SIZE_FILL
+		b.clip_text = true
+		key_buttons[a] = b
+		b.pressed.connect(_listen.bind(a))
+	key_hint = Label.new()
+	key_hint.add_theme_color_override("font_color",ACCENT)
+	key_page.add_child(key_hint)
+	var fixed := Label.new()
+	fixed.text = "Left click   Mine / move stack       Right click   Place / split stack\n1-9 or wheel   Hotbar       Arrows   Move       Home / End / PgUp / PgDn   Look\nEsc   Close inventory / release mouse / save and exit     X   Dig probe"
+	fixed.add_theme_font_size_override("font_size",17)
+	fixed.add_theme_color_override("font_color",Color("bed2e2"))
+	key_page.add_child(fixed)
+	_mk_button(key_page,"ResetKeys","Restore default keys").pressed.connect(_reset_keys)
+	var back := _mk_button(pages, "SettingsBackButton", "Back")
+	back.pressed.connect(show_main)
+
+func _switch(keys: bool) -> void:
+	_listen("")
+	settings_panel.visible = not keys
+	key_page.visible = keys
+	for b in [graphics_tab,controls_tab]:
+		if (b == controls_tab) == keys:
+			b.add_theme_stylebox_override("normal",_sb_btn_accent)
+		else:
+			b.remove_theme_stylebox_override("normal")
+
+func _listen(action: String) -> void:
+	pending = action
+	for a in key_buttons:
+		key_buttons[a].text = "Press key" if a == action else OS.get_keycode_string(Bindings.key(a))
+	key_hint.text = "Choose a key to change its binding." if action == "" else "Press a new key or Esc to cancel."
+
+func _reset_keys() -> void:
+	var edits := {}
+	for a in Bindings.ACTIONS: edits[a] = Bindings.ACTIONS[a][1]
+	_save_keys(edits)
+
+func _save_keys(edits: Dictionary) -> void:
+	var ok := Bindings.save(edits)
+	_listen("")
+	if not ok: key_hint.text = "Could not save your bindings."
+
+func _input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo: return
+	if pending != "":
+		get_viewport().set_input_as_handled()
+		if event.keycode == KEY_ESCAPE:
+			_listen("")
+			return
+		var why := Bindings.conflict(pending,event.keycode)
+		if why != "":
+			key_hint.text = why + ". Try another key or Esc."
+			return
+		_save_keys({pending:event.keycode})
+	elif event.keycode == KEY_ESCAPE and card.visible:
+		get_viewport().set_input_as_handled()
+		show_main()
+
 
 
 func _spacer(h: float) -> Control:
@@ -380,6 +366,19 @@ func _mk_button(parent: Node, btn_name: String, label: String) -> Button:
 	var b := Button.new()
 	b.name = btn_name
 	b.text = label
+	b.size_flags_horizontal = SIZE_EXPAND_FILL
+	b.custom_minimum_size.y = 44
+	if parent == main_box:
+		b.custom_minimum_size.y = 68
+		b.add_theme_font_size_override("font_size",26)
+		if btn_name == "SinglePlayerButton":
+			for state in ["normal","pressed","hover"]:
+				var fill := Color("ffcf64") if state == "hover" else Color("ffb641")
+				var style := _flat(fill, Color("c27623"),5,12)
+				style.border_width_bottom = 5 if state != "pressed" else 1
+				b.add_theme_stylebox_override(state,style)
+			for c in ["font_color","font_focus_color","font_pressed_color","font_hover_color"]:
+				b.add_theme_color_override(c,Color("212834"))
 	parent.add_child(b)
 	# M8 sound hook: hover/click stubs play first, the caller's action
 	# connects after. Hidden panels never emit mouse_entered, so no stray
@@ -465,23 +464,24 @@ func _build_main() -> void:
 	qb.pressed.connect(_on_quit_pressed)
 
 
-func show_main() -> void:
-	main_box.visible = true
-	single_panel.visible = false
-	settings_panel.visible = false
+func _view(home: bool, worlds: bool) -> void:
+	stage.get_node("VersionLabel").visible = home
+	main_box.visible = home
+	card.visible = not home
+	for child in pages.get_children():
+		child.visible = (child == single_panel) == worlds
+	_switch(false)
+	settings_panel.visible = not home and not worlds
 
+func show_main() -> void:
+	_view(true,false)
 
 func show_single() -> void:
-	main_box.visible = false
-	single_panel.visible = true
-	settings_panel.visible = false
+	_view(false,true)
 	_refresh_saves()
 
-
 func show_settings() -> void:
-	main_box.visible = false
-	single_panel.visible = false
-	settings_panel.visible = true
+	_view(false,false)
 	_sync_rows()
 	_refresh_preset_highlight()
 
@@ -502,7 +502,9 @@ func _on_quit_pressed() -> void:
 
 func _build_single_player() -> void:
 	var sl := Label.new()
-	sl.text = "World seed (blank/invalid = 1337):"
+	sl.text = "World seed"
+	sl.add_theme_font_size_override("font_size",32)
+	sl.add_theme_color_override("font_color",ACCENT)
 	single_panel.add_child(sl)
 	seed_input = LineEdit.new()
 	seed_input.name = "SeedInput"
@@ -518,11 +520,13 @@ func _build_single_player() -> void:
 	backb.pressed.connect(show_main)
 	single_panel.add_child(row)
 	var svl := Label.new()
-	svl.text = "Saved worlds (from saves/ seed dirs):"
+	svl.text = "Saved worlds"
 	single_panel.add_child(svl)
 	saves_list = ItemList.new()
 	saves_list.name = "SavesList"
-	saves_list.custom_minimum_size = Vector2(440, 150)
+	saves_list.custom_minimum_size = Vector2(440, 320)
+	saves_list.add_theme_constant_override("v_separation",10)
+	saves_list.item_selected.connect(_on_save_activated)
 	saves_list.item_activated.connect(_on_save_activated)
 	single_panel.add_child(saves_list)
 
@@ -555,7 +559,7 @@ func _refresh_saves() -> void:
 		return
 	for entry in lst:
 		var e: Dictionary = entry
-		saves_list.add_item("seed %d  -  %d region file(s)" % [e["seed"], e["regions"]])
+		saves_list.add_item("World   /   Seed %d" % e["seed"])
 		_save_seeds.append(int(e["seed"]))
 
 
@@ -600,11 +604,11 @@ func _build_settings() -> void:
 		0.0, VD_MAX, VD_STEP)
 	_add_toggle_row("FullscreenToggle", "Fullscreen", "window/fullscreen")
 	_header("GRAPHICS", "GraphicsGroupLabel")
-	_add_toggle_row("TexturesToggle", "Textures (off = flat palette)", "graphics/textures")
+	_add_toggle_row("TexturesToggle", "Block textures", "graphics/textures")
 	_add_toggle_row("FogToggle", "Distance fog", "graphics/fog")
 	_add_slider_row("FogDensitySlider", "Fog density:", "graphics/fog_density",
 		0.0002, FOG_DENS_MAX, FOG_DENS_STEP)
-	_add_toggle_row("SkyToggle", "Procedural sky (off = flat gradient)", "graphics/sky")
+	_add_toggle_row("SkyToggle", "Procedural sky", "graphics/sky")
 	_add_slider_row("DayLengthSlider", "Day/night cycle:", "graphics/day_length",
 		60.0, 1800.0, 30.0)
 	_add_slider_row("CaveDarknessSlider", "Cave darkness:", "graphics/cave_darkness",
@@ -622,8 +626,7 @@ func _build_settings() -> void:
 	_preset_btns.append([pf, "Fast"])
 	_preset_btns.append([pb, "Balanced"])
 	_preset_btns.append([pp, "Pretty"])
-	var back := _mk_button(settings_panel, "SettingsBackButton", "Back")
-	back.pressed.connect(show_main)
+	_tabs()
 
 
 func _on_preset_pressed(preset_name: String) -> void:
@@ -639,7 +642,7 @@ func _add_slider_row(row_name: String, human: String, key: String,
 	var lbl := Label.new()
 	lbl.name = row_name + "Label"
 	lbl.text = human
-	lbl.custom_minimum_size = Vector2(170, 0)
+	lbl.custom_minimum_size = Vector2(215, 0)
 	hb.add_child(lbl)
 	var s := HSlider.new()
 	s.name = row_name

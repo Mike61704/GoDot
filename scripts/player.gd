@@ -44,6 +44,7 @@ var view_pitch := 0.0
 # dispatched, so "flip whatever mode we're in" would fight that auto-release
 # and ESC would look like a no-op when captured. With intent, the ESC branch
 # and the auto-release converge on the same answer regardless of ordering.
+var inventory_open := false
 var _want_captured := true
 var _pointer_last := Vector2.INF
 var _software_look := false
@@ -59,6 +60,7 @@ func camera() -> Camera3D:
 
 
 func _ready() -> void:
+	Bindings.apply()
 	if not external_drive:
 		_capture_pointer()
 	# M6 (t_ee253a23): user://settings.cfg lookups - NO file => block skipped,
@@ -91,7 +93,7 @@ func _unhandled_input(event: InputEvent) -> void:
 				# player mounted bare (unit harnesses, no WorldRoot host):
 				# keep the M4 flip so ESC can still re-arm capture there.
 				_capture_pointer(_software_look)
-	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_F8 and captured():
+	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == Bindings.key("pointer") and captured():
 		# Allow switching explicitly on remote clients that mask capture failure.
 		_capture_pointer(not _software_look)
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_X:
@@ -238,6 +240,10 @@ func captured() -> bool:
 ## M10: programmatic release for the inventory panel (HUD calls this on
 ## E-open; identical semantics to ESC step 1 — intent flag drops, cursor
 ## frees, the next in-world LMB re-arms through the proven M4 branch).
+func resume_capture() -> void:
+	if not external_drive: _capture_pointer(_software_look)
+
+
 func release_capture() -> void:
 	if external_drive:
 		return  # scripted drivers own the flag; never ambush pins
@@ -253,6 +259,9 @@ func captured_engine() -> bool:
 
 func _physics_process(delta: float) -> void:
 	if external_drive:
+		return
+	if inventory_open:
+		move_and_turn(delta, Vector2.ZERO, view_yaw, view_pitch)
 		return
 	# M4: named actions (move_forward/back/left/right + jump; WASD, arrows,
 	# space — mapped in project.godot [input]) instead of raw keycodes, so
@@ -285,7 +294,7 @@ func _physics_process(delta: float) -> void:
 		view_yaw -= lx * LOOK_KEY_RATE * delta
 		view_pitch = clampf(view_pitch + ly * LOOK_KEY_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
 	_poll_pointer(delta)
-	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"), Input.is_key_pressed(KEY_CTRL))
+	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"), Input.is_key_pressed(Bindings.key("dive")))
 
 
 func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump: bool = false, sprint: bool = false, dive: bool = false) -> void:

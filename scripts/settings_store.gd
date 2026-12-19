@@ -52,20 +52,17 @@ const PRESETS := {
 	"Fast": {
 		"graphics/textures": false,
 		"graphics/sky": false,
-		"graphics/fog": false,
 		"player/view_distance_blocks": 192.0,
 	},
 	"Balanced": {
 		"graphics/textures": true,
 		"graphics/sky": true,
-		"graphics/fog": false,
 		"player/view_distance_blocks": 0.0,
 	},
 	"Pretty": {
 		"graphics/textures": true,
 		"graphics/sky": true,
 		"graphics/fog": true,
-		"graphics/fog_density": 0.0015,
 		"player/view_distance_blocks": 384.0,
 	},
 }
@@ -81,7 +78,7 @@ static func current() -> Dictionary:
 		_loaded = true
 		_file_existed = FileAccess.file_exists(DEFAULT_PATH)
 		_cache = DEFAULTS.duplicate(true)
-		_cache.merge(load_cfg(DEFAULT_PATH))
+		_cache.merge(load_cfg(DEFAULT_PATH), true)
 	return _cache
 
 

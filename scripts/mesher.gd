@@ -91,9 +91,6 @@ const TRI_ORDER := [0, 2, 1, 0, 3, 2]
 
 static var _opaque_mat: StandardMaterial3D
 static var _water_mat: StandardMaterial3D
-static var _plant_mat: StandardMaterial3D          # flat-mode fallback (surface default)
-static var _plant_mats: Dictionary = {}            # id -> scissor cutout mat (M11b)
-
 
 static func _materials() -> void:
 	_opaque_mat = WorldRoot._mat_opaque()
@@ -106,36 +103,7 @@ static func _materials() -> void:
 		_water_mat.albedo_color = Color(1, 1, 1, Blocks.PALETTE[Blocks.Id.WATER].a)
 		_water_mat.albedo_texture = TexturesAtlas.texture()
 		_water_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	if _plant_mat == null:
-		# M11 MEADOW: the X-plane surface. UNSHADED because the world's baked
-		# sky-AO would leave ground-hugging decor a muddy 0.35-luma smear —
-		# full-bright is the MC look AND the fix for the palette-tint mush
-		# Mike flagged ("just colored blocks"). CULL_DISABLED gives the second
-		# face of each quad for free (walk around a flower: no disappearing).
-		# M11b (Mike 11-22 08:40, green-banner screenshot): art moved to the
-		# TRANSPARENT cutout strip assets/plants/ + ALPHA_SCISSOR (MC-style
-		# binary discard — no blend order, no depth-sort luck, deterministic).
-		# This is the fallback/surface-default mat; per-id clones below carry
-		# the same scissor law. world_root nulls the albedo when M6 flat mode
-		# is OFF-textured => recognizable full-bright planes, as before.
-		_plant_mat = StandardMaterial3D.new()
-		_plant_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_plant_mat.cull_mode = BaseMaterial3D.CULL_DISABLED
-		_plant_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		_plant_mat.alpha_scissor_threshold = 0.5  # 4.7 API: bare float
-		_plant_mat.albedo_texture = TexturesPlants.texture()
-		_plant_mat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-	# M11b: one material per plant id (surface-per-id; the whole plant world
-	# shares at most 6). Cloned from the fallback law above, byte-for-byte.
-	for _pid in Blocks.plant_ids():
-		var m := StandardMaterial3D.new()
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		m.alpha_scissor_threshold = 0.5  # 4.7 API: bare float
-		m.albedo_texture = TexturesPlants.texture()
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-		_plant_mats[int(_pid)] = m
+	WorldRoot._mat_plants()
 
 
 static func _plant_bucket(pb: Dictionary, id: int) -> Dictionary:
@@ -342,6 +310,9 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					p0 += Vector3(.5+float((roll>>24)%25-12)*.01,0,.5+float((roll>>32)%25-12)*.01)
 					if gray_col:
 						pcol = Color.WHITE.darkened(float((roll>>40)%21)*.01)
+					if not hm.is_empty():
+						var light: float = lcurve[_sample_light(hm,x,y,z)]
+						pcol *= Color(light,light,light)
 					for q in 2:
 						var qa := Vector3.RIGHT.rotated(Vector3.UP,angle+q*PI*.5)*width
 						var qb := -qa
@@ -524,7 +495,7 @@ static func build_chunk_mesh(rd: Dictionary, cx: int, cy: int, cz: int,
 		for pid in pids:
 			mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[2][int(pid)])
 			mesh.surface_set_material(mesh.get_surface_count() - 1,
-				_plant_mats[int(pid)] if _plant_mats.has(int(pid)) else _plant_mat)
+				WorldRoot._mat_plants())
 	if pa.size() > 3 and pa[3].size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, pa[3])
 		mesh.surface_set_material(mesh.get_surface_count() - 1, WorldRoot._mat_leaf())

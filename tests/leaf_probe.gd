@@ -160,12 +160,12 @@ func _init() -> void:
 						var va: Array = mesh.surface_get_arrays(si)
 						if va[Mesh.ARRAY_VERTEX].size() == 0:
 							continue
-						if m is BaseMaterial3D and m.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR:
+						if m == WR._mat_plants() and m.get_shader_parameter("plants") != null:
 							var ua: PackedVector2Array = va[Mesh.ARRAY_TEX_UV]
 							for k in ua.size():
-								if ua[k].x >= 0.999 or int(ua[k].x * 96.0) / 16 >= 6:
+								if ua[k].x < 0.0 or ua[k].x >= 1.0:
 									bad += 1
-									print("FAIL: col (%d,%d) surf %d u=%.4f outside 6-tile plant strip (leaf lane crept back)" % [cx, cz, si, ua[k].x])
+									print("FAIL: col (%d,%d) surf %d u=%.4f outside plant strip (leaf lane crept back)" % [cx, cz, si, ua[k].x])
 									break
 						elif m != WR._mat_water():
 							bad += 1

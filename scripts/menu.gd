@@ -651,7 +651,7 @@ func _build_settings() -> void:
 	_add_toggle_row("FullscreenToggle", "Fullscreen", "window/fullscreen")
 	_header("GRAPHICS", "GraphicsGroupLabel")
 	_add_toggle_row("TexturesToggle", "Block textures", "graphics/textures")
-	_add_toggle_row("FogToggle", "Distance fog", "graphics/fog")
+	_add_toggle_row("FogToggle", "Dynamic fog", "graphics/fog")
 	_add_slider_row("FogDensitySlider", "Fog density:", "graphics/fog_density",
 		0.0002, FOG_DENS_MAX, FOG_DENS_STEP)
 	_add_toggle_row("SkyToggle", "Procedural sky", "graphics/sky")
@@ -727,7 +727,11 @@ func _add_toggle_row(row_name: String, human: String, key: String) -> void:
 
 
 func _on_setting_changed(key: String, val, vlabel: Label) -> void:
-	SettingsStore.set_values({key: val})
+	var changes := {key: val}
+	if key == "graphics/fog_density":
+		changes["graphics/fog"] = true
+		_rows["graphics/fog"][0].set_pressed_no_signal(true)
+	SettingsStore.set_values(changes)
 	if vlabel != null:
 		vlabel.text = _fmt_value(key, val)
 	_refresh_preset_highlight()
@@ -782,9 +786,9 @@ func _sync_rows() -> void:
 		var pair: Array = _rows[key]
 		var c = pair[0]
 		if c is HSlider:
-			c.value = float(cur.get(key, c.value))
+			c.set_value_no_signal(float(cur.get(key, c.value)))
 		elif c is CheckBox:
-			c.button_pressed = bool(cur.get(key, c.button_pressed))
+			c.set_pressed_no_signal(bool(cur.get(key, c.button_pressed)))
 		if pair[1] != null:
 			(pair[1] as Label).text = _fmt_value(key, float(cur.get(key, 0.0)))
 
@@ -800,7 +804,7 @@ func _fmt_value(key: String, val: float) -> String:
 				return "unlimited"
 			return "%d blocks" % int(val)
 		"graphics/fog_density":
-			return "%.4f" % val
+			return "%d%%" % roundi(val*100.0/FOG_DENS_MAX)
 		"graphics/day_length":
 			var mn := val / 60.0
 			if abs(mn - round(mn)) < 0.01:

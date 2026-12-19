@@ -35,6 +35,15 @@ var failed := false
 func _initialize() -> void:
 	DirAccess.remove_absolute(TEST_CFG)  # fresh round-trip state (ignore error)
 	canon_before = FileAccess.file_exists(CANON_CFG)
+	# Verify that saved overrides survive startup, then isolate default UI pins.
+	var saved := SettingsStore.load_cfg()
+	var current := SettingsStore.current()
+	for key in saved:
+		if current.get(key) != saved[key]:
+			_fail("saved setting overridden at startup: " + key)
+			return
+	current.clear()
+	current.merge(SettingsStore.DEFAULTS)
 	menu = preload("res://scenes/menu.tscn").instantiate()
 	root.add_child(menu)
 	driver = RunDriver.new()

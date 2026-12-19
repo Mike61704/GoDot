@@ -281,25 +281,8 @@ func _apply_daylight() -> void:
 	if _moon != null:
 		_moon.rotation_degrees = Vector3(sun_elev_deg, (_time - 0.5) * 360.0 + 180.0, 0.0)
 		_moon.light_energy = clampf(-elev, 0.0, 1.0) * 0.35
-	# --- unshaded materials (plants + water): M13e (Mike 11-23: "water,
-	# flowers and grass do not change darkness during the day/night cycle").
-	# These ride SHADING_MODE_UNSHADED on purpose (directional light on the
-	# baked-AO quads went muddy), so they ignore the sun/moon entirely and
-	# stayed full-bright at midnight. Shaded blocks dim via the sky-sourced
-	# ambient + sun energy; the fix for the unshaded lane is a GLOBAL albedo
-	# scale (not directional), which keeps the flat billboard look but tracks
-	# the cycle. Floor 0.30 ~= a moonlit opaque surface so plants and ground
-	# darken together. albedo_color multiplies vertex-color-as-albedo, so a
-	# gray albedo_color is a clean brightness knob. At the capture freeze
-	# (_time=0.40) day==1.0 -> scale 1.0 -> captures byte-identical.
-	var bright := 0.30 + 0.70 * day
-	var bc := Color(bright, bright, bright)
 	if _wat != null:
-		_wat.set_shader_parameter("daylight", bright)
-	if _plt != null:
-		_plt.albedo_color = bc
-	for _k in _plt_by_id:
-		_plt_by_id[_k].albedo_color = bc
+		_wat.set_shader_parameter("daylight", 0.30 + 0.70 * day)
 	# --- sky gradient + fog tint by daylight fraction ---
 	if _sky_mat != null and _env != null:
 		var top := Color(0.02, 0.03, 0.09).lerp(Color(0.28, 0.48, 0.82), day)
@@ -311,8 +294,24 @@ func _apply_daylight() -> void:
 		_sky_mat.sky_horizon_color = hor
 		_sky_mat.ground_horizon_color = hor.darkened(0.3)
 		_sky_mat.ground_bottom_color = top.darkened(0.4)
-		if _env.fog_enabled:
-			_env.fog_light_color = hor
+	if _env and _env.fog_enabled:
+		_update_fog(day,elev,overcast)
+
+
+var _fog_strength := .004
+
+func _update_fog(day: float, elevation: float, cover: float) -> void:
+	# Keep the nearby mining area clear. The density slider sets fair-weather
+	# visibility and the weather front and low sun bring mist closer.
+	var wet := _weather.wet if _weather else 0.0
+	var twilight := 1.0 - smoothstep(0.0,.38,absf(elevation))
+	var mist := .48*cover + 1.05*wet + .72*twilight + .16*(1.0-day)
+	var distance := 120.0 * pow(.004 / _fog_strength,.65)
+	_env.fog_depth_end = clampf(distance/(1.0+mist),28.0,400.0)
+	_env.fog_depth_begin = lerpf(7.0,3.5,minf(mist,1.0))
+	var horizon := Color("b9d3ed").lerp(Color("ecba93"),twilight*.65)
+	horizon = horizon.lerp(Color("98acbc"),cover*.85)
+	_env.fog_light_color = Color("172236").lerp(horizon,day)
 
 
 func _process(_dt: float) -> void:
@@ -502,8 +501,6 @@ func _ready() -> void:
 			_mat_opaque()
 			_mat_water()
 			_mat_plants()
-			for _wpid in Blocks.plant_ids():
-				_mat_plant(int(_wpid))   # M11b: warm all six cutout mats main-side
 			Mesher._materials()
 		_stream_tick(0.0)             # queue immediately + start first frame's work
 
@@ -1216,22 +1213,10 @@ static func commit_column_arrays(a: Dictionary,
 	# M11: render-only third surface (X-plane decor). Surface-0 readback for
 	# the hashed sidecar + collision is invariant: plants ride their own slot.
 	if has_plants:
-		# M13d (Mike 11-23, lag fix): the 6 per-id plant surfaces collapse to
-		# ONE. The mesher already tile-offsets every plant's UV into the shared
-		# 96x16 cutout strip (mesher.gd:342 col_of(id)) and all six materials
-		# were byte-identical (same strip, same scissor/cull/unshaded law), so
-		# the per-id split bought nothing but 5 extra surface_add calls + 5
-		# extra draw calls per column — the main-thread ArrayMesh build that
-		# spikes the streaming hitch. pi already carries global indices into pv
-		# (build_column_arrays:906), so the whole bucket is one valid surface.
-		# Surface-0 (opaque) readback + collision are invariant: plants still
-		# ride their own slot, appended after water, before leaf.
+		# Crossed meadow planes and saplings share one lit cutout surface.
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
 			_arrays(a["pv"], a["pn"], a["pc"], a["pu"], a["pi"]))
-		var pm: StandardMaterial3D = _plt
-		if pm == null:
-			pm = _mat_plants()
-		mesh.surface_set_material(mesh.get_surface_count() - 1, pm)
+		mesh.surface_set_material(mesh.get_surface_count() - 1, _mat_plants())
 	# M11f LEAF CUTOUT: dedicated scissored leaf surface, appended LAST (surface
 	# 0 = opaque keeps its early-Z + its sidecar readback; transparent surfaces
 	# render after opaque regardless of surface index, so append order is a
@@ -1324,8 +1309,7 @@ static func _collide(v: PackedVector3Array, n: PackedVector3Array,
 # Kept local so the frozen W2 file stays untouched.
 static var _opa: StandardMaterial3D
 static var _wat: ShaderMaterial
-static var _plt: StandardMaterial3D          # M11 X-plane fallback mat
-static var _plt_by_id: Dictionary = {}       # M11b: id -> scissor cutout mat
+static var _plt: ShaderMaterial
 
 static func _mat_opaque() -> StandardMaterial3D:
 	if _opa == null:
@@ -1392,35 +1376,12 @@ static func _mat_water() -> ShaderMaterial:
 	return _wat
 
 
-static func _mat_plant(id: int) -> StandardMaterial3D:
-	# M11 MEADOW X-plane decor, per id (M11b — Mike 11-22 08:40 screenshot
-	# of the green banners): art moved from the opaque atlas to the
-	# TRANSPARENT cutout strip (assets/plants/) + ALPHA_SCISSOR: MC-style
-	# binary discard at 0.5 — backdrop pixels (alpha 0) vanish, sprite
-	# pixels (alpha 1) paint. No blend, no depth-sort luck, deterministic.
-	# UNSHADED (ground-hugging quads under baked sky-AO would smear to a
-	# muddy 0.35 luma; full-bright is the MC look) + CULL_DISABLED (the far
-	# side of each crossed quad renders: no vanishing flowers when you
-	# circle one). vertex-color-as-albedo rides the PALETTE entry exactly
-	# like the opaque material: graphics/textures=off nulls the albedo and
-	# still paints a recognizable full-bright colored plane, not a sheet.
-	if not _plt_by_id.has(id):
-		var m := StandardMaterial3D.new()
-		m.vertex_color_use_as_albedo = true
-		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.cull_mode = BaseMaterial3D.CULL_DISABLED
-		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
-		m.alpha_scissor_threshold = 0.5  # 4.7 API: bare float, no hint enum
-		m.albedo_texture = TexturesPlants.texture() if _gfx_textures_on() else null
-		m.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
-		_plt_by_id[id] = m
-	return _plt_by_id[id]
-
-
-static func _mat_plants() -> StandardMaterial3D:
-	# Fallback/surface-default (id 9 art); per-id mats ride _mat_plant().
+static func _mat_plants() -> ShaderMaterial:
 	if _plt == null:
-		_plt = _mat_plant(Blocks.Id.GRASS_TUFT)
+		_plt = ShaderMaterial.new()
+		_plt.shader = preload("res://scripts/meadow.gdshader")
+		_plt.set_shader_parameter("plants", TexturesPlants.texture())
+		_plt.set_shader_parameter("textured", _gfx_textures_on())
 	return _plt
 
 
@@ -2661,7 +2622,11 @@ func _build_environment() -> void:
 		var s := SettingsStore.current()
 		if bool(s.get("graphics/fog", false)):
 			env.fog_enabled = true
-			env.fog_density = float(s.get("graphics/fog_density", 0.004))
+			_fog_strength = clampf(float(s.get("graphics/fog_density", .004)),.0002,.012)
+			env.fog_mode = Environment.FOG_MODE_DEPTH
+			env.fog_density = .94
+			env.fog_depth_curve = 1.18
+			env.fog_sky_affect = .15
 		if not bool(s.get("graphics/sky", true)):
 			env.sky = _flat_sky()
 			_sky_mat = null
@@ -3145,15 +3110,7 @@ static func _sync_gfx_materials() -> void:
 	if _lf != null:
 		_lf.albedo_texture = TexturesPBR.foliage_tex() if want else null
 	if _plt != null:
-		_plt.albedo_texture = TexturesPlants.texture() if want else null
-	# M11b: per-id plant mats follow the same toggle. Plants ALWAYS sample
-	# the cutout strip (TexturesPlants), never the opaque atlas — atlas law
-	# (100% opaque columns) protects the atlas, the strip is its own asset.
-	var wp: Texture2D = TexturesPlants.texture() if _gfx_textures_on() else null
-	for _pmk in _plt_by_id:
-		var _pm: StandardMaterial3D = _plt_by_id[int(_pmk)]
-		if _pm != null and _pm.albedo_texture != wp:
-			_pm.albedo_texture = wp
+		_plt.set_shader_parameter("textured", _gfx_textures_on())
 
 
 ## graphics/sky=false fallback: 1x32 two-color vertical gradient panorama -

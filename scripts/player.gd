@@ -432,6 +432,7 @@ func _update_water_view(wet: bool) -> void:
 	var base := _dry_environment if _dry_environment else get_world_3d().environment
 	_wet_environment = base.duplicate() if base else Environment.new()
 	_wet_environment.fog_enabled = true
+	_wet_environment.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	_wet_environment.fog_light_color = Color("14647a")
 	_wet_environment.fog_density = .18
 	_wet_environment.fog_sky_affect = 1.0

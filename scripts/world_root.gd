@@ -155,6 +155,7 @@ var _torch_entities := {}               # M13l: Vector3i cell -> Node3D (model +
 var _torch_cells := {}                  # M13l-G: Vector3i -> true WORLD-level torch
                                         # list (the persisted truth; entities are its
                                         # live subset inside registered regions)
+const TorchModel := preload("res://scripts/torch_model.gd")
 var _torch_flicker_t := 0.0             # M13l: placed-torch flicker clock
 # M9 (t_b6f138cb): first-person arm + hold-to-mine + crack + particles.
 # Spawned ONLY on the interactive path (show_hud == true) so every
@@ -314,19 +315,9 @@ func _process(_dt: float) -> void:
 		_do_menu_return()  # M6: deferred flush-save + menu scene switch (first idle tick)
 	# M13l: flicker placed-torch flames + lights (deterministic per-cell phase).
 	_torch_flicker_t += _dt
-	if not _torch_entities.is_empty():
-		for pos in _torch_entities:
-			var nd = _torch_entities[pos]
-			var lt = nd.get_node_or_null("TorchLight")
-			var fl = nd.get_node_or_null("TorchFlame")
-			var ph := float(pos.x) * 0.7 + float(pos.z) * 1.3 + float(pos.y) * 0.37
-			if lt != null:
-				lt.light_energy = 6.0 * (0.86 + 0.11 * sin(_torch_flicker_t * 11.0 + ph) + 0.05 * sin(_torch_flicker_t * 27.3 + ph * 1.7))
-			if fl != null:
-				var sy := 1.0 + 0.15 * sin(_torch_flicker_t * 13.0 + ph) + 0.08 * sin(_torch_flicker_t * 31.7 + ph)
-				var sx := 1.0 + 0.06 * sin(_torch_flicker_t * 9.3 + 1.0 + ph)
-				fl.scale = Vector3(sx, sy, 1.0)
-				fl.position.x = 0.02 * sin(_torch_flicker_t * 7.1 + ph)
+	for pos in _torch_entities:
+		var torch: TorchModel = _torch_entities[pos]
+		torch.animate(_torch_flicker_t, torch.basis)
 	if not _has_water or _wat == null:
 		return
 	_water_time += (1.0 / 60.0 if scripted_drive else _dt)
@@ -2436,46 +2427,9 @@ func _make_torch_entity(pos: Vector3i) -> void:
 	if _torch_entities.has(pos):
 		return
 	var root := _ensure_torch_root()
-	var node := Node3D.new()
+	var phase := float(pos.x)*.7 + float(pos.z)*1.3 + float(pos.y)*.37
+	var node := TorchModel.new(false, phase)
 	node.name = "Torch_%d_%d_%d" % [pos.x, pos.y, pos.z]
-	# local frame: base at origin, +Y up, centered on the cell's X/Z.
-	# M13l: round wood-grained handle (same fix as held). SHADED so the placed
-	# torch's own light warms it + the world reads it as a real stick.
-	var stick := CylinderMesh.new()
-	stick.top_radius = 0.035
-	stick.bottom_radius = 0.05
-	stick.height = 0.45
-	stick.radial_segments = 6
-	stick.rings = 2
-	var ms := StandardMaterial3D.new()
-	ms.albedo_texture = load("res://assets/textures/wood.png")
-	ms.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	ms.cull_mode = BaseMaterial3D.CULL_DISABLED
-	stick.material = ms
-	var smi := MeshInstance3D.new()
-	smi.mesh = stick
-	smi.position = Vector3(0, 0.225, 0)
-	smi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	node.add_child(smi)
-	# M13l: billboard flame sprite (flame.png) — same fix as the held torch; the
-	# box read as an ugly cube. Unshaded, faces camera, flickered in _process.
-	var fsp := Sprite3D.new()
-	fsp.name = "TorchFlame"
-	fsp.texture = load("res://assets/textures/flame.png")
-	fsp.centered = true
-	fsp.billboard = 1  # BillboardMode int: Disabled=0, Enabled=1, Y-Billboard=2
-	fsp.shaded = false
-	fsp.pixel_size = 0.02
-	fsp.position = Vector3(0, 0.52, 0)
-	node.add_child(fsp)
-	var light := OmniLight3D.new()
-	light.name = "TorchLight"
-	light.light_color = Color(1.0, 0.62, 0.32)
-	light.light_energy = 6.0
-	light.omni_range = 14.0
-	light.shadow_enabled = false
-	light.position = Vector3(0, 0.55, 0)
-	node.add_child(light)
 	# orientation from neighbors (MC-style): solid below -> floor torch standing
 	# straight up; else a solid horizontal side -> wall torch tilted 45 deg out
 	# from that wall; else default upright.
@@ -2485,7 +2439,8 @@ func _make_torch_entity(pos: Vector3i) -> void:
 		var n := _torch_wall_normal(pos)
 		if n != Vector3i.ZERO:
 			node.rotation = _torch_wall_rot(n)
-			node.position = center + Vector3(n.x, 0.0, n.z) * 0.25
+			node.position = center + Vector3(n) * .5 + Vector3.UP * .12
+			node.animate(_torch_flicker_t, node.basis)
 	root.add_child(node)
 	_torch_entities[pos] = node
 

@@ -18,11 +18,9 @@ var _swinging := false
 var _arm_root: Node3D = null
 var _hand: Node3D = null
 var _last_hspeed := 0.0
-var _torch: Node3D = null              # M13l: held-torch model (stick+flame), child of _hand
-var _torch_light: OmniLight3D = null  # M13l: warm held light; lights the shaded world
-var _torch_flame: Sprite3D = null     # M13l: billboard flame sprite (flickers)
-const TORCH_ENERGY := 4.0              # base light energy (flicker modulates this)
-const TORCH_RANGE := 12.0              # omni range in meters (1 block = 1 m)
+const TorchModel := preload("res://scripts/torch_model.gd")
+var _torch: TorchModel
+var _torch_light: OmniLight3D
 
 var _held: Node3D
 var _held_id := -1
@@ -52,53 +50,13 @@ func setup() -> void:
 
 
 func _build_torch() -> void:
-	_torch = Node3D.new()
+	_torch = TorchModel.new(true)
 	_torch.name = "Torch"
-	_torch.position.y = -.03
+	_torch.scale = Vector3.ONE * .57
+	_torch.position.y = -.067
 	_hand.add_child(_torch)
-	# M13l: round wood-grained handle (Mike 11-24: "its just a rectangle and
-	# kind of ugly"). Low-poly cylinder + bark texture, slight taper to the top.
-	# Kept UNSHADED to match the flat viewmodel arm; the grain does the shading.
-	var stick := CylinderMesh.new()
-	stick.top_radius = 0.028
-	stick.bottom_radius = 0.04
-	stick.height = 0.30
-	stick.radial_segments = 6
-	stick.rings = 2
-	var m_stick := StandardMaterial3D.new()
-	m_stick.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	m_stick.albedo_texture = load("res://assets/textures/wood.png")
-	m_stick.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-	m_stick.cull_mode = BaseMaterial3D.CULL_DISABLED
-	stick.material = m_stick
-	var stick_mi := MeshInstance3D.new()
-	stick_mi.name = "TorchStick"
-	stick_mi.mesh = stick
-	stick_mi.position = Vector3(0.0, 0.13, 0.0)
-	stick_mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	_torch.add_child(stick_mi)
-	# M13l: billboard flame sprite (flame.png) instead of a box ? Mike 11-24:
-	# "the square block looks pretty awful." Unshaded so it reads self-lit; it
-	# always faces the camera and tick_swing() flickers it for life.
-	_torch_flame = Sprite3D.new()
-	_torch_flame.name = "TorchFlame"
-	_torch_flame.texture = load("res://assets/textures/flame.png")
-	_torch_flame.centered = true
-	_torch_flame.billboard = 1  # BillboardMode int: Disabled=0, Enabled=1, Y-Billboard=2
-	_torch_flame.shaded = false
-	_torch_flame.pixel_size = 0.012
-	_torch_flame.position = Vector3(0.0, 0.33, 0.0)
-	_torch.add_child(_torch_flame)
-	_torch_light = OmniLight3D.new()
-	_torch_light.name = "TorchLight"
-	_torch_light.light_color = Color(1.0, 0.62, 0.32)
-	_torch_light.light_energy = TORCH_ENERGY
-	_torch_light.omni_range = TORCH_RANGE
-	_torch_light.shadow_enabled = false
-	_torch_light.position = Vector3(0.0, 0.35, 0.0)
-	_torch.add_child(_torch_light)
-	_torch.visible = false  # shown only when a torch is the held item
-
+	_torch_light = _torch.light
+	_torch.visible = false
 
 
 func set_held_item(id: int) -> void:
@@ -207,19 +165,8 @@ func tick_swing(delta: float, hspeed: float, swinging: bool) -> void:
 			_recovering = false
 	_last_hspeed = hspeed
 	_apply_transform()
-	# M13l: warm flame flicker ? deterministic function of the bob clock, only while
-	# the torch is actually held (leaves no-torch captures untouched).
-	if _torch_light != null and _torch != null and _torch.visible:
-		var f := 0.86 + 0.11 * sin(_bob_t * 11.0) + 0.05 * sin(_bob_t * 27.3)
-		_torch_light.light_energy = TORCH_ENERGY * f
-		# M13l: flicker the flame sprite too ? height pulse + side-to-side lean,
-		# deterministic in _bob_t so headless captures stay stable.
-		if _torch_flame != null:
-			var sy := 1.0 + 0.15 * sin(_bob_t * 13.0) + 0.08 * sin(_bob_t * 31.7)
-			var sx := 1.0 + 0.06 * sin(_bob_t * 9.3 + 1.0)
-			_torch_flame.scale = Vector3(sx, sy, 1.0)
-			_torch_flame.position.x = 0.007 * sin(_bob_t * 7.1)
-
+	if _torch.visible:
+		_torch.animate(_bob_t, _arm_root.basis)
 
 
 func _apply_transform() -> void:

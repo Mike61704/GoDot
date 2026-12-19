@@ -48,8 +48,8 @@ var inventory_open := false
 var _want_captured := true
 var _pointer_last := Vector2.INF
 var _software_look := false
-var _pointer_travel := 0.0
-var _warp_from := Vector2.INF
+var _warp_pending := false
+var _ignore_until_frame := 0
 
 @onready var _camera: Camera3D = $Camera3D
 
@@ -62,6 +62,10 @@ func camera() -> Camera3D:
 func _ready() -> void:
 	Bindings.apply()
 	if not external_drive:
+		var window := get_window()
+		window.size_changed.connect(_reset_pointer)
+		window.focus_exited.connect(_reset_pointer)
+		window.focus_entered.connect(_reset_pointer)
 		_capture_pointer()
 	# M6 (t_ee253a23): user://settings.cfg lookups - NO file => block skipped,
 	# @export defaults stay exactly as pinned (0.0025 sensitivity, 75 fov).
@@ -83,8 +87,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# The M4 intent-flag doc above still holds: ESC auto-release and the
 		# intent branch converge regardless of dispatch ordering.
 		if _want_captured:
-			_want_captured = false
-			Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
+			release_capture()
 		else:
 			var host: Node = get_parent()
 			if host != null and host.has_method("return_to_menu"):
@@ -101,68 +104,75 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
 		if not captured() or not captured_engine():
 			_capture_pointer(_software_look)
-	elif event is InputEventMouseMotion and captured() and not _software_look:
+	elif event is InputEventMouseMotion and not _software_look and _look_active():
 		var motion: Vector2 = event.screen_relative
-		# Synthetic events from play tests only populate relative.
-		_look_by(motion if motion != Vector2.ZERO else event.relative)
+		# Screen-relative motion is independent of window scale. Only synthetic
+		# harness input needs the viewport-relative fallback.
+		if motion == Vector2.ZERO and DisplayServer.get_name() == "headless":
+			motion = event.relative
+		_look_by(motion)
+
+
+func _reset_pointer() -> void:
+	_pointer_last = Vector2.INF
+	_warp_pending = false
+	# Windows may deliver repositioning events alongside capture/resize.
+	_ignore_until_frame = Engine.get_process_frames() + 2
+
+
+func _look_active() -> bool:
+	if not captured() or inventory_open or Engine.get_process_frames() < _ignore_until_frame:
+		return false
+	if not is_inside_tree() or DisplayServer.get_name() == "headless":
+		return true
+	var mode := Input.MOUSE_MODE_CONFINED_HIDDEN if _software_look else Input.MOUSE_MODE_CAPTURED
+	return get_window().has_focus() and Input.mouse_mode == mode
 
 
 func _look_by(motion: Vector2) -> void:
+	# Reject discontinuities in a single report without limiting total yaw.
+	if not motion.is_finite() or maxf(absf(motion.x),absf(motion.y)) * mouse_sensitivity > PI:
+		return
 	view_yaw -= motion.x * mouse_sensitivity
 	view_pitch = clampf(view_pitch - motion.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
 
 
 func _capture_pointer(software := false) -> void:
+	_reset_pointer()
 	_want_captured = true
 	_software_look = software
-	_pointer_last = Vector2.INF
-	_warp_from = Vector2.INF
-	_pointer_travel = 0.0
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN if software else Input.MOUSE_MODE_CAPTURED
 
 
-func _pointer_step(point: Vector2, size: Vector2, dt: float) -> Vector2:
-	# Physical client pixels for both position and warp. A remote host may
-	# accept a warp immediately, deliver it one tick late, or ignore it.
-	var step := Vector2.ZERO if _pointer_last == Vector2.INF else point - _pointer_last
-	var center := (size * .5).floor()
-	if _warp_from != Vector2.INF:
-		# Select the nearest plausible baseline for delayed or rejected warps.
-		var anchor := center if point.distance_squared_to(center) < point.distance_squared_to(_warp_from) else _warp_from
-		step = point - anchor
-		_warp_from = Vector2.INF
+func _pointer_step(point: Vector2, size: Vector2) -> Vector2:
+	# Manual remote mode only. A blocked warp must never generate motion.
+	var last := _pointer_last
 	_pointer_last = point
-	# A locked remote cursor still at the physical edge cannot report
-	# more deltas. Continue yaw only while pinned, never in the interior.
-	if absf(step.x) < .01 and (point.x <= 1 or point.x >= size.x - 2):
-		step.x = signf(point.x - center.x) * LOOK_KEY_RATE * dt / maxf(mouse_sensitivity, .0001)
-	return step
+	if last == Vector2.INF or last == point:
+		return Vector2.ZERO
+	if _warp_pending:
+		var center := (size * .5).floor()
+		if point.distance_squared_to(center) < point.distance_squared_to(last):
+			last = center
+			_warp_pending = false
+	return point - last
 
 
-func _poll_pointer(dt: float) -> void:
-	if not captured() or DisplayServer.get_name() == "headless":
+func _poll_pointer() -> void:
+	# Never mix OS cursor coordinates into native relative mouse input.
+	if not _software_look or not _look_active() or DisplayServer.get_name() == "headless":
 		return
 	var window := get_window()
-	if not window.has_focus():
+	var size := window.get_visible_rect().size
+	var point := window.get_mouse_position()
+	if not Rect2(Vector2.ZERO,size).has_point(point):
 		_pointer_last = Vector2.INF
-		_warp_from = Vector2.INF
+		_warp_pending = false
 		return
-	var size := Vector2(window.size)
-	var point := Vector2(DisplayServer.mouse_get_position() - window.position)
-	if not _software_look:
-		# Real capture keeps the OS pointer fixed. Only switch when the
-		# physical cursor actually travels away from the window center.
-		if _pointer_last != Vector2.INF:
-			_pointer_travel += point.distance_to(_pointer_last)
-		_pointer_last = point
-		if _pointer_travel > 25 and point.distance_to(size*.5) > 24:
-			_capture_pointer(true)
-		return
-	_look_by(_pointer_step(point, size, dt))
-	if not Rect2(size*.13, size*.74).has_point(point):
-		_warp_from = point
-		DisplayServer.warp_mouse((size*.5).floor())
-		# Resolve the warp on the next poll, after the OS processes it.
+	_look_by(_pointer_step(point,size))
+	if not _warp_pending and not Rect2(size*.13, size*.74).has_point(point):
+		_warp_pending = true
+		window.warp_mouse((size*.5).floor())
 
 
 ## TEMP M6e live forensic (11-19, X key): run the PRODUCTION ray+edit path
@@ -247,6 +257,7 @@ func resume_capture() -> void:
 func release_capture() -> void:
 	if external_drive:
 		return  # scripted drivers own the flag; never ambush pins
+	_reset_pointer()
 	_want_captured = false
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 
@@ -293,7 +304,7 @@ func _physics_process(delta: float) -> void:
 	if lx != 0.0 or ly != 0.0:
 		view_yaw -= lx * LOOK_KEY_RATE * delta
 		view_pitch = clampf(view_pitch + ly * LOOK_KEY_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
-	_poll_pointer(delta)
+	_poll_pointer()
 	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"), Input.is_key_pressed(Bindings.key("dive")))
 
 

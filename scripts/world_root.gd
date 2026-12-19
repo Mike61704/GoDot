@@ -226,18 +226,9 @@ var _worst_frame := 0.0                 # worst per-tick streamer work, ms
 var _worst_task := 0.0                  # worst single task (1 column mesh), ms
 var _worst_gen := 0.0                   # worst single region load/generate, ms
 var _work_us_total := 0                 # cumulative streamer work
-# M3a water shimmer state: FRAME-driven, not wall-clock — a capture/movie run
-# reaches a given frame index at a deterministic material phase, so the
-# tamed ±3.5% luma breathing never breaks bit-reproducible renders (M2 gate
-# discipline). Amplitude kept deliberately small per the polish-list note.
-# In streaming mode _has_water latches true once ANY mounted column carries
-# a water surface; the shimmer then breathes the shared water material.
-var _fx_ticks := 0
+# Scripted captures use fixed time, gameplay ripples use elapsed seconds.
+var _water_time := 0.0
 var _has_water := false
-var _day_bright := 1.0   # M13e: current daylight albedo scale (0.30 night .. 1.0
-                         # day), shared with the water shimmer so the per-tick
-                         # shimmer write doesn't clobber the day/night darkening
-
 
 # ---- M12: day/night cycle (sun + moon + sky tint + tracking shadows) ------
 # A single time value (0..1: 0=midnight, 0.25=sunrise, 0.5=noon, 0.75=sunset)
@@ -297,10 +288,9 @@ func _apply_daylight() -> void:
 	# gray albedo_color is a clean brightness knob. At the capture freeze
 	# (_time=0.40) day==1.0 -> scale 1.0 -> captures byte-identical.
 	var bright := 0.30 + 0.70 * day
-	_day_bright = bright   # shared with the water shimmer (see _process)
 	var bc := Color(bright, bright, bright)
 	if _wat != null:
-		_wat.albedo_color = bc
+		_wat.set_shader_parameter("daylight", bright)
 	if _plt != null:
 		_plt.albedo_color = bc
 	for _k in _plt_by_id:
@@ -339,12 +329,8 @@ func _process(_dt: float) -> void:
 				fl.position.x = 0.02 * sin(_torch_flicker_t * 7.1 + ph)
 	if not _has_water or _wat == null:
 		return
-	_fx_ticks += 1
-	var s := 1.0 + 0.035 * sin(float(_fx_ticks) * 0.11)
-	# M13e: fold the daylight scale in so the shimmer no longer clobbers the
-	# day/night darkening (the shimmer write runs after _apply_daylight).
-	var b := s * _day_bright
-	_wat.albedo_color = Color(b, b, b, Blocks.PALETTE[Blocks.Id.WATER].a)
+	_water_time += (1.0 / 60.0 if scripted_drive else _dt)
+	_wat.set_shader_parameter("phase", _water_time)
 
 
 var stream_debug_prints := false  # M5a: routes TEMP perf diagnostics (silent off)
@@ -447,6 +433,7 @@ func _ready() -> void:
 			sp = Vector3(128.5, float(tt) + 2.45, 128.5)
 		player = PLAYER_SCENE.instantiate()
 		player.external_drive = scripted_drive
+		player.block_at = get_block_world
 		player.position = sp
 		player.view_yaw = _m13f_yaw
 		player.view_pitch = _m13f_pitch
@@ -1305,7 +1292,7 @@ static func _collide(v: PackedVector3Array, n: PackedVector3Array,
 # the M3a TexturesAtlas texture, NEAREST filtering; water unshaded + alpha).
 # Kept local so the frozen W2 file stays untouched.
 static var _opa: StandardMaterial3D
-static var _wat: StandardMaterial3D
+static var _wat: ShaderMaterial
 static var _plt: StandardMaterial3D          # M11 X-plane fallback mat
 static var _plt_by_id: Dictionary = {}       # M11b: id -> scissor cutout mat
 
@@ -1371,14 +1358,11 @@ static func _mat_leaf() -> StandardMaterial3D:
 	return _lf
 
 
-static func _mat_water() -> StandardMaterial3D:
+static func _mat_water() -> ShaderMaterial:
 	if _wat == null:
-		_wat = StandardMaterial3D.new()
-		_wat.vertex_color_use_as_albedo = true
-		_wat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-		_wat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-		_wat.albedo_texture = TexturesAtlas.texture() if _gfx_textures_on() else null  # M6 flat
-		_wat.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST_WITH_MIPMAPS
+		_wat = ShaderMaterial.new()
+		_wat.shader = preload("res://scripts/water.gdshader")
+		_wat.set_shader_parameter("ripples", _gfx_textures_on())
 	return _wat
 
 
@@ -3151,8 +3135,8 @@ static func _sync_gfx_materials() -> void:
 		want = TexturesAtlas.texture()
 	if _opa != null and _opa.albedo_texture != want:
 		_opa.albedo_texture = want
-	if _wat != null and _wat.albedo_texture != want:
-		_wat.albedo_texture = want
+	if _wat != null:
+		_wat.set_shader_parameter("ripples", want != null)
 	if _plt != null and _plt.albedo_texture != want:
 		_plt.albedo_texture = want
 	# M11b: per-id plant mats follow the same toggle. Plants ALWAYS sample

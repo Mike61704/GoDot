@@ -13,7 +13,7 @@ extends CharacterBody3D
 ##   * Set external_drive = true before add_child() to disable built-in
 ##     WASD/mouse polling so a script can drive the player directly.
 ##
-## No flying: gravity always applies while airborne; jump only from a floor.
+## The host supplies a live voxel sampler. Standalone dry scenes need no world.
 
 const LOOK_CLAMP := 1.45  # +-83 deg pitch limit
 const LOOK_KEY_RATE := 1.6  # rad/s camera steer for the RDP key cluster (12-18)
@@ -26,6 +26,14 @@ const LOOK_KEY_RATE := 1.6  # rad/s camera steer for the RDP key cluster (12-18)
 @export var step_height := 0.55  # auto-step assist, clears 0.5 m risers
 @export var mouse_sensitivity := 0.0025
 @export var external_drive := false
+
+var block_at: Callable
+var underwater := false
+var _dry_environment: Environment
+var _wet_environment: Environment
+var _climbing_out := false
+const FOOT := .85  # half the height of scenes/player.tscn's centered capsule
+const FLOAT_DEPTH := 1.28  # leaves the eyes 32 cm above the surface
 
 var view_yaw := 0.0
 var view_pitch := 0.0
@@ -259,10 +267,10 @@ func _physics_process(delta: float) -> void:
 		_lock_abs_last = mp
 		if _rdp_fake:
 			Input.warp_mouse(get_viewport().get_visible_rect().size * 0.5)
-	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"))
+	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"), Input.is_key_pressed(KEY_CTRL))
 
 
-func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump: bool = false, sprint: bool = false) -> void:
+func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump: bool = false, sprint: bool = false, dive: bool = false) -> void:
 	view_yaw = yaw
 	view_pitch = pitch
 	rotation.y = yaw
@@ -274,21 +282,90 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 		dir = dir.normalized()
 	# M13i: Shift (sprint action) doubles into run_speed; default walk otherwise.
 	var speed := run_speed if sprint else walk_speed
-	velocity.x = dir.x * speed
-	velocity.z = dir.z * speed
-	if grounded:
-		velocity.y = jump_velocity if jump else -1.0
+	var depth := _water_depth()
+	if depth <= 0.0 or velocity.y <= 0:
+		_climbing_out = false
+	var swimming := depth > .65 and not _climbing_out
+	if swimming:
+		_swim(dt, dir, depth, jump, sprint, dive)
 	else:
-		velocity.y -= gravity * dt
+		# Shin-deep water slows walking without disabling ordinary jumps.
+		if not _climbing_out:
+			speed *= 1.0 - .38 * clampf(depth / .65, 0, 1)
+		velocity.x = dir.x * speed
+		velocity.z = dir.z * speed
+		if grounded:
+			velocity.y = jump_velocity if jump else -1.0
+		else:
+			velocity.y -= gravity * dt
 	var start := global_position
 	var want := Vector3(velocity.x, 0.0, velocity.z) * dt
 	move_and_slide()
 	# Auto-step assist: if we wanted to advance on the ground but a blocker
 	# ate most of the motion, retry from one step_height up and snap down.
-	if grounded and not jump and want.length_squared() > 1e-8:
+	if grounded and not swimming and not jump and want.length_squared() > 1e-8:
 		var got := get_position_delta()
 		if got.dot(want) < want.length_squared() * 0.5:
 			_autostep(dt, start, want)
+	if block_at.is_valid() and _camera:
+		_update_water_view(_water_at(_camera.global_position))
+
+
+func _water_at(point: Vector3) -> bool:
+	return block_at.call(floori(point.x), floori(point.y), floori(point.z)) == Blocks.Id.WATER
+
+
+func _water_depth() -> float:
+	if not block_at.is_valid():
+		return 0.0
+	var feet := global_position.y - FOOT
+	var probe := global_position
+	var bottom := floorf(feet + .025)
+	probe.y = bottom
+	# Only the first few cells affect buoyancy. Never scan the entire lake.
+	for i in 3:
+		if not _water_at(probe):
+			break
+		probe.y += 1
+	return maxf(0, probe.y - feet) if probe.y > bottom else 0.0
+
+
+func _swim(dt: float, dir: Vector3, depth: float, jump: bool, sprint: bool, dive: bool) -> void:
+	var rate := 1.0 - exp(-5.4 * dt)
+	var target := dir * (4.1 if sprint else 2.8)
+	velocity.x = lerpf(velocity.x, target.x, rate)
+	velocity.z = lerpf(velocity.z, target.z, rate)
+	# Damped surface equilibrium. Limit entry speed so long falls cannot
+	# tunnel through a one-block pool before the drag takes effect.
+	var rise := clampf((depth - FLOAT_DEPTH) * 4.0, -2.0, 1.35)
+	if dive:
+		rise = -3.1
+	elif jump:
+		rise = clampf((depth - .96) * 5.0, -1.5, 4.1)
+		# Boost only against a bank, never bounce while treading open water.
+		if depth < 1.4 and is_on_wall() and dir.dot(get_wall_normal()) < -.1:
+			_climbing_out = true
+			velocity.y = sqrt(2.0 * gravity * (depth + 1.16))
+			return
+	velocity.y = lerpf(maxf(velocity.y, -4.5), rise, 1.0 - exp(-9.0 * dt))
+
+
+func _update_water_view(wet: bool) -> void:
+	if wet == underwater:
+		return
+	underwater = wet
+	if not wet:
+		_camera.environment = _dry_environment
+		return
+	_dry_environment = _camera.environment
+	var base := _dry_environment if _dry_environment else get_world_3d().environment
+	_wet_environment = base.duplicate() if base else Environment.new()
+	_wet_environment.fog_enabled = true
+	_wet_environment.fog_light_color = Color("14647a")
+	_wet_environment.fog_density = .18
+	_wet_environment.fog_sky_affect = 1.0
+	_wet_environment.fog_aerial_perspective = 0.0
+	_camera.environment = _wet_environment
 
 
 func _autostep(dt: float, start: Vector3, want: Vector3) -> void:

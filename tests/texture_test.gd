@@ -206,9 +206,9 @@ func _initialize() -> void:
 	var lm: StandardMaterial3D = L._mat_leaf()
 	check(lm.transparency == BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR and lm.alpha_scissor_threshold > 0.4 and lm.alpha_scissor_threshold < 0.6,
 		"leaf mat lost its dedicated scissor (transp=%s thr=%s) — foliage would re-solidify" % [lm.transparency, lm.alpha_scissor_threshold])
-	var wwm: StandardMaterial3D = L._mat_water()
-	check(wwm.albedo_texture == TexturesAtlas.texture() and wwm.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED,
-		"world_root water mirror broken")
+	var wwm: ShaderMaterial = L._mat_water()
+	check(wwm.shader == preload("res://scripts/water.gdshader") and wwm.get_shader_parameter("ripples") == L._gfx_textures_on(),
+		"world water shader or texture toggle missing")
 
 	print("ATLAS_HASH raw=%s png=%s unique_colors=%s" % [raw_a, png_sha, ",".join(color_counts)])
 	if _fails > 0:

@@ -15,6 +15,8 @@ class Fixture extends Node3D:
 	var folder := "user://realm_test_"+str(Time.get_ticks_usec())
 	func _seed_save_dir() -> String: return folder
 	func get_block_world(x:int,y:int,z:int) -> int:
+		# Character-only fixtures create an empty arena without calling setup().
+		if regions.is_empty(): return B.AIR
 		return WorldGen.block_at(regions[Vector2i.ZERO],x,y,z)
 	func setup() -> void:
 		add_child(_inventory)

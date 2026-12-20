@@ -12,3 +12,7 @@ ambience.meadow,1,loop,20,Open grassland daytime,"Soft light breeze moving throu
 craft.wood.success,1,effect,0.6,Any wooden item crafted successfully,"Workbench acknowledgment: one firm planing stroke ending in a clean stop, small brass tick at the tail. Close dry perspective. No saw running.",planned
 craft.stone.success,1,effect,0.6,Any stone item crafted successfully,"Two cobbler's stones meeting once with a gritty knick, dust puff underneath, brief settle. Close dry and weighty. No chisel carving.",planned
 craft.metal.success,1,effect,0.8,Metal tool crafted successfully,"One anvil ring under a cloth-damped hammer blow, fast metallic bloom cut short, faint brass button click at the end. Close dry. No forge hiss or sword fanfare.",planned
+town.guard.alarm,4,voice,1.5,Assault on resident,"One frightened village trader calling Guards! Help! Urgent natural voice outdoors. No crowd or music.",planned
+town.guard.strike,4,effect,0.6,Guard lands melee hit,"Short iron blade impact on padded leather with a faint chainmail rattle. Reuse existing melee hit when possible.",planned
+animal.hurt,7,effect,0.6,Nonfatal hit per species,"Brief startled animal call matching the species. Reuse existing alarm variants before generating.",planned
+animal.fall,7,effect,0.8,Lethal hit per size class,"Soft body landing in grass with a short rustle. Reuse existing ground impact by weight.",planned

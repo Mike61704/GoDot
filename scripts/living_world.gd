@@ -234,29 +234,95 @@ func nearest(a:Dictionary,groups:Array,limit:float) -> Dictionary:
 			limit = d
 	return best
 
+# Sweep the body, not just the cell under its center. Recheck each step
+# against live blocks so a new wall invalidates a cached path immediately.
+func floor_at(x:int,y:int,z:int,step:bool) -> int:
+	for dy in ([0,-1,1] if step else [0,-1]):
+		var h:int = y+dy
+		if not Blocks.is_solid(world.get_block_world(x,h-1,z)): continue
+		var foot:int = world.get_block_world(x,h,z)
+		if foot!=B.WATER and not Blocks.is_solid(foot) and not Blocks.is_solid(world.get_block_world(x,h+1,z)): return h
+	return -9999
+
+func clear_body(q:Vector3,r:float) -> bool:
+	for x in range(floori(q.x-r),floori(q.x+r)+1):
+		for z in range(floori(q.z-r),floori(q.z+r)+1):
+			for y in range(roundi(q.y),roundi(q.y)+2):
+				if Blocks.is_solid(world.get_block_world(x,y,z)): return false
+	return true
+
+func detour(p:Vector3,goal:Vector3,step:bool) -> Array:
+	var start := Vector3i(p.floor())
+	var todo := [start]
+	var parent := {start:start}
+	var best := start
+	var end := Vector3i(goal.floor())
+	# Bounded greedy search on four-connected tiles; no diagonal corner cuts.
+	for iteration in 160:
+		if todo.is_empty(): break
+		var index := 0
+		for j in range(1,todo.size()):
+			if todo[j].distance_squared_to(end)<todo[index].distance_squared_to(end): index=j
+		var c:Vector3i = todo.pop_at(index)
+		if c.distance_squared_to(end)<best.distance_squared_to(end): best=c
+		if c.x==end.x and c.z==end.z: break
+		for d in [Vector3i.RIGHT,Vector3i.LEFT,Vector3i.FORWARD,Vector3i.BACK]:
+			var n:Vector3i = c+d
+			if parent.has(n): continue
+			n.y = floor_at(n.x,n.y,n.z,step)
+			if n.y == -9999 or parent.has(n): continue
+			parent[n]=c
+			todo.append(n)
+	var path_points := []
+	while best!=start:
+		path_points.push_front(Vector3(best)+Vector3(.5,0,.5))
+		best=parent[best]
+	return path_points
+
+func advance(a:Dictionary,travel:float) -> Vector3:
+	var p:Vector3 = a.node.position
+	var r := .36 if a.group=="animal" else .28
+	var step:bool = a.group!="town" and not a.key.ends_with("/dog") and not a.key.ends_with("/chicken")
+	var points:Array = a.get("waypoints",[])
+	if not points.is_empty() and a.destination.distance_to(a.goal)>1.5: points.clear()
+	while not points.is_empty() and p.distance_to(points[0])<.06: points.pop_front()
+	var target:Vector3 = a.goal if points.is_empty() else points[0]
+	target.y=p.y
+	var q := p.move_toward(target,minf(.18,travel))
+	for village in homes.values():
+		var door:Dictionary=village.nearby(q)
+		if door.is_empty(): continue
+		if a.group=="town":
+			door.timer=1.3
+		elif not door.open:
+			var gap:Vector3=q-village.position-door.point
+			if absf(gap.x)<.5+r and absf(gap.z-signf(door.point.z)*-.32)<.06+r: return p
+	var h := floor_at(floori(q.x),roundi(p.y),floori(q.z),step)
+	if h!=-9999:
+		q.y=h
+		if clear_body(q,r): return q
+		if h<p.y and clear_body(q+Vector3.UP,r): return q+Vector3.UP
+		if step and h==p.y and clear_body(q+Vector3.UP,r):
+			var ahead := q+(target-p).normalized()*r
+			if floor_at(floori(ahead.x),h,floori(ahead.z),true)==h+1: return q+Vector3.UP
+	if clock>=a.get("replan",0.0):
+		a.replan=clock+.55
+		a.destination=a.goal
+		a.waypoints=detour(p,a.goal,step)
+	return p
+
 func walk(a:Dictionary,dt:float,speed:float) -> void:
 	var node:Node3D = a.node
 	var p := node.position
 	var delta:Vector3 = a.goal-p
-	delta.y = 0
-	var moving := delta.length()>.45
+	delta.y=0
+	if delta.length()>.45:
+		node.position=advance(a,speed*dt)
+	var moving := node.position!=p
 	if moving:
-		var dir := delta.normalized()
+		var dir := node.position-p
 		var yaw := atan2(dir.x,dir.z) - (PI/2 if a.group=="animal" else 0.0)
 		node.rotation.y = lerp_angle(node.rotation.y,yaw,minf(1,dt*8))
-		for angle in [0.0,1.1,-1.1]:
-			var q := p+dir.rotated(Vector3.UP,angle)*speed*dt
-			var cell := Vector3i(floori(q.x),roundi(p.y),floori(q.z))
-			var found := false
-			for dy in [0,1,-1]:
-				var y:int = cell.y+dy
-				if Blocks.is_solid(world.get_block_world(cell.x,y-1,cell.z)) and not Blocks.is_solid(world.get_block_world(cell.x,y,cell.z)) and not Blocks.is_solid(world.get_block_world(cell.x,y+1,cell.z)) and world.get_block_world(cell.x,y,cell.z)!=B.WATER:
-					q.y = y
-					found = true
-					break
-			if found:
-				node.position = q
-				break
 	a.phase += dt*(speed*3 if moving else 1.5)
 	if a.group=="animal":
 		Animals.pose(node,a.phase,1.0 if moving else 0.0,0.0 if moving else .45+.4*sin(a.phase))
@@ -267,6 +333,10 @@ func walk(a:Dictionary,dt:float,speed:float) -> void:
 func wildlife(a:Dictionary,p:Vector3,dt:float) -> void:
 	var here:Vector3 = a.node.position
 	var speed := 1.3
+	if a.get("flee_until",0)>clock:
+		a.goal=here+(here-p).normalized()*6
+		walk(a,dt,4)
+		return
 	if a.kind=="wolf":
 		var prey := nearest(a,["animal"],13)
 		if not prey.is_empty():
@@ -329,6 +399,9 @@ func collect(p:Vector3) -> void:
 			say("+%d gold" % data[3])
 			save()
 
+const HeadGlance = preload("res://scripts/head_glance.gd")
+const StreetDetails = preload("res://scripts/street_details.gd")
+
 func dress_square(key:String,base:Vector3) -> void:
 	if farms.has(key): return
 	var group := Node3D.new()
@@ -340,6 +413,7 @@ func dress_square(key:String,base:Vector3) -> void:
 	village.position = base
 	village.build()
 	homes[key] = village
+	StreetDetails.sync(village,world)
 	for spec in [[506,7,-3],[538,-8,-2],[521,-18,4]]:
 		var prop := MeshInstance3D.new()
 		prop.mesh = Gear.model(spec[0])
@@ -366,6 +440,7 @@ func populate(p:Vector3) -> void:
 			farms.erase(key)
 			continue
 		homes[key].refresh(world)
+		StreetDetails.sync(homes[key],world)
 		for part in farm.get_children():
 			var at := Vector3i(part.global_position.floor())
 			part.visible = Blocks.is_solid(world.get_block_world(at.x,at.y-1,at.z)) and world.get_block_world(at.x,at.y,at.z)==B.AIR
@@ -440,7 +515,44 @@ func shift(a:Dictionary,dt:float,t:float) -> bool:
 	else: walk(a,dt,3.6)
 	return true
 
+var alarms := {}
+
+func unobstructed(start:Vector3,end:Vector3) -> bool:
+	var steps := ceili(start.distance_to(end)*10)
+	for i in range(1,steps+1):
+		var c := Vector3i(start.lerp(end,float(i)/steps).floor())
+		if Blocks.is_solid(world.get_block_world(c.x,c.y,c.z)): return false
+	if not homes.is_empty():
+		var ray := PhysicsRayQueryParameters3D.create(start,end)
+		ray.exclude=[world.player.get_rid()]
+		return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
+	return true
+
+func respond(a:Dictionary,dt:float) -> void:
+	var node:Node3D=a.node
+	if a.get("sleeping",false):
+		node.position=a.aisle
+		node.rotation=Vector3.ZERO
+		node.set_process(true)
+		a.sleeping=false
+	node.task=-1
+	a.erase("route")
+	a.routine="work"
+	a.goal=world.player.global_position-Vector3.UP*.84
+	var distance:=node.position.distance_to(a.goal)
+	if distance>1.5 or not unobstructed(node.position+Vector3.UP,a.goal+Vector3.UP):
+		walk(a,dt,4.3)
+		return
+	var dir:Vector3=a.goal-node.position
+	node.rotation.y=atan2(dir.x,dir.z)
+	if clock>=a.attack:
+		damage(3,"Town guard")
+		a.attack=clock+1.5
+
 func resident(a:Dictionary,dt:float) -> void:
+	if a.kind=="guard" and alarms.get(a.village,0)>clock:
+		respond(a,dt)
+		return
 	if not homes.has(a.village): return
 	var village:Homes = homes[a.village]
 	var t:float = world._time
@@ -486,6 +598,13 @@ func resident(a:Dictionary,dt:float) -> void:
 				target = a.square+Vector3(JOBS.find(a.kind)-4,0,1)
 			elif a.kind=="farmer":
 				target.z += 4+3*sin(t*TAU*10)
+			# Between shifts, visit the street and return to the stall. Offset
+			# departures by identity so the square never moves in lockstep.
+			if not guard and a.kind!="farmer" and clock>0:
+				var beat := fposmod(clock+posmod(a.key.hash(),14),14.0)
+				if beat<7:
+					target.x += 2.5 if target.x<=a.square.x else -2.5
+					target.z = a.square.z
 			if absf(pos.x-target.x)>.45:
 				target = Vector3(pos.x,pos.y,a.square.z) if absf(pos.z-a.square.z)>.45 else Vector3(target.x,pos.y,a.square.z)
 	if a.routine!="work" and pos.distance_to(target)<.47:
@@ -494,6 +613,7 @@ func resident(a:Dictionary,dt:float) -> void:
 			node.rotation = Vector3(-PI*.5,0,0)
 			if front<0: node.rotate_y(PI)
 			node.position = bed+Vector3(0,.72,.82*front)
+			a.aisle = aisle
 			a.sleeping = true
 			return
 		if a.routine=="porch": node.position.x = entry.x
@@ -547,6 +667,7 @@ func interact(p:Vector3,use:bool) -> String:
 				save()
 			else: say("Inventory full")
 		return bind+"   Open the reliquary"
+	if alarms.get(chosen.village,0)>clock: return "Guards alerted — trading suspended"
 	var title:String = chosen.kind.capitalize()
 	if chosen.node.task>=0: title += " · "+TASKS[chosen.node.task]
 	if use:
@@ -580,12 +701,20 @@ func damage(amount:int,source:String) -> void:
 		world.player.global_position = origin
 		world.player.velocity = Vector3.ZERO
 		health = max_health
+		alarms.clear()
 		hurt_until = clock+6
 		say("Recovered at your starting point")
 	save()
 
 func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 	if a.hp <= 0 or amount <= 0: return
+	if by_player and a.group=="town":
+		alarms[a.village]=clock+30.0
+		say(a.kind.capitalize()+": Guards! Help!")
+		# Keep quest and trade roles available; assaults still trigger pursuit.
+		amount=mini(amount,a.hp-1)
+	if by_player and a.group=="animal":
+		a.flee_until=clock+3.0
 	a.hp -= amount
 	a.hit = clock+.17
 	if a.hp<=0:
@@ -604,7 +733,7 @@ func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 
 func hunt(a:Dictionary,target:Dictionary) -> void:
 	a.goal = target.node.position
-	if a.node.position.distance_to(a.goal)<1.6 and clock>=a.attack:
+	if a.node.position.distance_to(a.goal)<1.6 and clock>=a.attack and unobstructed(a.node.position+Vector3.UP,a.goal+Vector3.UP):
 		hit(target,4)
 		a.attack = clock+1
 
@@ -615,10 +744,15 @@ func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 	var eye := cam.global_position
 	var dir := -cam.global_basis.z
 	for a in actors.values():
-		if a.group not in ["enemy","boss"]: continue
-		var box := AABB(a.node.position-Vector3(.55,0,.55),Vector3(1.1,2,1.1))
+		if a.group not in ["enemy","boss","animal","town"]: continue
+		var size := Vector3(1.1,2,1.1)
+		if a.group=="animal":
+			size=Vector3(.6,.65,.6) if a.kind in ["robin","chicken","rabbit"] else Vector3(1.25,1.15,1.25)
+			if a.kind in ["horse","cow","deer"]: size=Vector3(1.6,1.85,1.6)
+		if a.get("sleeping",false): size=Vector3(.85,.65,1.7)
+		var box := AABB(a.node.position-size*Vector3(.5,0,.5),size)
 		var point = box.intersects_ray(eye,dir)
-		if point!=null and eye.distance_to(point)<best:
+		if point!=null and eye.distance_to(point)<best and unobstructed(eye,point):
 			best = eye.distance_to(point)
 			picked = a
 	if picked.is_empty(): return false
@@ -632,7 +766,7 @@ func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 				say("Need 25 mana")
 				return true
 		hit(picked,power,true)
-		if picked.hp>0: say("%s   %d HP" % [picked.kind.capitalize(),picked.hp])
+		if picked.hp>0 and picked.group!="town": say("%s   %d HP" % [picked.kind.capitalize(),picked.hp])
 	return true
 
 func _physics_process(dt:float) -> void:
@@ -658,6 +792,10 @@ func _physics_process(dt:float) -> void:
 		if not actors.has(a.key): continue
 		var d:float = a.node.position.distance_to(p)
 		if d>60 and a.group!="town": continue
+		if a.group in ["animal","town"]:
+			var linger:bool = d<=HeadGlance.RANGE and Vector2(world.player.velocity.x,world.player.velocity.z).length()<1.2
+			var eye_height := 1.55 if a.group=="town" else .65
+			HeadGlance.update(a,p,dt,linger and unobstructed(a.node.position+Vector3.UP*eye_height,p+Vector3.UP*1.5))
 		match a.group:
 			"loot":
 				if d<4 and not state.has(a.key.trim_suffix("loot")+"trap") and Vector3i(p.floor())==Vector3i((a.home+Vector3(-3,0,0)).floor()): populate(p)

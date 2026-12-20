@@ -65,6 +65,14 @@ func pose(seconds: float) -> void:
 	var t: float = seconds*profile.tempo + profile.phase
 	var beat := pow(maxf(0,sin(t)),3)
 	var head := torso.get_node("Head") as Node3D
+	_pose_habit(seconds, t, beat, head)
+	if has_meta(&"head_glance"):
+		var glance = get_meta(&"head_glance")
+		var target := clampf(glance.yaw - torso.rotation.y, -.9, .9)
+		head.rotation = head.rotation.lerp(Vector3(0, target, 0), glance.weight)
+
+
+func _pose_habit(seconds: float, t: float, beat: float, head: Node3D) -> void:
 	head.rotation = Vector3.ZERO
 	torso.rotation.y = 0
 	torso.get_node("LeftLeg/LeftShin").rotation.x = 0

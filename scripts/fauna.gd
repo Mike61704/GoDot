@@ -23,6 +23,10 @@ static func pose(animal: Node3D, phase: float, stride := 0.0, feeding := 0.0) ->
 	var body := animal.get_node("Body")
 	var wave := sin(phase)
 	var neck := body.get_node("Neck")
+	if animal.has_meta(&"head_glance"):
+		var glance = animal.get_meta(&"head_glance")
+		feeding *= 1.0 - glance.weight
+		neck.get_node("Head").rotation.y = glance.yaw * glance.weight
 	neck.rotation.z = -feeding * 1.12 + .045 * stride * wave
 	neck.get_node("Head").rotation.z = -.34 * feeding
 	body.get_node("Tail").rotation.y = .24 * wave

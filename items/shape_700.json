@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_700.png",
+  "id": 700,
+  "name": "Oak Outer Stair",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

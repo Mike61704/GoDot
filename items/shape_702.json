@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_702.png",
+  "id": 702,
+  "name": "Oak Inner Stair",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

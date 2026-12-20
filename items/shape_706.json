@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_706.png",
+  "id": 706,
+  "name": "Oak Crossbeam",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

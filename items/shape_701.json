@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_701.png",
+  "id": 701,
+  "name": "Stone Outer Stair",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

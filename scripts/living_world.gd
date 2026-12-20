@@ -271,6 +271,13 @@ func floor_at(x:int,y:int,z:int,step:bool) -> int:
 	return -9999
 
 func clear_body(q:Vector3,r:float) -> bool:
+	if decor and not decor.pieces.is_empty():
+		var probe:=PhysicsShapeQueryParameters3D.new()
+		probe.shape=BoxShape3D.new()
+		probe.shape.size=Vector3(r*2,1.55,r*2)
+		probe.transform.origin=q+Vector3.UP*.84
+		probe.collision_mask=1<<18
+		if not decor.get_world_3d().direct_space_state.intersect_shape(probe,1).is_empty(): return false
 	for x in range(floori(q.x-r),floori(q.x+r)+1):
 		for z in range(floori(q.z-r),floori(q.z+r)+1):
 			for y in range(roundi(q.y),roundi(q.y)+2):
@@ -553,7 +560,7 @@ func unobstructed(start:Vector3,end:Vector3) -> bool:
 	for i in range(1,steps+1):
 		var c := Vector3i(start.lerp(end,float(i)/steps).floor())
 		if Blocks.is_solid(world.get_block_world(c.x,c.y,c.z)): return false
-	if not homes.is_empty():
+	if not homes.is_empty() or not decor.pieces.is_empty():
 		var ray := PhysicsRayQueryParameters3D.create(start,end)
 		ray.exclude=[world.player.get_rid()]
 		return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
@@ -705,6 +712,13 @@ func interact(p:Vector3,use:bool) -> String:
 	if not decor.pieces.is_empty():
 		var picked := decor.target(world.player.get_node_or_null("Camera3D"))
 		if picked!="":
+			var bind:=OS.get_keycode_string(Bindings.key('interact'))
+			if not Input.is_key_pressed(KEY_SHIFT):
+				var action:=preload('res://scripts/build_mechanisms.gd').hint(self,picked,use)
+				if action!='': return action
+				action=preload('res://scripts/homestead.gd').hint(self,picked,use)
+				if action!='': return bind+'   '+action+'   Shift+'+bind+'   Pick up'
+			if preload('res://scripts/homestead.gd').has_contents(self,picked): return 'Empty storage before pickup'
 			var title := Items.item_name(int(decor.records[picked][0]))
 			if use:
 				if decor.take(picked):
@@ -987,6 +1001,8 @@ func _physics_process(dt:float) -> void:
 	guarding=world.player.captured() and not world._inventory.is_creative() and world._inventory.equipped.has('shield') and Input.is_key_pressed(Bindings.key('guard')) and stamina>=18
 	recover_mana(dt)
 	Food.tick(self,dt)
+	if world.player.captured() and not world.player.inventory_open and Input.is_key_pressed(Bindings.key('jump')):
+		preload('res://scripts/build_mechanisms.gd').climb(self)
 	collect(p)
 	var night:bool = world._time<.23 or world._time>.77
 	if clock>=next_scan:
@@ -1051,5 +1067,7 @@ func _physics_process(dt:float) -> void:
 	for village in homes.values(): village.tick(dt,world._time,p)
 	label.visible = world.player.captured()
 	var prompt := interact(p,false)
+	if decor.ghost and decor.ghost.visible:
+		prompt=('RMB   Place' if decor.valid else 'Blocked')+'    '+OS.get_keycode_string(Bindings.key('rotate'))+'   Rotate'
 	hud.refresh(self)
 	label.text = "    %d gold    " % world._inventory.gold+(message if until>clock else prompt)

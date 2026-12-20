@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_704.png",
+  "id": 704,
+  "name": "Oak Upper Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

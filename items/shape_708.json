@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_708.png",
+  "id": 708,
+  "name": "Oak Upright",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

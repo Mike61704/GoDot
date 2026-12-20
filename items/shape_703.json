@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_703.png",
+  "id": 703,
+  "name": "Stone Inner Stair",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

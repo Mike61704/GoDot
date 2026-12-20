@@ -103,6 +103,26 @@ func run() -> void:
 	_chk(not hud.is_inventory_open(), "C did not close the inventory (modal exclusivity)")
 	_chk(hud._craft.is_open(), "C did not open crafting from the inventory")
 
+	var build:Button=hud._craft._tabs.get_node_or_null('Tab_building')
+	if not build:
+		push_error('Missing building filter')
+		quit(1)
+		return
+	click(build)
+	await process_frame
+	for card in hud._craft._cards:
+		_chk(card.row.visible==(int(card.r.output.id) in preload('res://scripts/furnishings.gd').IDS),'Building category '+str(card.r.recipe))
+	for i in hud._craft._cards.size():
+		if int(hud._craft._cards[i].r.output.id)!=735: continue
+		hud._craft._select(i)
+		await process_frame
+		await RenderingServer.frame_post_draw
+		var rows:Array=hud._craft._detail_rows
+		_chk(rows.size()==4 and rows.back().host.get_global_rect().end.y<hud._craft._craft_btn.get_global_rect().position.y,'Lantern materials overlap Craft')
+		root.get_texture().get_image().save_png('res://artifacts/lantern_check.png')
+		print('CAPTURE_OK res://artifacts/lantern_check.png')
+	click(hud._craft._tabs.get_node('Tab_hand'))
+	await process_frame
 	# ---- bug 2: wheel over the recipe list must scroll the list ----
 	# 11 rows = 632px in a 380px viewport: ~250px scrollable, the exact
 	# condition Codex reproduced as scroll_vertical == 0.

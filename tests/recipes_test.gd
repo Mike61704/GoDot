@@ -1,6 +1,6 @@
 extends SceneTree
 # Issue #31 recipe registry gate. Static audit of the shipped hand-craft
-# set (18 recipes): every reference resolves against the live block/item
+# starter and construction set: every reference resolves against the live block/item
 # registries, labels match REAL display names (the wooden_axe id trap —
 # id 106 in wood_axe.json, not the 10x series — is exactly what a stale
 # hand-written label hides), outputs are unique per recipe, and every
@@ -27,7 +27,7 @@ func _initialize() -> void:
 
 func run() -> void:
 	var list := Recipes.ensure_loaded()
-	_chk(list.size() == 18, "expected 18 recipes, got %d" % list.size())
+	_chk(list.size() >= 100, "expected all starter and building recipes, got %d" % list.size())
 	var outs := {}
 	for r in list:
 		var rname := String(r["recipe"])
@@ -48,6 +48,9 @@ func run() -> void:
 				_chk(id >= 1 and (id < Blocks.COUNT or Items.exists(id)),
 					"%s: id %d resolves in no registry" % [rname, id])
 	_chk(outs.has_all([508,509,510,511,598,599,600]), "Missing construction recipes")
+	for id in preload('res://scripts/furnishings.gd').IDS:
+		_chk(outs.has(id),'Uncraftable fitting '+str(id))
+	_chk(outs.has_all([15,100,101,106,111,200,102,107,112,201,116]),'Lost starter recipe')
 	# any_of honesty: at least one option droppable in Survival. stone
 	# tools accept mined stone (id 3, drops itself); torch accepts the
 	# COAL ORE BLOCK (id 26, mine-with-pickaxe drops the block itself —
@@ -77,7 +80,7 @@ func run() -> void:
 			"%s: output count wrong" % rname)
 		inv.free()
 	if _fails == 0:
-		print("RECIPES_OK n=18 outputs=%d" % outs.size())
+		print("RECIPES_OK n=%d outputs=%d" % [list.size(),outs.size()])
 		quit(0)
 	else:
 		print("RECIPES_FAILS n=%d" % _fails)

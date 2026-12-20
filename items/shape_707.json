@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_707.png",
+  "id": 707,
+  "name": "Stone Lintel",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

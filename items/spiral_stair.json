@@ -1,0 +1,10 @@
+{
+  "id": 731,
+  "name": "Spiral Stair",
+  "category": "architecture",
+  "stack": 64,
+  "icon": "res://items/spiral_stair.svg",
+  "props": {
+    "display_mesh": true
+  }
+}

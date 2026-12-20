@@ -171,14 +171,15 @@ func _build() -> void:
 		if st not in stations:
 			stations.append(st)
 	stations.sort()
+	stations.append('building')
 	for stn in stations:
 		var tb := Button.new()
 		tb.name = "Tab_" + stn
-		tb.text = stn.capitalize()
+		tb.text = 'All' if stn=='hand' else stn.capitalize()
 		tb.custom_minimum_size = Vector2(106, 42)   # inventory group-tab size
 		tb.focus_mode = Control.FOCUS_NONE
 		tb.add_theme_font_size_override("font_size", 17)
-		PanelTheme.skin(tb,true)
+		PanelTheme.skin(tb,stn==_station)
 		tb.pressed.connect(_switch_station.bind(stn))
 		_tabs.add_child(tb)
 
@@ -253,6 +254,7 @@ func _build() -> void:
 	_panel.add_child(_detail_props)
 
 	var ml := _caption("REQUIRES", DET_X, 402, 15, TEXT_DIM, 200)
+	ml.name='MaterialsCaption'
 	ml.add_theme_color_override("font_color", BRASS)
 	_detail_mats = VBoxContainer.new()
 	_detail_mats.name = "DetailMats"
@@ -373,7 +375,9 @@ func _add_row(r: Dictionary) -> void:
 ## Which rows pass ALL current gates: station + needle + craftable-only.
 func _row_hit(c: Dictionary) -> bool:
 	var r: Dictionary = c["r"]
-	if String(r.get("station", "hand")) != _station:
+	if _station=='building':
+		if int(r.output.id) not in preload('res://scripts/furnishings.gd').IDS: return false
+	elif String(r.get("station", "hand")) != _station:
 		return false
 	if _only_craftable and not (Crafting.can_craft(_inv, r) or _inv.is_creative()):
 		return false
@@ -419,6 +423,7 @@ func _apply_filter(_t: String) -> void:
 
 func _switch_station(stn: String) -> void:
 	_station = stn
+	for tab in _tabs.get_children(): PanelTheme.skin(tab,tab.name=='Tab_'+stn)
 	# v1 shows hand recipes (the only station that exists). When task 2
 	# ships table.json files this filters _cards the same way the filter
 	# box does; until then tabs are structural only.
@@ -633,6 +638,10 @@ func _render_detail() -> void:
 	for dr in _detail_rows:
 		dr["host"].free()
 	_detail_rows.clear()
+	var compact:bool = r.inputs.size()>2
+	_panel.get_node('MaterialsCaption').position.y=332 if compact else 402
+	_detail_mats.position.y=354 if compact else 424
+	_detail_mats.add_theme_constant_override('separation',0 if compact else 4)
 	var y := 0
 	for inp in (r["inputs"] as Array):
 		var ids: Array = []

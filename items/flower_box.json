@@ -1,0 +1,10 @@
+{
+  "id": 732,
+  "name": "Flower Box",
+  "category": "architecture",
+  "stack": 64,
+  "icon": "res://items/flower_box.svg",
+  "props": {
+    "display_mesh": true
+  }
+}

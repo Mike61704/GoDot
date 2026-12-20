@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_709.png",
+  "id": 709,
+  "name": "Masonry Column",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

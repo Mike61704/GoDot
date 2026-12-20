@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_712.png",
+  "id": 712,
+  "name": "Shingle Hip",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

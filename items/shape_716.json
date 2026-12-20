@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_716.png",
+  "id": 716,
+  "name": "Shingle Ridge",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

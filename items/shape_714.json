@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_714.png",
+  "id": 714,
+  "name": "Shingle Valley",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

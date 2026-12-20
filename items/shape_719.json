@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_719.png",
+  "id": 719,
+  "name": "Oak Gable Cap",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

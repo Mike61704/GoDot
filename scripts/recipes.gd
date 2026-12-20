@@ -91,6 +91,30 @@ static func error_for(r: Dictionary) -> String:
 	return ""
 
 
+# Additional hand-built pieces. Ingredients: planks, stone, iron ore, sand, coal ore.
+# All are gathered directly or made without a station. Keep the original file recipes.
+const BUILD_COSTS:={
+	700:[2],701:[0,2],702:[3],703:[0,3],704:[1],705:[0,1],706:[2],707:[0,2],708:[2],709:[0,2],
+	710:[1,1],711:[1],712:[1,1],713:[1],714:[1,1],715:[1],716:[2,1],717:[2],718:[2],719:[2],720:[0,3],
+	730:[4,48],731:[0,16],732:[2,0,0,1],733:[2],734:[1,6,0,0,1],735:[1,0,1,1,1],
+	500:[4],501:[1,0,4],502:[1,0,1,2],503:[2],504:[4],505:[0,8,0,0,1],506:[0,2,5],507:[6],
+	512:[2],513:[3],514:[2],515:[3],516:[5],517:[3],518:[6],519:[4],520:[6],521:[4,0,1],522:[4],523:[2],
+	524:[0,0,1,1,1],525:[1,0,0,0,1],526:[3],527:[2],528:[0,1,0,1],529:[0,0,1],530:[0,2,2,0,1],531:[2,0,0,2],
+	532:[3,0,1],533:[2,3],534:[5],535:[7],536:[2,6],538:[6,0,1],539:[2],540:[2],548:[0,0,3],549:[1,5,0,0,1],550:[4],551:[0,2],
+	586:[0,6],587:[0,4],588:[0,3],589:[0,2],590:[0,2],591:[0,5],592:[0,8],593:[0,0,6],594:[9,0,2],595:[8,0,2],
+	596:[0,3,0,2],597:[0,2,0,4],601:[4],602:[2,6],603:[0,4],604:[0,3],605:[0,6],606:[0,4],607:[0,4],608:[0,2],609:[0,1,1],
+	610:[7],611:[7],612:[2],613:[3],614:[2,0,1],615:[5,0,2],616:[4,6],617:[3,0,1,1,1],618:[2],619:[4],620:[0,8],621:[7],
+	622:[10,0,2],623:[10],624:[2],625:[4],626:[3],627:[3],628:[0,8,2,0,2],629:[4,0,1],630:[3,0,2]}
+
+static func building_recipe(id:int) -> Dictionary:
+	var inputs:=[]
+	var costs:Array=BUILD_COSTS[id]
+	for i in costs.size():
+		if not costs[i]: continue
+		var mat:int=[Blocks.Id.PLANKS,Blocks.Id.STONE,Blocks.Id.IRON_ORE,Blocks.Id.SAND,Blocks.Id.COAL_ORE][i]
+		inputs.append({'id':mat,'count':costs[i],'label':_display(mat)})
+	return {'recipe':_display(id).to_snake_case(),'station':'hand','inputs':inputs,'output':{'id':id,'count':1,'label':_display(id)}}
+
 static func _scan() -> Array:
 	var out: Array = []
 	var seen := {}
@@ -124,12 +148,20 @@ static func _scan() -> Array:
 			continue
 		seen[key] = true
 		out.append(r)
+	for id in BUILD_COSTS:
+		var extra:=building_recipe(id)
+		if seen.has(extra.recipe) or error_for(extra)!='':
+			errs+=1
+			push_error('Conflicting or invalid construction recipe '+str(id))
+			continue
+		seen[extra.recipe]=true
+		out.append(extra)
 	if errs > 0:
 		print("RECIPES_ERRORS n=%d" % errs)
 	# Keep the starter recipes together and the construction kit directly after them.
 	out.sort_custom(func(a, b) -> bool:
-		var kit_a := Items.category(int(a.output.id)) in ['fitting','castle']
-		var kit_b := Items.category(int(b.output.id)) in ['fitting','castle']
+		var kit_a := int(a.output.id)>=500
+		var kit_b := int(b.output.id)>=500
 		if kit_a != kit_b: return kit_b
 		return String(a.recipe) < String(b.recipe))
 	return out

@@ -800,6 +800,12 @@ func _m9_tick(delta: float) -> void:
 	if cam9 != null:
 		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true, true)
 	# A tap commits the swing even when released before its contact frame.
+	if _living and _inventory:
+		var builder=_living.decor
+		var piece:=_inventory.selected_id()
+		if player.captured() and not player.inventory_open and piece in builder.IDS and not ray.is_empty():
+			builder.preview(piece,ray.block+ray.normal,-cam9.global_basis.z,player.global_position-Vector3.UP*.85,ray.normal)
+		else: builder.hide_preview()
 	if _living and not defending and cam9 and player.captured() and not player.inventory_open and (held or _swing.struck) and _living.strike(cam9,ray.get("dist",REACH),_swing.struck):
 		ray.clear()
 	if creative and held and not ray.is_empty():
@@ -907,7 +913,7 @@ func _mine_sound(id: int, broken: bool) -> String:
 
 ## A block's break_time was reached: break it + fire break particles.
 func _break_mine(cell: Vector3i, block_id: int) -> void:
-	if _living and _living.decor.occupied(cell+Vector3i.UP):
+	if _living and _living.decor.supports(cell):
 		_living.say("Pick up the furniture first")
 		return
 	var n := _mine_n
@@ -2858,6 +2864,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			_inventory.select_slot(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
+		elif event.keycode==Bindings.key('rotate') and _living and player.captured() and _inventory.selected_id() in _living.decor.IDS:
+			_living.decor.turns=(_living.decor.turns+1)%4
+			_living.say('Rotation   %d°'%(_living.decor.turns*90))
+			get_viewport().set_input_as_handled()
 		elif event.keycode == Bindings.key("creative"):
 			_inventory.set_creative(not _inventory.is_creative())
 			print("WR M10_CREATIVE now=%s" % str(_inventory.is_creative()))
@@ -2911,12 +2921,13 @@ func _apply_ray_edit(new_id: int) -> void:
 		if _try_break_torch(b):
 			print("WR M13LG_BREAK torch=(%d,%d,%d)" % [b.x, b.y, b.z])
 			return
+		if _living and _living.decor.supports(b): return
 		edit_block(b.x, b.y, b.z, Blocks.Id.AIR)
 	else:
 		var n: Vector3i = hit["normal"]
 		var t := b + n
 		if _living and new_id in _living.decor.IDS:
-			if n==Vector3i.UP and _living.decor.place(new_id,t,-cam.global_basis.z,player.global_position-Vector3.UP*.85):
+			if _living.decor.place(new_id,t,-cam.global_basis.z,player.global_position-Vector3.UP*.85,n):
 				preload("res://scripts/play_audio.gd").emit(self, "mining.placement")
 				_living.save()
 			else: _living.say("Choose a clear, level floor")

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_720.png",
+  "id": 720,
+  "name": "Arrow Loop",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

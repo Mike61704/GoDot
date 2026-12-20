@@ -5,6 +5,8 @@ static var _models := {}
 
 
 static func model(id: int) -> Mesh:
+	if id in range(700,721): return preload('res://scripts/builder_shapes.gd').model(id)
+	if id in range(730,736): return preload('res://scripts/bastion.gd').model(id)
 	if not Items.is_item(id):
 		return null
 	var name := Items.item_name(id).to_snake_case().replace("golden_", "gold_")

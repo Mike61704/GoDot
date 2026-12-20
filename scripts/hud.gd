@@ -359,7 +359,7 @@ func _build_panel() -> void:
 	_caption("",235,21,19,GOLD).name = "Wallet"
 	_caption("BACKPACK",34,86,16,GOLD).name = "Bag"
 	_caption("RESERVE",520,86,16,PanelTheme.SOFT).name = "Reserve"
-	_groups = {"Terrain": [],"Building": [],"Fittings": [],"Trades": [],"Gear": [],"Castle": [],"Village": [],"Plants": [],"Tools": [],"Armor": [],"Supplies": [],"Food": []}
+	_groups = {"Terrain": [],"Building": [],"Shapes": [],"Fittings": [],"Trades": [],"Gear": [],"Castle": [],"Village": [],"Plants": [],"Tools": [],"Armor": [],"Supplies": [],"Food": []}
 	for id in range(1, Blocks.COUNT):
 		var group := "Terrain"
 		if (id >= Blocks.Id.PLANKS and id < Blocks.Id.COAL_ORE) or id >= Blocks.Id.LOG_WALL: group = "Building"
@@ -367,6 +367,9 @@ func _build_panel() -> void:
 		_groups[group].append(id)
 	for id in Items.catalog_ids():
 		if Items.is_block(id): continue
+		if id in range(700,736):
+			_groups.Shapes.append(id)
+			continue
 		match Items.category(id):
 			"tool","weapon","placeable": _groups.Tools.append(id)
 			"armor": _groups.Armor.append(id)
@@ -380,11 +383,11 @@ func _build_panel() -> void:
 			_: _groups.Supplies.append(id)
 	for group in _groups:
 		var b := Button.new()
-		b.position = Vector2(34 + _tabs.size()*66,76)
-		b.size = Vector2(64,42)
+		b.position = Vector2(28 + _tabs.size()*62,76)
+		b.size = Vector2(61,42)
 		b.text = group
 		b.focus_mode = Control.FOCUS_NONE
-		b.add_theme_font_size_override("font_size",13)
+		b.add_theme_font_size_override("font_size",12)
 		b.pressed.connect(_choose_group.bind(group))
 		_panel.add_child(b)
 		_tabs[group] = b

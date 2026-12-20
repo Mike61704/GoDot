@@ -1,0 +1,10 @@
+{
+  "id": 733,
+  "name": "Crimson Curtains",
+  "category": "architecture",
+  "stack": 64,
+  "icon": "res://items/crimson_curtains.svg",
+  "props": {
+    "display_mesh": true
+  }
+}

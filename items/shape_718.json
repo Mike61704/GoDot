@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_718.png",
+  "id": 718,
+  "name": "Oak Eaves",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

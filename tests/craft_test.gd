@@ -47,8 +47,8 @@ func run() -> void:
 	var R := {}
 	for r in Recipes.hand_recipes():
 		R[String(r["recipe"])] = r
-	_chk(R.size() == 18, "registry handed %d recipes" % R.size())
-	if R.size() != 18:
+	_chk(R.size() == Recipes.all_recipes().size() and R.size()>=100, "registry handed %d recipes" % R.size())
+	if R.size()<100:
 		print("CRAFT_FAILS n=%d" % _fails); quit(1); return
 
 	# 1. exact success accounting: 10 logs, 3 plank crafts => 7 logs, 12 planks.

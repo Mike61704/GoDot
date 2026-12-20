@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "work" / "quality"
 ROUTES = {
-    "crafting": ("recipes_test:RECIPES_OK craft_test:CRAFT_OK", "craft_review craft_input"),
+    "crafting": ("recipes_test:RECIPES_OK craft_test:CRAFT_OK", "craft_review craft_input building_kit"),
     "monsters": ("monsters_test:MONSTERS_OK", "monsters_review monsters_variants monsters_ruins"),
     "townsfolk": ("townsfolk_test:TOWNSFOLK_OK", "townsfolk_review townsfolk_variants townsfolk_market"),
     "fauna": ("fauna_test:FAUNA_OK", "fauna_review fauna_pasture"),
@@ -26,10 +26,11 @@ ROUTES = {
     "realms": ("weapon_timing:WEAPON_TIMING_OK hunt_rewards_test:HUNT_REWARDS_OK sustenance_test:SUSTENANCE_OK frontier_combat:FRONTIER_COMBAT_OK village_step:VILLAGE_STEP_OK combat_feedback:COMBAT_FEEDBACK_OK audio_world_test:AUDIO_WORLD_OK play_audio_test:PLAY_AUDIO_OK score_test:SCORE_OK head_glance_test:HEAD_GLANCE_OK street_test:STREET_OK path_test:PATH_OK guild_test:GUILD_OK hearth_test:HEARTH_OK realms_test:REALMS_OK realms_boot:REALMBOOT_OK", "realms_review hearth_review guild_review"),
     "world": ("worldgen_test:WORLDGEN_OK landscape_test:LANDSCAPE_OK landscape_stream:LANDSTREAM_OK ore_test:ORE_OK garden_test:GARDEN_OK mesher_test:MESHER_OK leaf_probe:LEAFSOLID_OK", "grove_capture landscape_map landscape_views"),
     "sky": ("weather_test:WEATHER_OK fog_test:FOG_OK water_test:WATER_OK", "fog_capture"),
-    "ui": ("mixer_test:MIXER_OK action_audio_test:ACTION_AUDIO_OK menu_test:MENU_OK ui_test:UI_OK delete_world_test:DELETE_OK inventory_test:INV_OK", "menu_review"),
+    "ui": ("mixer_test:MIXER_OK action_audio_test:ACTION_AUDIO_OK menu_test:MENU_OK ui_test:UI_OK delete_world_test:DELETE_OK inventory_test:INV_OK", "menu_review compass_layout"),
     "input": ("mouse_look_test:LOOK_OK water_test:WATER_OK ui_test:UI_OK", ""),
 }
 CAPTURES = {
+    "compass_layout": "compass_review", "building_kit": "kit_review",
     "craft_review": "craft_review craft_review_denied craft_review_filter",
     "craft_input": "craft_input",
     "gear_review": "gear_577 gear_1280 gear_1920",

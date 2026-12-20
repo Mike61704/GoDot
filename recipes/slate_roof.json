@@ -1,0 +1,21 @@
+{
+ "recipe": "slate_roof",
+ "station": "hand",
+ "output": {
+  "id": 598,
+  "label": "Slate Roof",
+  "count": 2
+ },
+ "inputs": [
+  {
+   "id": 3,
+   "label": "stone",
+   "count": 2
+  },
+  {
+   "id": 15,
+   "label": "planks",
+   "count": 1
+  }
+ ]
+}

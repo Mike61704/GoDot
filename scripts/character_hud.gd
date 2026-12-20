@@ -14,7 +14,8 @@ func _ready() -> void:
 func layout() -> void:
 	var width := get_viewport_rect().size.x
 	scale = Vector2.ONE * clampf(width/1100.0,0.70,1.25)
-	position = Vector2(width-12-254*scale.x,12)
+	position = Vector2(width-12-254*scale.x,GameHUD.STATUS_TOP+48 if width<640 else 12)
+	queue_redraw()
 
 func refresh(live) -> void:
 	visible = live.label.visible and not live.world._inventory.is_creative()
@@ -68,7 +69,7 @@ func _draw() -> void:
 		text(10,137,last[16],13,GOLD)
 	var center:=get_global_transform().affine_inverse()*(get_viewport_rect().size*.5)
 	if last[11]!='':
-		var start:=Vector2(center.x-120,12)
+		var start:=get_global_transform().affine_inverse()*Vector2(get_viewport_rect().size.x*.5,GameHUD.STATUS_TOP)-Vector2(120,0)
 		draw_rect(Rect2(start,Vector2(240,40)),INK)
 		draw_string(ThemeDB.fallback_font,start+Vector2(0,21),'%s    %d / %d'%[last[11],last[12],last[13]],HORIZONTAL_ALIGNMENT_CENTER,240,15,GOLD)
 		draw_rect(Rect2(start+Vector2(8,28),Vector2(224,6)),Color('512d34'))

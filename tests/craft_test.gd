@@ -47,8 +47,8 @@ func run() -> void:
 	var R := {}
 	for r in Recipes.hand_recipes():
 		R[String(r["recipe"])] = r
-	_chk(R.size() == 11, "registry handed %d recipes" % R.size())
-	if R.size() != 11:
+	_chk(R.size() == 18, "registry handed %d recipes" % R.size())
+	if R.size() != 18:
 		print("CRAFT_FAILS n=%d" % _fails); quit(1); return
 
 	# 1. exact success accounting: 10 logs, 3 plank crafts => 7 logs, 12 planks.
@@ -127,7 +127,7 @@ func run() -> void:
 	inv.free()
 
 	# 8. full Survival chain from starter loot: 10 logs + 12 stone +
-	# 1 coal ore block => every one of the 11 recipes craftable in a
+	# 1 coal ore block => the original 11 recipes craftable in a
 	# legal order (planks->sticks->wood tools->stone tools->torch), no
 	# Creative grants anywhere (Codex fix 3 end-to-end proof).
 	inv = _inv_with([[Blocks.Id.LOG, 10], [Blocks.Id.STONE, 12], [Blocks.Id.COAL_ORE, 1]])
@@ -142,10 +142,15 @@ func run() -> void:
 		_chk(inv.count_of(oid) >= 1, "8 output %d missing" % oid)
 	_chk(inv.count_of(Blocks.Id.LOG) == 3, "8 logs left %d want 3" % inv.count_of(Blocks.Id.LOG))
 	_chk(inv.count_of(Blocks.Id.STONE) == 3, "8 stone left %d want 3" % inv.count_of(Blocks.Id.STONE))
+	inv.add(Blocks.Id.STONE,5)
+	inv.add(Blocks.Id.SAND,2)
+	for i in 2: _chk(Crafting.craft(inv,R['planks'])=='CRAFTED','Extra wood')
+	for nm in ['oak_stairs','stone_stairs','oak_slab','stone_slab','slate_roof','tile_roof','slate_ridge']:
+		_chk(Crafting.craft(inv,R[nm])=='CRAFTED','Build '+nm)
 	inv.free()
 
 	if _fails == 0:
-		print("CRAFT_OK transactions=25 stacking=MAX64 chain=11of11")
+		print("CRAFT_OK stacking=MAX64 starter_chain=11 construction=7")
 		quit(0)
 	else:
 		print("CRAFT_FAILS n=%d" % _fails)

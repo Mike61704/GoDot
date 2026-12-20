@@ -2,7 +2,7 @@ extends Node3D
 
 const Gear = preload("res://scripts/frontier_assets.gd")
 const Homes = preload("res://scripts/village_homes.gd")
-const IDS = [507,516,517,518,519,520,521,524,525,527,528]
+const IDS = [508,509,510,511,598,599,600,507,516,517,518,519,520,521,524,525,527,528]
 var pieces := {}
 var records := {}
 var world
@@ -25,7 +25,14 @@ func mount(key:String) -> void:
 	item.rotation.y = data[4]
 	add_child(item)
 	var bounds := item.mesh.get_aabb()
-	if int(data[0])!=527: Homes.collider(item,bounds.get_center(),bounds.size*.96)
+	if int(data[0]) in [508,509]:
+		Homes.collider(item,Vector3(0,.25,0),Vector3(1,.5,1))
+		Homes.collider(item,Vector3(0,.75,-.25),Vector3(1,.5,.5))
+	elif int(data[0]) in [510,511]:
+		Homes.collider(item,Vector3(0,.25,0),Vector3(1,.5,1))
+	elif int(data[0]) in [598,599,600]:
+		item.create_trimesh_collision()
+	elif int(data[0])!=527: Homes.collider(item,bounds.get_center(),bounds.size*.96)
 	if int(data[0]) in [524,525]:
 		var glow := OmniLight3D.new()
 		glow.position.y = .45
@@ -53,6 +60,7 @@ func occupied(cell:Vector3i) -> bool:
 func place(id:int,cell:Vector3i,look:Vector3,p:Vector3) -> bool:
 	if id not in IDS: return false
 	var yaw := snappedf(atan2(-look.x,-look.z),PI*.5)
+	if id in [598,599,600]: yaw+=PI*.5 # roof meshes rise along local X
 	var pos := Vector3(cell)+Vector3(.5,0,.5)
 	var data := [id,pos.x,pos.y,pos.z,yaw]
 	var box := box_for(data).grow(-.009)

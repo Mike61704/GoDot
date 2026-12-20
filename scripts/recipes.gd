@@ -126,5 +126,10 @@ static func _scan() -> Array:
 		out.append(r)
 	if errs > 0:
 		print("RECIPES_ERRORS n=%d" % errs)
-	out.sort_custom(func(a, b) -> bool: return String(a["recipe"]) < String(b["recipe"]))
+	# Keep the starter recipes together and the construction kit directly after them.
+	out.sort_custom(func(a, b) -> bool:
+		var kit_a := Items.category(int(a.output.id)) in ['fitting','castle']
+		var kit_b := Items.category(int(b.output.id)) in ['fitting','castle']
+		if kit_a != kit_b: return kit_b
+		return String(a.recipe) < String(b.recipe))
 	return out

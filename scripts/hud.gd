@@ -1,5 +1,9 @@
 class_name GameHUD
 extends CanvasLayer
+
+# Reserve the compass and clock before any centred status rows.
+const COMPASS_BOTTOM := 70.0
+const STATUS_TOP := COMPASS_BOTTOM + 8.0
 ## M4 playable HUD (task t_9d2d568c): crosshair + F3 debug readout + a
 ## translucent highlight box on the block the 5-block reach ray currently
 ## aims at (LMB break / RMB place target). Built entirely in code — no
@@ -101,7 +105,7 @@ func _ready() -> void:
 	_top_label.offset_left = -240.0
 	_top_label.offset_right = 240.0
 	_top_label.offset_top = 10.0
-	_top_label.offset_bottom = 70.0
+	_top_label.offset_bottom = COMPASS_BOTTOM
 	_top_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	_top_label.add_theme_color_override("font_color", Color(0.95, 0.96, 1.0, 0.95))
 	_top_label.add_theme_font_size_override("font_size", 18)

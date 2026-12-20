@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1028.png",
+  "id": 1028,
+  "name": "Lombardy Poplar",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

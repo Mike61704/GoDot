@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1041.png",
+  "id": 1041,
+  "name": "Split Monolith",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

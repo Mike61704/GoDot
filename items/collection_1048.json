@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1048.png",
+  "id": 1048,
+  "name": "Limestone Needles",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

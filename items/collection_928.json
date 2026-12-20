@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_928.png",
+  "id": 928,
+  "name": "Minstrel Lute",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

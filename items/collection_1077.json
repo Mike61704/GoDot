@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1077.png",
+  "id": 1077,
+  "name": "Tine Harrow",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -157,7 +157,7 @@ func run() -> void:
 	for card in c._cards:
 		if (card["row"] as Control).visible:
 			vis_names.append(String((card["r"] as Dictionary)["output"]["label"]))
-	_chk(vis_names.size() == 2 and "Wooden Pickaxe" in vis_names \
+	_chk(vis_names.size() == 4 and "Apple Picking Pail" in vis_names and "Pickled Egg Jar" in vis_names and "Wooden Pickaxe" in vis_names \
 			and "Stone Pickaxe" in vis_names,
 		"filter 'pick' shows %s" % str(vis_names))
 	# Hidden-recipe contract, part 1: selection clamps into the visible

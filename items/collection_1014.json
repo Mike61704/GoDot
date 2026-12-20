@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1014.png",
+  "id": 1014,
+  "name": "Spiny Barrel Cactus",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

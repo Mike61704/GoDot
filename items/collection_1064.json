@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1064.png",
+  "id": 1064,
+  "name": "Leek Furrow",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1001.png",
+  "id": 1001,
+  "name": "Oxeye Daisies",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

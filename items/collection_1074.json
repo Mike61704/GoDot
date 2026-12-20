@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1074.png",
+  "id": 1074,
+  "name": "Potato Blossoms",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

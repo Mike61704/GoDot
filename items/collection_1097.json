@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1097.png",
+  "id": 1097,
+  "name": "Net Drying Poles",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

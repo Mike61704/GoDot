@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_960.png",
+  "id": 960,
+  "name": "Mercer Bolt Stand",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

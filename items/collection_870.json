@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_870.png",
+  "id": 870,
+  "name": "Iron Grille",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

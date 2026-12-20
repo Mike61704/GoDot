@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_824.png",
+  "id": 824,
+  "name": "Reed Thatch Roof",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

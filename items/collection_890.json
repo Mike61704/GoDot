@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_890.png",
+  "id": 890,
+  "name": "Shingled Paling",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

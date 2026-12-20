@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_991.png",
+  "id": 991,
+  "name": "Chapel Kneeler",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

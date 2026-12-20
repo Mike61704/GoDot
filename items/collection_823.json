@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_823.png",
+  "id": 823,
+  "name": "Desert Sandstone Pier",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

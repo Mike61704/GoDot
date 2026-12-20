@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1087.png",
+  "id": 1087,
+  "name": "Garden Wheelbarrow",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

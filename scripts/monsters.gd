@@ -116,6 +116,7 @@ func pose(seconds: float) -> void:
 			body.get_node("LeftArm").rotation.x = -.1-.06*wave
 			if profile.kind == "zombie":
 				body.get_node("LeftArm").rotation.x = -1.28+.12*wave
+			preload('res://scripts/stride.gd').apply(self,body,t,false)
 
 
 func _process(delta: float) -> void:

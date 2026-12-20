@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1069.png",
+  "id": 1069,
+  "name": "Climbing Beans",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

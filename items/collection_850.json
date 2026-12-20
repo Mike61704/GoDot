@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_850.png",
+  "id": 850,
+  "name": "Chevron Half Timber",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

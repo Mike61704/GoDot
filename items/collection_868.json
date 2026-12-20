@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_868.png",
+  "id": 868,
+  "name": "Abbey Twin Lights",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

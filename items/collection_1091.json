@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1091.png",
+  "id": 1091,
+  "name": "Papyrus Clump",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

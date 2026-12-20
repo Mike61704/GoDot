@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_908.png",
+  "id": 908,
+  "name": "Kitchen Knife Stand",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

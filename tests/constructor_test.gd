@@ -2,6 +2,9 @@ extends SceneTree
 const Decor=preload('res://scripts/furnishings.gd')
 const Arena=preload('res://tests/building_kit.gd').Arena
 const Gear=preload('res://scripts/frontier_assets.gd')
+class Lake extends Arena:
+	func get_block_world(_x:int,y:int,_z:int):
+		return Blocks.Id.WATER if y<0 else Blocks.Id.AIR
 class Wall extends Arena:
 	func get_block_world(x:int,y:int,z:int):
 		if x==-1 and z==0 and y==-1: return Blocks.Id.AIR
@@ -20,6 +23,8 @@ func run():
 	assert(d.has_method('preview'),'No placement preview')
 	var p:=Vector3.ONE*10
 	assert(700 in d.IDS)
+	for id in range(800,1190):
+		assert(id in d.IDS and Gear.model(id)!=null and Items.icon(id)!=null,'Missing kit '+str(id))
 	for id in d.IDS:
 		assert(id in d.IDS,Items.item_name(id))
 		w._inventory.add(id)
@@ -35,6 +40,16 @@ func run():
 			await physics_frame
 		w._inventory.remove(id)
 	var wall:=Wall.new()
+	var lake:=Lake.new()
+	root.add_child(lake)
+	lake.add_child(lake._inventory)
+	lake._inventory.set_creative(true)
+	var dock:=Decor.new()
+	lake.add_child(dock)
+	dock.setup(lake,{})
+	assert(not dock.place(800,Vector3i.ZERO,Vector3.FORWARD,p))
+	assert(dock.place(1092,Vector3i.ZERO,Vector3.FORWARD,p))
+	assert(dock.place(1180,Vector3i(5,0,0),Vector3.FORWARD,p))
 	root.add_child(wall)
 	wall.add_child(wall._inventory)
 	var mounted:=Decor.new()

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_877.png",
+  "id": 877,
+  "name": "Queen Post Truss",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_888.png",
+  "id": 888,
+  "name": "Split Rail",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

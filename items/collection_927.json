@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_927.png",
+  "id": 927,
+  "name": "Inn Key Board",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

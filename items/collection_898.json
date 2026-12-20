@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_898.png",
+  "id": 898,
+  "name": "Fleur Finial",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

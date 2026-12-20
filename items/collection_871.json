@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_871.png",
+  "id": 871,
+  "name": "Bell Loft Louvers",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

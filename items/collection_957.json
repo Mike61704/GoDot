@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_957.png",
+  "id": 957,
+  "name": "Sewing Hamper",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

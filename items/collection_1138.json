@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1138.png",
+  "id": 1138,
+  "name": "Pendulum Trap",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

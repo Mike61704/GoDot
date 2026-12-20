@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_880.png",
+  "id": 880,
+  "name": "Cruck Frame",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

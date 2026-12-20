@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_926.png",
+  "id": 926,
+  "name": "Morris Game Board",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

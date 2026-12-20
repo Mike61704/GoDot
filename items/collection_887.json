@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_887.png",
+  "id": 887,
+  "name": "Diamond Trellis",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

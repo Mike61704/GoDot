@@ -38,6 +38,14 @@ func run():
 		await RenderingServer.frame_post_draw
 		root.get_texture().get_image().save_png('res://artifacts/bastion.png')
 		print('CAPTURE_OK res://artifacts/bastion.png')
+	for id in [734,735]:
+		var item:MeshInstance3D=d.pieces[str(points[ids.find(id)])]
+		assert(item.mesh.get_surface_count()==2 and item.mesh.surface_get_material(1).emission_enabled,'Dark lamp glass or fire')
+		if id==734:
+			var light:=item.find_children('*','OmniLight3D',true,false)[0] as OmniLight3D
+			var initial:=light.light_energy
+			await create_timer(.25).timeout
+			assert(not is_equal_approx(initial,light.light_energy),'No fire animation')
 	var walker=preload('res://scenes/player.tscn').instantiate()
 	walker.external_drive=true
 	w.add_child(walker)

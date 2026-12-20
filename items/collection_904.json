@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_904.png",
+  "id": 904,
+  "name": "Hand Quern",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

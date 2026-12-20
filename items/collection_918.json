@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_918.png",
+  "id": 918,
+  "name": "Herb Chopping Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

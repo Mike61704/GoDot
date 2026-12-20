@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_909.png",
+  "id": 909,
+  "name": "Salt Cellar and Spoon",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

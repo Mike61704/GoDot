@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1130.png",
+  "id": 1130,
+  "name": "Prison Cage",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

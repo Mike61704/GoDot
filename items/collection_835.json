@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_835.png",
+  "id": 835,
+  "name": "Barrel Tile Hip",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

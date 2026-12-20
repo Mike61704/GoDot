@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1104.png",
+  "id": 1104,
+  "name": "Crystal Bloom",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

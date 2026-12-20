@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_858.png",
+  "id": 858,
+  "name": "Shouldered Arch",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

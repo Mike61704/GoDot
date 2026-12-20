@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_900.png",
+  "id": 900,
+  "name": "Cobalt Plate Dresser",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

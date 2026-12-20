@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_881.png",
+  "id": 881,
+  "name": "Cross Braced Bay",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

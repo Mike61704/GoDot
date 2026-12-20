@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_973.png",
+  "id": 973,
+  "name": "Embroidery Hoop",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

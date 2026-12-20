@@ -48,6 +48,7 @@ func run() -> void:
 				_chk(id >= 1 and (id < Blocks.COUNT or Items.exists(id)),
 					"%s: id %d resolves in no registry" % [rname, id])
 	_chk(outs.has_all([508,509,510,511,598,599,600]), "Missing construction recipes")
+	for id in range(800,1190): _chk(outs.has(id),'Missing recipe '+str(id))
 	for id in preload('res://scripts/furnishings.gd').IDS:
 		_chk(outs.has(id),'Uncraftable fitting '+str(id))
 	_chk(outs.has_all([15,100,101,106,111,200,102,107,112,201,116]),'Lost starter recipe')

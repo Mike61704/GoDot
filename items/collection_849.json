@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_849.png",
+  "id": 849,
+  "name": "Fan Brace Panel",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

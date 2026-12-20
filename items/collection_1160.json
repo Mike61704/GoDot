@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1160.png",
+  "id": 1160,
+  "name": "Pack Panniers",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

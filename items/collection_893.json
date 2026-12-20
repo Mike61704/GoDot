@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_893.png",
+  "id": 893,
+  "name": "Onion Finial",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

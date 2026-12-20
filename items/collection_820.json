@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_820.png",
+  "id": 820,
+  "name": "Abbey Limestone Pier",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

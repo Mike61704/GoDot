@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_989.png",
+  "id": 989,
+  "name": "Painting Easel",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

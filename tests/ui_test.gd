@@ -91,6 +91,30 @@ func run() -> void:
 			check(not id in ids and hud._tile_tex(id) != null,"duplicate or missing icon "+str(id))
 			ids.append(id)
 	check(ids.size() == Items.catalog_ids().size(),"catalog completeness")
+	if not hud.has_method('_browse'):
+		push_error('Missing Creative search')
+		quit(1)
+		return
+	hud._browse('')
+	click(hud._next_page)
+	check(hud._page==1,'second catalog page')
+	click(hud._panel_slots[0].bg)
+	check(inv.selected_id()==hud._results[27],'pick second page')
+	hud._search.text='hanging lantern'
+	hud._browse(hud._search.text)
+	check(hud._visible_ids()==[735],'search hanging lantern')
+	click(hud._panel_slots[0].bg)
+	check(inv.selected_id()==735,'pick filtered result')
+	hud._browse('zz-missing')
+	click(hud._panel_slots[0].bg)
+	check(inv.selected_id()==735,'empty result preserved hotbar')
+	for section in range(1,5):
+		hud._collection.select(section)
+		hud._collection.item_selected.emit(section)
+		check(hud._results.size()==(90 if section==4 else 100),'collection '+str(section))
+		hud._set_page(3)
+		click(hud._panel_slots[0].bg)
+		check(inv.selected_id()==781+section*100,'page four '+str(section))
 	for dims in [Vector2i(577,360),Vector2i(1280,720),Vector2i(1920,1080)]:
 		root.size = dims
 		for i in 3: await process_frame

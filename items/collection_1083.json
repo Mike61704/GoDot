@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1083.png",
+  "id": 1083,
+  "name": "Compost Bin",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

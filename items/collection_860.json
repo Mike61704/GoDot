@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_860.png",
+  "id": 860,
+  "name": "Tudor Arch",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_843.png",
+  "id": 843,
+  "name": "Fishscale Slate Eaves",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

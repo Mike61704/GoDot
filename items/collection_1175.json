@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1175.png",
+  "id": 1175,
+  "name": "Dock Gangway",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

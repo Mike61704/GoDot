@@ -22,6 +22,12 @@ static func create(species: String) -> Node3D:
 static func pose(animal: Node3D, phase: float, stride := 0.0, feeding := 0.0) -> void:
 	var body := animal.get_node("Body")
 	var wave := sin(phase)
+	var rest:float=body.get_meta('rest_height',body.position.y)
+	if not body.has_meta('rest_height'): body.set_meta('rest_height',rest)
+	var breath:=sin(phase*.83)
+	body.position.y=rest+(.024*stride*absf(cos(phase))+.006*(1-stride)*breath)*clampf(rest,.3,1.2)
+	body.rotation.x=.027*wave*stride
+	body.rotation.z=.012*breath-.022*feeding
 	var neck := body.get_node("Neck")
 	if animal.has_meta(&"head_glance"):
 		var glance = animal.get_meta(&"head_glance")
@@ -29,7 +35,8 @@ static func pose(animal: Node3D, phase: float, stride := 0.0, feeding := 0.0) ->
 		neck.get_node("Head").rotation.y = glance.yaw * glance.weight
 	neck.rotation.z = -feeding * 1.12 + .045 * stride * wave
 	neck.get_node("Head").rotation.z = -.34 * feeding
-	body.get_node("Tail").rotation.y = .24 * wave
+	body.get_node("Tail").rotation.y = (.15+.17*stride)*sin(phase-.56*stride)+.055*sin(phase*2.18)
+	neck.rotation.z-=body.rotation.z*.72
 	for side in ["Left","Right"]:
 		var sign_side := 1.0 if side == "Left" else -1.0
 		var swing := wave * stride * sign_side

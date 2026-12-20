@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1079.png",
+  "id": 1079,
+  "name": "Seed Drill",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_947.png",
+  "id": 947,
+  "name": "Bathing Tub",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

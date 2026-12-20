@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_806.png",
+  "id": 806,
+  "name": "Pegged Elm Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

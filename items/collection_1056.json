@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1056.png",
+  "id": 1056,
+  "name": "Oat Patch",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

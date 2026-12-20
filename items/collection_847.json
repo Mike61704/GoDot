@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_847.png",
+  "id": 847,
+  "name": "Herringbone Timber",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

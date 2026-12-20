@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_953.png",
+  "id": 953,
+  "name": "Fireplace Irons",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

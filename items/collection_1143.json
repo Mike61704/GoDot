@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1143.png",
+  "id": 1143,
+  "name": "Goblin Barricade",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

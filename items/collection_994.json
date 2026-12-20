@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_994.png",
+  "id": 994,
+  "name": "Herald Pennant",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

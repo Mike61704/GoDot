@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_977.png",
+  "id": 977,
+  "name": "Tallow Dip Rack",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

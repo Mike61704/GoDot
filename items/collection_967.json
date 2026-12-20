@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_967.png",
+  "id": 967,
+  "name": "Jeweler Velvet Case",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

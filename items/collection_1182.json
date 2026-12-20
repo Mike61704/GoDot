@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1182.png",
+  "id": 1182,
+  "name": "Timber Raft",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_840.png",
+  "id": 840,
+  "name": "Fishscale Slate Hip",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

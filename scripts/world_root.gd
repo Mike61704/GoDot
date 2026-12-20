@@ -803,8 +803,11 @@ func _m9_tick(delta: float) -> void:
 	if _living and _inventory:
 		var builder=_living.decor
 		var piece:=_inventory.selected_id()
-		if player.captured() and not player.inventory_open and piece in builder.IDS and not ray.is_empty():
-			builder.preview(piece,ray.block+ray.normal,-cam9.global_basis.z,player.global_position-Vector3.UP*.85,ray.normal)
+		var aimed:Dictionary=ray
+		if cam9 and piece in builder.FLOATS:
+			aimed=raycast_voxel(cam9.global_position,-cam9.global_basis.z,REACH,true,true,true)
+		if player.captured() and not player.inventory_open and piece in builder.IDS and not aimed.is_empty():
+			builder.preview(piece,aimed.block+aimed.normal,-cam9.global_basis.z,player.global_position-Vector3.UP*.85,aimed.normal)
 		else: builder.hide_preview()
 	if _living and not defending and cam9 and player.captured() and not player.inventory_open and (held or _swing.struck) and _living.strike(cam9,ray.get("dist",REACH),_swing.struck):
 		ray.clear()
@@ -1489,7 +1492,7 @@ static func _col_along_path(rdata: Dictionary, x: int, z: int, t_ref: int) -> bo
 ## non-solid but TARGETABLE (plants=true) for mine/place/aim paths only;
 ## movement + every legacy caller keep the solid-only law untouched.
 static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float,
-		plants: bool = false, torch_stop: bool = false) -> Dictionary:
+		plants: bool = false, torch_stop: bool = false, water_stop:bool=false) -> Dictionary:
 	if dir.length_squared() < 1e-12 or (worlds_ref.is_empty() and rd_static.is_empty()):
 		return {}
 	var d := dir.normalized()
@@ -1535,7 +1538,7 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float,
 		if t > max_dist:
 			return {}
 		var id := _sample_world(bx, by, bz)
-		if (id >= 0 and (Blocks.is_solid(id) or (plants and Blocks.is_plant(id)))) \
+		if (id >= 0 and (Blocks.is_solid(id) or (plants and Blocks.is_plant(id)) or (water_stop and id==Blocks.Id.WATER))) \
 				or (torch_stop and id >= 0 and torch_cells_ref.has(Vector3i(bx, by, bz))):
 			var nrm := Vector3i.ZERO
 			match axis:
@@ -2909,7 +2912,7 @@ func _apply_ray_edit(new_id: int) -> void:
 		return
 	if not streaming:
 		set_ray_world(rd)  # legacy single-region sampling (worlds_ref stays empty)
-	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH, true, true)
+	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH, true, true, new_id in preload('res://scripts/furnishings.gd').FLOATS)
 	if hit.is_empty():
 		print("M6E_CLICK RAY_MISS dist=%.1f origin=%s" % [REACH, str(cam.global_position)])
 		return

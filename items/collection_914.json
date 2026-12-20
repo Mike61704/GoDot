@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_914.png",
+  "id": 914,
+  "name": "Garlic Drying Tree",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

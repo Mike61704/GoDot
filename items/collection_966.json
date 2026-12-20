@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_966.png",
+  "id": 966,
+  "name": "Counting Frame",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

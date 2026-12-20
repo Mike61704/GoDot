@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_913.png",
+  "id": 913,
+  "name": "Honey Crock",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

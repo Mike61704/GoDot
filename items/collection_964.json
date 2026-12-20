@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_964.png",
+  "id": 964,
+  "name": "Counting Balance",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

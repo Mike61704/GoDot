@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1162.png",
+  "id": 1162,
+  "name": "Camp Wash Line",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

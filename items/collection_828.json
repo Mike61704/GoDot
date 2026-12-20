@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_828.png",
+  "id": 828,
+  "name": "Reed Thatch Eaves",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

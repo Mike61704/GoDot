@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_834.png",
+  "id": 834,
+  "name": "Barrel Tile Roof",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

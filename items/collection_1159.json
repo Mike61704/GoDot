@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1159.png",
+  "id": 1159,
+  "name": "Field Hammock",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

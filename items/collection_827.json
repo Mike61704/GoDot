@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_827.png",
+  "id": 827,
+  "name": "Reed Thatch Ridge",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

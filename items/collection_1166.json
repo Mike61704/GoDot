@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1166.png",
+  "id": 1166,
+  "name": "Helmsman Wheel",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

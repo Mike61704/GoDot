@@ -100,4 +100,7 @@ func run() -> void:
 	hud._toggle_inv()
 	hud._choose_group("Tools")
 	await snap("creative")
+	hud._collection.select(2)
+	hud._collection.item_selected.emit(2)
+	await snap("expansion")
 	quit(1 if _fails > 0 else 0)

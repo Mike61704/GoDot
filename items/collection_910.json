@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_910.png",
+  "id": 910,
+  "name": "Harvest Loaf Basket",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

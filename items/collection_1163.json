@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1163.png",
+  "id": 1163,
+  "name": "Folding Camp Stool",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1108.png",
+  "id": 1108,
+  "name": "Mimic Coffer",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1137.png",
+  "id": 1137,
+  "name": "Sewer Outfall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

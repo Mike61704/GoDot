@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1029.png",
+  "id": 1029,
+  "name": "Flat Top Acacia",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

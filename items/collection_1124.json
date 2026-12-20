@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1124.png",
+  "id": 1124,
+  "name": "Rubble Stairway",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

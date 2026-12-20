@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1146.png",
+  "id": 1146,
+  "name": "Dwarf Mine Skip",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

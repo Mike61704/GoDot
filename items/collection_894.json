@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_894.png",
+  "id": 894,
+  "name": "Brick Chimney Pot",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

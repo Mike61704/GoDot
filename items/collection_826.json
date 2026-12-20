@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_826.png",
+  "id": 826,
+  "name": "Reed Thatch Valley",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

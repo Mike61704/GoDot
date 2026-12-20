@@ -66,6 +66,7 @@ func pose(seconds: float) -> void:
 	var beat := pow(maxf(0,sin(t)),3)
 	var head := torso.get_node("Head") as Node3D
 	_pose_habit(seconds, t, beat, head)
+	preload('res://scripts/stride.gd').apply(self,torso,t,task>=0 or get_meta('playing_lute',false))
 	if profile.role=="bard":
 		_play_lute(seconds,head)
 	if has_meta(&"head_glance"):

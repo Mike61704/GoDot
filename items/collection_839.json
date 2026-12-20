@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_839.png",
+  "id": 839,
+  "name": "Fishscale Slate Roof",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

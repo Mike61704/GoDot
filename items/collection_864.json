@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_864.png",
+  "id": 864,
+  "name": "Segmental Arch",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -4,7 +4,8 @@ const Mechanism=preload('res://scripts/build_mechanisms.gd')
 const Shapes=preload('res://scripts/builder_shapes.gd')
 const Gear = preload("res://scripts/frontier_assets.gd")
 const Homes = preload("res://scripts/village_homes.gd")
-const IDS = Shapes.IDS + [730,731,732,733,734,735,500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 538, 539, 540, 548, 549, 550, 551, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630]
+const FLOATS = [1092,1093,1094,1099,1149,1170,1180,1181,1182,1188]
+static var IDS:Array = range(800,1190) + Shapes.IDS + [730,731,732,733,734,735,500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 538, 539, 540, 548, 549, 550, 551, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630]
 var turns:=0
 var ghost:MeshInstance3D
 var tint:StandardMaterial3D
@@ -40,12 +41,16 @@ func mount(key:String) -> void:
 	item.rotation.y = data[4]
 	add_child(item)
 	var bounds := item.mesh.get_aabb()
-	if int(data[0]) in Mechanism.IDS: Mechanism.mount(item,data)
-	elif int(data[0]) in Shapes.IDS: item.create_trimesh_collision()
-	elif int(data[0]) in [508,509]:
+	var id:=int(data[0])
+	if id in Mechanism.IDS: Mechanism.mount(item,data)
+	elif id in Shapes.IDS or (id>=812 and id<900) or (id>=1100 and id<1190): item.create_trimesh_collision()
+	elif (id>=1000 and id<1020) or (id>=1055 and id<1075) or (id>=1090 and id<=1094): pass
+	elif id>=1020 and id<1040 and id not in [1035,1036,1037,1038]:
+		Homes.collider(item,Vector3(0,bounds.size.y*.5,0),Vector3(.34,bounds.size.y,.34))
+	elif id in [508,509] or (id>=800 and id<=805):
 		Homes.collider(item,Vector3(0,.25,0),Vector3(1,.5,1))
 		Homes.collider(item,Vector3(0,.75,-.25),Vector3(1,.5,.5))
-	elif int(data[0]) in [510,511]:
+	elif id in [510,511] or (id>=806 and id<=811):
 		Homes.collider(item,Vector3(0,.25,0),Vector3(1,.5,1))
 	elif int(data[0]) in [592,598,599,600,601,602,604,605,610,611,621,623,730,731,734]:
 		item.create_trimesh_collision()
@@ -57,6 +62,14 @@ func mount(key:String) -> void:
 		glow.light_energy = 1.55
 		glow.omni_range = 4.5
 		item.add_child(glow)
+		if int(data[0])==734:
+			glow.position=Vector3(0,.68,.51)
+			glow.light_color=Color('ff9841')
+			var flicker:=glow.create_tween().set_loops().set_trans(Tween.TRANS_SINE)
+			var seed_offset:=posmod(key.hash(),9)
+			for i in 9:
+				var k:=(i+seed_offset)%9
+				flicker.tween_property(glow,'light_energy',1.45+.18*sin(k*4.1)+.14*cos(k*2.5),.085+.02*(k%4))
 	if int(data[0])==603:
 		var smoke:=CPUParticles3D.new()
 		smoke.name='Smoke'
@@ -152,14 +165,17 @@ func preview(id:int,cell:Vector3i,look:Vector3,p:Vector3,face:=Vector3i.UP) -> b
 
 func can_place(data:Array,cell:Vector3i,p:Vector3,face:Vector3i) -> bool:
 	var support:=cell-face
-	if not Blocks.is_solid(world.get_block_world(support.x,support.y,support.z)): return false
+	var ground:int=world.get_block_world(support.x,support.y,support.z)
+	var afloat:bool=int(data[0]) in FLOATS and ground==Blocks.Id.WATER and face==Vector3i.UP
+	if not afloat and not Blocks.is_solid(ground): return false
 	if records.has(str(cell)): return false
 	var box := box_for(data).grow(-.009)
 	if box.intersects(AABB(p-Vector3(.36,0,.36),Vector3(.72,1.75,.72))): return false
 	for x in range(floori(box.position.x),ceili(box.end.x)):
 		for z in range(floori(box.position.z),ceili(box.end.z)):
 			var floor_id:int = world.get_block_world(x,cell.y-1,z)
-			if face==Vector3i.UP and (floor_id<0 or not Blocks.is_solid(floor_id)): return false
+			if afloat and floor_id!=Blocks.Id.WATER: return false
+			if face==Vector3i.UP and not afloat and (floor_id<0 or not Blocks.is_solid(floor_id)): return false
 			for y in range(floori(box.position.y),ceili(box.end.y)):
 				if world.get_block_world(x,y,z)!=Blocks.Id.AIR: return false
 				if world.get("_torch_cells")!=null and world._torch_cells.has(Vector3i(x,y,z)): return false

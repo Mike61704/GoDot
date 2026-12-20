@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_922.png",
+  "id": 922,
+  "name": "Wine Bottle Rack",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

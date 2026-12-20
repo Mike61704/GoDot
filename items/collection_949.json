@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_949.png",
+  "id": 949,
+  "name": "Washboard Pail",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

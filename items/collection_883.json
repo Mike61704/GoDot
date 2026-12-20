@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_883.png",
+  "id": 883,
+  "name": "Gallery Bracket",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

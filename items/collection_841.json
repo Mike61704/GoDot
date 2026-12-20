@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_841.png",
+  "id": 841,
+  "name": "Fishscale Slate Valley",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

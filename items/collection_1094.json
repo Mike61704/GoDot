@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1094.png",
+  "id": 1094,
+  "name": "Floating Duckweed",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

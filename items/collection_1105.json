@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1105.png",
+  "id": 1105,
+  "name": "Rune Portal",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

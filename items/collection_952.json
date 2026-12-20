@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_952.png",
+  "id": 952,
+  "name": "Log Scuttle",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

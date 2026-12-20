@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1180.png",
+  "id": 1180,
+  "name": "River Skiff",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

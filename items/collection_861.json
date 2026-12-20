@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_861.png",
+  "id": 861,
+  "name": "Trefoil Arch",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

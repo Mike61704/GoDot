@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1183.png",
+  "id": 1183,
+  "name": "Royal Sedan Chair",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

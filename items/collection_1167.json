@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1167.png",
+  "id": 1167,
+  "name": "Crab Pot",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

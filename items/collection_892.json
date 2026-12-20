@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_892.png",
+  "id": 892,
+  "name": "Crocketed Pinnacle",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

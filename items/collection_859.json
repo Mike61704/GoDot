@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_859.png",
+  "id": 859,
+  "name": "Horseshoe Arch",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

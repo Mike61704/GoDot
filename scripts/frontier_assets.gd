@@ -4,7 +4,10 @@ extends RefCounted
 static var _models := {}
 
 
+const PACKS = [preload('res://scripts/architecture46.gd'), preload('res://scripts/interiors47.gd'),
+	preload('res://scripts/nature48.gd'), preload('res://scripts/adventure49.gd')]
 static func model(id: int) -> Mesh:
+	if id>=800 and id<1190: return PACKS[(id-800)/100].model(id)
 	if id in range(700,721): return preload('res://scripts/builder_shapes.gd').model(id)
 	if id in range(730,736): return preload('res://scripts/bastion.gd').model(id)
 	if not Items.is_item(id):

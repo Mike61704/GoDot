@@ -292,6 +292,38 @@ var _cursor: Dictionary
 var _groups := {}
 var _tabs := {}
 var _category := "Terrain"
+var _search:LineEdit
+var _page:=0
+var _browsing:=false
+var _results:=[]
+var _next_page:Button
+var _prev_page:Button
+var _page_info:Label
+var _collection:OptionButton
+const COLLECTIONS=['All items','Architecture','Interiors','Nature','Adventure']
+
+func _visible_ids() -> Array:
+	if not _browsing: return _groups[_category]
+	return _results.slice(_page*27,_page*27+27)
+
+func _browse(query:String) -> void:
+	_browsing=true
+	_results.clear()
+	var term:=query.strip_edges().to_lower()
+	for id in Items.catalog_ids():
+		if _collection.selected>0 and floori(id/100.0)!=7+_collection.selected: continue
+		if term=='' or term in PlayerInventory.item_name(id).replace('_',' ').to_lower(): _results.append(id)
+	for tab in _tabs.values(): PanelTheme.skin(tab,false)
+	_set_page(0)
+
+func _set_page(index:int) -> void:
+	var pages:=maxi(1,ceili(_results.size()/27.0))
+	_page=clampi(index,0,pages-1)
+	_prev_page.disabled=_page==0
+	_next_page.disabled=_page+1>=pages
+	_page_info.text='%d items    %d / %d'%[_results.size(),_page+1,pages]
+	_refresh_panel()
+
 var _was_captured := false
 const PanelTheme = preload("res://scripts/panel_style.gd")
 const GOLD := PanelTheme.GOLD
@@ -367,6 +399,11 @@ func _build_panel() -> void:
 		_groups[group].append(id)
 	for id in Items.catalog_ids():
 		if Items.is_block(id): continue
+		if id>=800 and id<1200:
+			var bucket:String=COLLECTIONS[floori(id/100.0)-7]+str(floori((id%100)/27.0))
+			if not _groups.has(bucket): _groups[bucket]=[]
+			_groups[bucket].append(id)
+			continue
 		if id in range(700,736):
 			_groups.Shapes.append(id)
 			continue
@@ -381,7 +418,38 @@ func _build_panel() -> void:
 			"village": _groups.Village.append(id)
 			"food": _groups.Food.append(id)
 			_: _groups.Supplies.append(id)
+	_search=LineEdit.new()
+	_search.placeholder_text='Search all items'
+	_search.position=Vector2(187,17)
+	_search.size=Vector2(208,36)
+	_search.clear_button_enabled=true
+	_search.text_changed.connect(func(text:String): _collection.select(0); _browse(text))
+	_search.focus_entered.connect(func(): _collection.select(0); _browse(_search.text))
+	_panel.add_child(_search)
+	_collection=OptionButton.new()
+	_collection.allow_reselect=true
+	for title in COLLECTIONS: _collection.add_item(title)
+	_collection.position=Vector2(32,544)
+	_collection.size=Vector2(184,34)
+	_collection.item_selected.connect(func(_i:int): _search.text=''; _browse(''))
+	_collection.focus_mode=Control.FOCUS_NONE
+	_panel.add_child(_collection)
+	_prev_page=Button.new()
+	_next_page=Button.new()
+	for btn in [_prev_page,_next_page]:
+		btn.position=Vector2(545 if btn==_prev_page else 746,544)
+		btn.size=Vector2(76,34)
+		btn.text='Prev' if btn==_prev_page else 'Next'
+		btn.focus_mode=Control.FOCUS_NONE
+		_panel.add_child(btn)
+		PanelTheme.skin(btn,false)
+	_prev_page.pressed.connect(func(): _set_page(_page-1))
+	_next_page.pressed.connect(func(): _set_page(_page+1))
+	_page_info=_caption('',622,551,14,PanelTheme.IVORY)
+	_page_info.size.x=122
+	_page_info.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
 	for group in _groups:
+		if _tabs.size()>=13: break
 		var b := Button.new()
 		b.position = Vector2(28 + _tabs.size()*62,76)
 		b.size = Vector2(61,42)
@@ -399,6 +467,13 @@ func _build_panel() -> void:
 
 func _choose_group(group: String) -> void:
 	_category = group
+	_search.release_focus()
+	_search.text=''
+	_collection.select(0)
+	_browsing=false
+	_page_info.text=group
+	_prev_page.disabled=true
+	_next_page.disabled=true
 	for key in _tabs:
 		PanelTheme.skin(_tabs[key],key == group)
 	_refresh_panel()
@@ -412,7 +487,7 @@ func _hover_item() -> void:
 	if idx >= 0:
 		if idx < 9: id = _inv.hotbar_display()[idx].id
 		elif _inv.is_creative():
-			if idx-9 < _groups[_category].size(): id = _groups[_category][idx-9]
+			if idx-9 < _visible_ids().size(): id = _visible_ids()[idx-9]
 		elif idx < 36: id = _inv.grid_display()[idx-9].id
 		else: id = _inv.armor_display()[idx-36].id
 	_hover.text = PlayerInventory.item_name(id).capitalize() if id > 0 else ""
@@ -506,7 +581,7 @@ func _refresh_panel() -> void:
 	var grid := _inv.grid_display()
 	var hot := _inv.hotbar_display()
 	var armor := _inv.armor_display()
-	var ids: Array = _groups[_category]
+	var ids: Array = _visible_ids()
 	for w in _panel_slots:
 		var idx: int = w.map
 		if idx < 9:
@@ -571,6 +646,11 @@ func _input(ev: InputEvent) -> void:
 		# Clicks flow through to the panel's own controls (cards + button).
 		return
 	if not _inv_open: return
+	if ev is InputEventKey and _search.has_focus():
+		if ev.pressed and ev.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
+			_search.release_focus()
+			get_viewport().set_input_as_handled()
+		return
 	if ev is InputEventKey:
 		if ev.pressed and not ev.echo:
 			if ev.keycode in [KEY_ESCAPE,Bindings.key("inventory")]:
@@ -603,8 +683,8 @@ func _input(ev: InputEvent) -> void:
 		if idx < 9:
 			_inv.select_slot(idx)
 			if right: _inv.reset_pick()
-		elif idx-9 < _groups[_category].size():
-			_inv.pick(_groups[_category][idx-9])
+		elif idx-9 < _visible_ids().size():
+					_inv.pick(_visible_ids()[idx-9])
 	else:
 		_held_stack = _inv.op_slot(idx,_held_stack,int(right))
 	_refresh_panel()
@@ -635,6 +715,8 @@ func _toggle_inv() -> void:
 	_heading.text = "Creative" if creative else "Inventory"
 	_hint.text = "Choose a slot, then an item.   Right-click slot to reset.   Esc to close" if creative else "Left click   Move stack          Right click   Split / place one          Esc   Close"
 	for b in _tabs.values(): b.visible = creative
+	for control in [_collection,_prev_page,_next_page,_page_info,_search]: control.visible=creative
+	_hint.visible=not creative
 	_panel.get_node("Bag").visible = not creative
 	_panel.get_node("Reserve").visible = not creative
 	_choose_group(_category)

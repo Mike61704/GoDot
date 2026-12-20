@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_915.png",
+  "id": 915,
+  "name": "Cabbage Bin",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

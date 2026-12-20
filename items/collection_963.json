@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_963.png",
+  "id": 963,
+  "name": "Cobbler Last",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

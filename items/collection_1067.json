@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1067.png",
+  "id": 1067,
+  "name": "Strawberry Mound",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

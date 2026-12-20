@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1110.png",
+  "id": 1110,
+  "name": "Sunburst Altar",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

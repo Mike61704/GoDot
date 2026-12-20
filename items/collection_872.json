@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_872.png",
+  "id": 872,
+  "name": "Cottage Casement",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

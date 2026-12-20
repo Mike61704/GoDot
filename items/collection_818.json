@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_818.png",
+  "id": 818,
+  "name": "Pegged Elm Pier",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

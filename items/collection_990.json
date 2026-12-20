@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_990.png",
+  "id": 990,
+  "name": "Pigment Palette",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

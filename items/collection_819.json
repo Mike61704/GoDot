@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_819.png",
+  "id": 819,
+  "name": "Ironbound Walnut Pier",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

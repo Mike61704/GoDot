@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_940.png",
+  "id": 940,
+  "name": "Curtained Tester Bed",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

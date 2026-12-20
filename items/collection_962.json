@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_962.png",
+  "id": 962,
+  "name": "Hatter Perch",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

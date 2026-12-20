@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1189.png",
+  "id": 1189,
+  "name": "Sky Balloon",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_845.png",
+  "id": 845,
+  "name": "Lozenge Half Timber",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

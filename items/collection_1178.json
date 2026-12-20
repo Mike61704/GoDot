@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1178.png",
+  "id": 1178,
+  "name": "Fish Drying Rack",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

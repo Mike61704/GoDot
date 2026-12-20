@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_942.png",
+  "id": 942,
+  "name": "Linen Press",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

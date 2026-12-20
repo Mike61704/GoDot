@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_965.png",
+  "id": 965,
+  "name": "Money Changer Tray",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1121.png",
+  "id": 1121,
+  "name": "Fallen Capital",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

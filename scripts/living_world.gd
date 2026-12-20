@@ -361,8 +361,7 @@ func walk(a:Dictionary,dt:float,speed:float) -> void:
 	a.phase += dt*(speed*3 if moving else 1.5)
 	if a.group=="animal":
 		Animals.pose(node,a.phase,1.0 if moving else 0.0,0.0 if moving else .45+.4*sin(a.phase))
-	elif a.group!="loot":
-		node.rotation.z = sin(a.phase)*.04 if moving else 0.0
+
 	node.scale = a.base_scale*(1.12 if a.hit>clock else 1.0)
 
 func wildlife(a:Dictionary,p:Vector3,dt:float) -> void:
@@ -1025,6 +1024,7 @@ func _physics_process(dt:float) -> void:
 		if a.kind=="guard" and d<20 and alarms.get(a.village,0)>clock:threat=true
 		if a.group in ["enemy","boss"] and d<(9 if a.group=="boss" else 16) and absf(a.node.position.y-p.y)<4:
 			if unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):threat=true
+		if a.group in ['town','enemy','boss']: preload('res://scripts/stride.gd').track(a.node,dt)
 		if d>60 and a.group!="town": continue
 		if clock<a.get('stagger_until',0): continue
 		if a.group in ["animal","town"]:

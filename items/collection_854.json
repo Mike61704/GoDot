@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_854.png",
+  "id": 854,
+  "name": "Brick Nogging",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

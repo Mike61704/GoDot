@@ -106,9 +106,8 @@ const BUILD_COSTS:={
 	610:[7],611:[7],612:[2],613:[3],614:[2,0,1],615:[5,0,2],616:[4,6],617:[3,0,1,1,1],618:[2],619:[4],620:[0,8],621:[7],
 	622:[10,0,2],623:[10],624:[2],625:[4],626:[3],627:[3],628:[0,8,2,0,2],629:[4,0,1],630:[3,0,2]}
 
-static func building_recipe(id:int) -> Dictionary:
+static func building_recipe(id:int,costs:Array) -> Dictionary:
 	var inputs:=[]
-	var costs:Array=BUILD_COSTS[id]
 	for i in costs.size():
 		if not costs[i]: continue
 		var mat:int=[Blocks.Id.PLANKS,Blocks.Id.STONE,Blocks.Id.IRON_ORE,Blocks.Id.SAND,Blocks.Id.COAL_ORE][i]
@@ -148,8 +147,12 @@ static func _scan() -> Array:
 			continue
 		seen[key] = true
 		out.append(r)
-	for id in BUILD_COSTS:
-		var extra:=building_recipe(id)
+	var costs:=BUILD_COSTS.duplicate()
+	for pack in preload('res://scripts/frontier_assets.gd').PACKS:
+		var rows:Dictionary=pack.catalog()
+		for id in rows: costs[id]=rows[id][1]
+	for id in costs:
+		var extra:=building_recipe(id,costs[id])
 		if seen.has(extra.recipe) or error_for(extra)!='':
 			errs+=1
 			push_error('Conflicting or invalid construction recipe '+str(id))

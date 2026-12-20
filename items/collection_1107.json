@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1107.png",
+  "id": 1107,
+  "name": "Moon Harp",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

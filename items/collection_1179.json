@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1179.png",
+  "id": 1179,
+  "name": "Reef Lighthouse",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

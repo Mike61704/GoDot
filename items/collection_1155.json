@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1155.png",
+  "id": 1155,
+  "name": "Firewood Cradle",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

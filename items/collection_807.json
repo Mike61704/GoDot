@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_807.png",
+  "id": 807,
+  "name": "Ironbound Walnut Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

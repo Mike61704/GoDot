@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_873.png",
+  "id": 873,
+  "name": "Sunburst Fanlight",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

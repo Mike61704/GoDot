@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_809.png",
+  "id": 809,
+  "name": "Highland Basalt Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

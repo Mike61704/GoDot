@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1052.png",
+  "id": 1052,
+  "name": "Copper Outcrop",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

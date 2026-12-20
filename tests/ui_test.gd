@@ -100,7 +100,16 @@ func run() -> void:
 		for i in 24:
 			click(hud._panel_slots[i].bg)
 			check(inv.selected_id() == 508+i, "fitting selection "+str(i))
+		click(hud._tabs.Trades)
+		check(hud._category == "Trades", "trades tab "+str(dims))
+		check(hud._groups.Trades.size() == 24, "trades count")
+		for i in 24:
+			click(hud._panel_slots[i].bg)
+			check(inv.selected_id() == 532+i, "trade selection "+str(i))
 		click(hud._tabs.Food)
+		for i in 6:
+			click(hud._panel_slots[hud._groups.Food.size()-6+i].bg)
+			check(inv.selected_id() == 556+i, "food selection "+str(i))
 		check(hud._category == "Food", "last tab at "+str(dims))
 	click(hud._tabs.Tools)
 	check(hud._category == "Tools","category")

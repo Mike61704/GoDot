@@ -1,0 +1,10 @@
+{
+  "id": 541,
+  "name": "Flour",
+  "category": "trade",
+  "icon": "res://assets/icons/flour.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

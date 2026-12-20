@@ -1,0 +1,10 @@
+{
+  "id": 556,
+  "name": "Carrot",
+  "category": "food",
+  "icon": "res://assets/icons/carrot.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

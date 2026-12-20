@@ -1,0 +1,10 @@
+{
+  "id": 535,
+  "name": "Floor Loom",
+  "category": "trade",
+  "icon": "res://assets/icons/floor_loom.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

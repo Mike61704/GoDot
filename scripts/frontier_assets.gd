@@ -8,7 +8,7 @@ static func model(id: int) -> Mesh:
 	if not Items.is_item(id):
 		return null
 	var name := Items.item_name(id).to_snake_case().replace("golden_", "gold_")
-	if Items.category(id) not in ["armor", "building", "fitting"] and not name.ends_with("_ingot"):
+	if not Items.prop(id, "display_mesh", false) and Items.category(id) not in ["armor", "building", "fitting"] and not name.ends_with("_ingot"):
 		return null
 	if not _models.has(id):
 		var path := "res://assets/models/" + name + ".glb"

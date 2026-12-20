@@ -1,0 +1,10 @@
+{
+  "id": 536,
+  "name": "Millstones",
+  "category": "trade",
+  "icon": "res://assets/icons/millstones.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

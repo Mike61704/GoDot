@@ -1,0 +1,10 @@
+{
+  "id": 552,
+  "name": "Rolling Pin",
+  "category": "trade",
+  "icon": "res://assets/icons/rolling_pin.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

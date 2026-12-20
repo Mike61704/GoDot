@@ -1,0 +1,10 @@
+{
+  "id": 557,
+  "name": "Cheese Wheel",
+  "category": "food",
+  "icon": "res://assets/icons/cheese_wheel.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": 542,
+  "name": "Wheat Sheaf",
+  "category": "trade",
+  "icon": "res://assets/icons/wheat_sheaf.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

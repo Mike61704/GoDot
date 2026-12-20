@@ -1,0 +1,10 @@
+{
+  "id": 551,
+  "name": "Stone Mortar",
+  "category": "trade",
+  "icon": "res://assets/icons/stone_mortar.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

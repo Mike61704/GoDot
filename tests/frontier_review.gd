@@ -23,11 +23,15 @@ func fittings() -> bool:
 	return false
 
 
+func trades() -> bool:
+	return false
+
+
 func run() -> void:
 	var icons := "--icons" in OS.get_cmdline_user_args()
 	var ids := range(250,266) + [302,303,309,310,500,501,502,503,504,505,506,507]
 	if fittings():
-		ids = range(508,532)
+		ids = range(532,562) if trades() else range(508,532)
 	root.size = Vector2i(256,256) if icons else Vector2i(1260,990)
 	root.transparent_bg = icons
 	root.msaa_3d = Viewport.MSAA_4X
@@ -54,6 +58,8 @@ func run() -> void:
 	root.add_child(rim)
 	if not icons:
 		var title := "FITTINGS & FURNITURE" if fittings() else "JOINERY & METALWORK"
+		if trades():
+			title = "MILL, FARM & KITCHEN"
 		label_at("THE FRONTIER   /   "+title, Vector2(630,19),24,Color("eec588"))
 	for i in ids.size():
 		var id: int = ids[i]
@@ -64,9 +70,9 @@ func run() -> void:
 			quit(1)
 			return
 		part.rotation_degrees = Vector3(14,-24,0)
-		if id in [512,513,514,526]:
+		if id in [512,513,514,526,533,534,535,537,554,555]:
 			part.rotation_degrees = Vector3(9,-18,0)
-		elif id in [515,527]:
+		elif id in [515,527,543,553,557,558,560]:
 			part.rotation_degrees = Vector3(52,-24,0)
 		elif id >= 504:
 			part.rotation_degrees = Vector3(23,-29,0)
@@ -96,8 +102,11 @@ func run() -> void:
 			var pos := Vector2(90 + col*180,133 + row*173)
 			if fittings():
 				pos = Vector2(105+(i%6)*210,151+floori(i/6.0)*229)
-			Models.fit(part, (1.7 if fittings() else 1.24) * correction, Vector3(pos.x-630,495-pos.y,0)/100)
-			label_at(Items.item_name(id),pos+Vector2(0,92 if fittings() else 68),15,Color("f1dfc6"))
+			if trades():
+				pos = Vector2(105+(i%6)*210,128+floori(i/6.0)*185)
+			var diameter := 1.35 if trades() else (1.7 if fittings() else 1.24)
+			Models.fit(part, diameter * correction, Vector3(pos.x-630,495-pos.y,0)/100)
+			label_at(Items.item_name(id),pos+Vector2(0,72 if trades() else (92 if fittings() else 68)),15,Color("f1dfc6"))
 	if icons:
 		print("ICONS_OK ",ids.size())
 		quit()
@@ -115,6 +124,8 @@ func run() -> void:
 	for frame in 6:
 		await RenderingServer.frame_post_draw
 	var path := "res://artifacts/fittings.png" if fittings() else "res://artifacts/frontier.png"
+	if trades():
+		path = "res://artifacts/trades.png"
 	if root.get_texture().get_image().save_png(path) != OK:
 		quit(1)
 		return

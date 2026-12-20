@@ -1,0 +1,10 @@
+{
+  "id": 546,
+  "name": "Yarn Spool",
+  "category": "trade",
+  "icon": "res://assets/icons/yarn_spool.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": 540,
+  "name": "Grain Sack",
+  "category": "trade",
+  "icon": "res://assets/icons/grain_sack.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

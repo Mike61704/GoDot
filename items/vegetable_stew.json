@@ -1,0 +1,10 @@
+{
+  "id": 560,
+  "name": "Vegetable Stew",
+  "category": "food",
+  "icon": "res://assets/icons/vegetable_stew.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

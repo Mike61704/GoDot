@@ -1,0 +1,10 @@
+{
+  "id": 533,
+  "name": "Grindstone",
+  "category": "trade",
+  "icon": "res://assets/icons/grindstone.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

@@ -14,7 +14,7 @@ func _initialize() -> void:
 
 
 func run() -> void:
-	var ids := range(250,266) + [302,303,309,310] + range(500,532)
+	var ids := range(250,266) + [302,303,309,310] + range(500,562)
 	var arm := ArmView.new()
 	arm.setup()
 	root.add_child(arm)
@@ -31,6 +31,16 @@ func run() -> void:
 		check(drop._mesh.get_child_count() == 1 and drop._mesh.get_child(0).mesh == model,
 			"Drop fallback %d" % id)
 		drop.free()
+	for crop in ["wheat","flax","carrot"]:
+		var prev := 0.0
+		for stage in 4:
+			var scene := load("res://assets/models/crop_%s_%d.glb" % [crop,stage]) as PackedScene
+			var plant := scene.instantiate()
+			var part: MeshInstance3D = plant.find_children("*","MeshInstance3D",true,false)[0]
+			var box := part.get_aabb()
+			check(box.size.y > prev and absf(box.position.y)<.05, "Crop scale "+crop+str(stage))
+			prev = box.size.y
+			plant.free()
 	check(Blocks.NAMES.size() == Blocks.COUNT and Blocks.PALETTE.size() == Blocks.COUNT, "Block registry")
 	check(TexturesPBR.atlas_size() == Vector2i(TexturesPBR.COUNT*TexturesPBR.PITCH, TexturesPBR.PITCH), "PBR extent")
 	for id in range(Blocks.Id.LOG_WALL,Blocks.Id.ASHLAR+1):

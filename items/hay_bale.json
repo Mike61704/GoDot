@@ -1,0 +1,10 @@
+{
+  "id": 539,
+  "name": "Hay Bale",
+  "category": "trade",
+  "icon": "res://assets/icons/hay_bale.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

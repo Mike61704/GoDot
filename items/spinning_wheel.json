@@ -1,0 +1,10 @@
+{
+  "id": 534,
+  "name": "Spinning Wheel",
+  "category": "trade",
+  "icon": "res://assets/icons/spinning_wheel.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

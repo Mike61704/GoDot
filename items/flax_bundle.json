@@ -1,0 +1,10 @@
+{
+  "id": 544,
+  "name": "Flax Bundle",
+  "category": "trade",
+  "icon": "res://assets/icons/flax_bundle.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "id": 545,
+  "name": "Wool Fleece",
+  "category": "trade",
+  "icon": "res://assets/icons/wool_fleece.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

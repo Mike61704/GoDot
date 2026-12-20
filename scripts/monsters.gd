@@ -121,3 +121,4 @@ func pose(seconds: float) -> void:
 func _process(delta: float) -> void:
 	elapsed += delta
 	pose(elapsed)
+	preload("res://scripts/combat_pose.gd").apply(self,body)

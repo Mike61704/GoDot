@@ -103,3 +103,4 @@ func _pose_habit(seconds: float, t: float, beat: float, head: Node3D) -> void:
 func _process(delta: float) -> void:
 	elapsed += delta
 	pose(elapsed)
+	preload("res://scripts/combat_pose.gd").apply(self,torso)

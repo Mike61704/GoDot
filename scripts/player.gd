@@ -49,6 +49,7 @@ var _want_captured := true
 var _pointer_last := Vector2.INF
 var _software_look := false
 var _warp_pending := false
+var _warp_frames := 0
 var _ignore_until_frame := 0
 
 @onready var _camera: Camera3D = $Camera3D
@@ -81,7 +82,7 @@ func _ready() -> void:
 		var window := get_window()
 		window.size_changed.connect(_reset_pointer)
 		window.focus_exited.connect(_reset_pointer)
-		window.focus_entered.connect(_reset_pointer)
+		window.focus_entered.connect(_restore_look)
 		_capture_pointer(_remote_session())
 	# M6 (t_ee253a23): user://settings.cfg lookups - NO file => block skipped,
 	# @export defaults stay exactly as pinned (0.0025 sensitivity, 75 fov).
@@ -90,6 +91,18 @@ func _ready() -> void:
 		mouse_sensitivity = float(s.get("player/mouse_sensitivity", mouse_sensitivity))
 		if _camera != null:
 			_camera.fov = float(s.get("player/fov", _camera.fov))
+
+
+func _restore_look() -> void:
+	if captured() and not inventory_open and not external_drive:
+		_capture_pointer(_software_look)
+
+
+func _input(event: InputEvent) -> void:
+	# Read captured deltas before a HUD control can consume them.
+	if event is InputEventMouseMotion and not external_drive and not _software_look and _look_active():
+		_unhandled_input(event)
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -123,7 +136,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and not _software_look and _look_active():
 		var motion: Vector2 = event.screen_relative
 		# Some input drivers only populate viewport-relative movement.
-		_look_by(event.relative if motion == Vector2.ZERO else motion)
+		if motion == Vector2.ZERO: motion = event.relative
+		# A fast horizontal flick can exceed a half turn in a single frame.
+		if absf(motion.x)*mouse_sensitivity > PI and not motion.is_equal_approx(event.relative): return
+		_look_by(motion)
 
 
 func _reset_pointer() -> void:
@@ -144,7 +160,7 @@ func _look_active() -> bool:
 
 func _look_by(motion: Vector2) -> void:
 	# Reject discontinuities in a single report without limiting total yaw.
-	if not motion.is_finite() or maxf(absf(motion.x),absf(motion.y)) * mouse_sensitivity > PI:
+	if not motion.is_finite() or absf(motion.y) * mouse_sensitivity > PI:
 		return
 	view_yaw -= motion.x * mouse_sensitivity
 	view_pitch = clampf(view_pitch - motion.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
@@ -161,6 +177,10 @@ func _capture_pointer(software := false) -> void:
 
 func _pointer_step(point: Vector2, size: Vector2) -> Vector2:
 	# Remote mode only. A blocked warp must never generate motion.
+	if _warp_pending:
+		_warp_frames += 1
+		if _warp_frames >= 8 and point == _pointer_last:
+			_warp_pending = false # retry a lost warp without inventing rotation
 	var last := _pointer_last
 	_pointer_last = point
 	if last == Vector2.INF or last == point:
@@ -193,6 +213,7 @@ func _poll_pointer() -> void:
 	_look_by(_pointer_step(point,size))
 	if not _warp_pending and not Rect2(size*.13, size*.74).has_point(point):
 		_warp_pending = true
+		_warp_frames = 0
 		DisplayServer.warp_mouse((size*.5).floor())
 
 

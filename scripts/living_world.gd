@@ -148,6 +148,13 @@ func _ready() -> void:
 	hud.name = "CharacterHUD"
 	canvas.add_child(hud)
 	add_child(canvas)
+	var hurt := ColorRect.new()
+	hurt.name = "Hurt"
+	hurt.color = Color(.9,.025,.01,0)
+	hurt.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	canvas.add_child(hurt)
+	hurt.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	canvas.move_child(hurt,0)
 	label = Label.new()
 	canvas.add_child(label)
 	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
@@ -554,6 +561,8 @@ func respond(a:Dictionary,dt:float) -> void:
 	var dir:Vector3=a.goal-node.position
 	node.rotation.y=atan2(dir.x,dir.z)
 	if clock>=a.attack:
+		node.set_meta("swing_start",clock-.21)
+		Audio.emit(field,"combat.blade",node.position+Vector3.UP,.45)
 		damage(3,"Town guard")
 		a.attack=clock+1.5
 
@@ -599,7 +608,7 @@ func resident(a:Dictionary,dt:float) -> void:
 				var threat := nearest(a,["enemy"],22)
 				if not threat.is_empty():
 					hunt(a,threat)
-					walk(a,dt,4)
+					if pos.distance_to(a.goal)>=1.6 or not unobstructed(pos+Vector3.UP,a.goal+Vector3.UP): walk(a,dt,4)
 					return
 				target = a.square+Vector3(18*sin(t*TAU*5),0,0)
 			elif t>.59 and t<.76 and a.kind in CONCERT:
@@ -717,6 +726,14 @@ func damage(amount:int,source:String) -> void:
 	hurt_until = clock+1.3
 	amount = maxi(1,roundi(amount*(100-resist(source.to_lower() in ["ghost","necromancer","dragon"]))/100.0))
 	health -= amount
+	var hurt := $Status/Hurt as ColorRect
+	hurt.color.a = .24
+	var pulse := create_tween()
+	pulse.tween_property(hurt,"color:a",0.0,.34).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var cam := world.player.get_node_or_null("Camera3D") as Camera3D
+	if cam:
+		pulse.parallel().tween_property(cam,"rotation:z",deg_to_rad(-2.4),.065)
+		pulse.parallel().tween_property(cam,"rotation:z",0.0,.25).set_delay(.065).set_trans(Tween.TRANS_SINE)
 	Audio.emit(field,'combat.down' if health<=0 else 'combat.hurt')
 	say("%s   −%d HP" % [source,amount])
 	if health<=0:
@@ -748,13 +765,40 @@ func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 		else:Audio.emit(field,a.kind+'.hurt',at,.55)
 	a.hp -= amount
 	a.hit = clock+.17
+	if a.hp>0 and not a.get("sleeping",false):
+		var recoil:Tween = a.node.create_tween()
+		recoil.tween_property(a.node,"rotation:x",-.24,.055)
+		recoil.tween_property(a.node,"rotation:x",0.0,.18)
+		if a.group in ["enemy","boss"]:
+			var number:=Label3D.new()
+			number.text="−%d" % amount
+			number.billboard=BaseMaterial3D.BILLBOARD_ENABLED
+			number.modulate=Color("ffb680")
+			number.font_size=54
+			number.outline_size=12
+			add_child(number)
+			number.position=at+Vector3.UP*.85
+			var float_up:=number.create_tween()
+			float_up.tween_property(number,"position:y",number.position.y+.55,.62)
+			float_up.parallel().tween_property(number,"modulate:a",0.0,.32).set_delay(.30)
+			float_up.tween_callback(number.queue_free)
 	if a.hp<=0:
 		if by_player and a.group in ["enemy","boss"]:
 			scatter(a)
 			var bonus := economy.reward(world._inventory,"first_hunt","world")
 			if bonus: say("First hunt   +%d gold" % bonus)
 		state["dead/"+a.key] = world._day
-		remove_actor(a.key)
+		actors.erase(a.key)
+		var body:Node3D = a.node
+		body.set_process(false)
+		body.scale = a.base_scale
+		var fall := body.create_tween()
+		var lift := .12 if a.kind in ["robin","chicken","rabbit"] else .32*body.scale.y
+		fall.tween_property(body,"rotation:z",PI*.5,.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		fall.parallel().tween_property(body,"position:y",body.position.y+lift,.46)
+		fall.tween_interval(3.4)
+		fall.tween_property(body,"position:y",body.position.y-1.8,.6)
+		fall.tween_callback(body.queue_free)
 		if a.group=="boss":
 			var bounty := economy.reward(world._inventory,"crypt_bounty",a.key) if by_player else 0
 			say("Reliquary unlocked    Bounty +%d gold" % bounty)
@@ -762,9 +806,24 @@ func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 			gain_xp(100 if a.group=="boss" else 25)
 		save()
 
+func contact(a:Dictionary,target:String) -> bool:
+	var dir:Vector3=a.goal-a.node.position
+	a.node.rotation.y=atan2(dir.x,dir.z)
+	if a.get("aim","")!=target or clock-a.get("started",-1.0)>.45:
+		a.aim=target
+		a.started=clock
+		a.node.set_meta("swing_start",clock)
+		return false
+	if clock-a.started<.24: return false
+	a.erase("aim")
+	return true
+
 func hunt(a:Dictionary,target:Dictionary) -> void:
 	a.goal = target.node.position
 	if a.node.position.distance_to(a.goal)<1.6 and clock>=a.attack and unobstructed(a.node.position+Vector3.UP,a.goal+Vector3.UP):
+		if a.group=="town":
+			if not contact(a,target.key): return
+			Audio.emit(field,"combat.blade",a.node.position+Vector3.UP,.45)
 		hit(target,4)
 		a.attack = clock+1
 
@@ -781,9 +840,15 @@ func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 			size=Vector3(.6,.65,.6) if a.kind in ["robin","chicken","rabbit"] else Vector3(1.25,1.15,1.25)
 			if a.kind in ["horse","cow","deer"]: size=Vector3(1.6,1.85,1.6)
 		if a.get("sleeping",false): size=Vector3(.85,.65,1.7)
+		if a.group in ["boss","enemy"]:
+			if a.kind=="dragon": size=Vector3(2.6,2.6,2.6)
+			elif a.kind=="giant_spider": size=Vector3(1.8,1,1.8)
+			elif a.kind=="slime": size=Vector3(1,.95,1)
+			size *= maxf(.9,a.base_scale.y)
+		size += Vector3(.38,.18,.38)
 		var box := AABB(a.node.position-size*Vector3(.5,0,.5),size)
 		var point = box.intersects_ray(eye,dir)
-		if point!=null and eye.distance_to(point)<best and unobstructed(eye,point):
+		if point!=null and eye.distance_to(point)<best and unobstructed(eye,point) and unobstructed(point,a.node.position+Vector3.UP*size.y*.5):
 			best = eye.distance_to(point)
 			picked = a
 	if picked.is_empty(): return false
@@ -853,7 +918,7 @@ func _physics_process(dt:float) -> void:
 					a.engaged=false
 					if d<25:Audio.emit(field,'voice.'+a.kind+'.retreat',a.node.position+Vector3.UP,35)
 				a.goal = p if active else a.home
-				if d<1.65 and clock>=a.attack and WorldRoot.raycast_voxel(a.node.position+Vector3.UP,p-a.node.position,d).is_empty():
+				if d<1.65 and clock>=a.attack and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP) and contact(a,"player"):
 					Audio.emit(field,a.kind+'.attack',a.node.position+Vector3.UP,.85)
 					if Audio.random.randf()<.20:Audio.emit(field,'voice.'+a.kind+'.taunt',a.node.position+Vector3.UP,16)
 					damage(4 if boss else 2,a.kind.capitalize())

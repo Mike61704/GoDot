@@ -19,6 +19,8 @@ func _run() -> void:
 	shop._trade_sound()
 	shop.feedback = "Insufficient gold"
 	shop._trade_sound()
+	assert(world._mine_sound(Blocks.Id.LOG,false)=="mining.log_hit")
+	for broken in [true,false]: assert(world._mine_sound(Blocks.Id.SAND,broken)=="mining.sand")
 	var materials := [Blocks.Id.STONE, Blocks.Id.LOG, Blocks.Id.GLASS]
 	var sounds := [world._mine_sound(Blocks.Id.STONE, false)]
 	for material in materials:

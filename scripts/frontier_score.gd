@@ -9,6 +9,7 @@ var pressure:=0.0
 var dusk:=0.0
 var arrival:=0.0
 var audience:=0.0
+var performer:Node3D
 
 func track(id:String) -> AudioStreamOggVorbis:
 	var stream:AudioStreamOggVorbis=load('res://assets/score/'+id+'.ogg')
@@ -51,7 +52,11 @@ func mix(dt:float,threat:bool,dark:bool,bard:Node3D) -> void:
 	dusk=move_toward(dusk,1 if dark else 0,dt/8)
 	arrival=minf(1,arrival+dt/4)
 	var present:=is_instance_valid(bard) and not dark
+	if is_instance_valid(performer) and (not present or performer!=bard):
+		performer.remove_meta("playing_lute")
+	performer=bard if present else null
 	if present:
+		bard.set_meta("playing_lute",pressure<.97)
 		lute.global_position=bard.global_position+Vector3.UP*1.15
 		if not lute.playing: lute.play()
 	audience=move_toward(audience,1 if present else 0,dt/2.5)

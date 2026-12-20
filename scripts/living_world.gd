@@ -297,7 +297,7 @@ func detour(p:Vector3,goal:Vector3,step:bool) -> Array:
 func advance(a:Dictionary,travel:float) -> Vector3:
 	var p:Vector3 = a.node.position
 	var r := .36 if a.group=="animal" else .28
-	var step:bool = a.group!="town" and not a.key.ends_with("/dog") and not a.key.ends_with("/chicken")
+	var step:bool = a.group in ["town","animal","enemy","boss"]
 	var points:Array = a.get("waypoints",[])
 	if not points.is_empty() and a.destination.distance_to(a.goal)>1.5: points.clear()
 	while not points.is_empty() and p.distance_to(points[0])<.06: points.pop_front()
@@ -317,9 +317,11 @@ func advance(a:Dictionary,travel:float) -> Vector3:
 		q.y=h
 		if clear_body(q,r): return q
 		if h<p.y and clear_body(q+Vector3.UP,r): return q+Vector3.UP
-		if step and h==p.y and clear_body(q+Vector3.UP,r):
-			var ahead := q+(target-p).normalized()*r
-			if floor_at(floori(ahead.x),h,floori(ahead.z),true)==h+1: return q+Vector3.UP
+		# The leading corner can reach a curb before a centerline probe on diagonals.
+		if step and h==p.y and clear_body(p+Vector3.UP,r) and clear_body(q+Vector3.UP,r):
+			for x in range(floori(q.x-r),floori(q.x+r)+1):
+				for z in range(floori(q.z-r),floori(q.z+r)+1):
+					if Blocks.is_solid(world.get_block_world(x,h,z)): return q+Vector3.UP
 	if clock>=a.get("replan",0.0):
 		a.replan=clock+.55
 		a.destination=a.goal
@@ -794,7 +796,13 @@ func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 		body.scale = a.base_scale
 		var fall := body.create_tween()
 		var lift := .12 if a.kind in ["robin","chicken","rabbit"] else .32*body.scale.y
-		fall.tween_property(body,"rotation:z",PI*.5,.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+		# Quadrupeds face +X. Roll around the spine, not the hip-to-sky axis.
+		var axis:="rotation:z"
+		if a.group=="animal":
+			axis="rotation:x"
+			var local_box:=body_bounds(a,true)
+			lift=local_box.end.z
+		fall.tween_property(body,axis,PI*.5,.46).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 		fall.parallel().tween_property(body,"position:y",body.position.y+lift,.46)
 		fall.tween_interval(3.4)
 		fall.tween_property(body,"position:y",body.position.y-1.8,.6)
@@ -827,6 +835,19 @@ func hunt(a:Dictionary,target:Dictionary) -> void:
 		hit(target,4)
 		a.attack = clock+1
 
+# Cache the mesh references, not the pose: limbs, turning and sleeping change the bounds.
+func body_bounds(a:Dictionary,local:=false) -> AABB:
+	if not a.has("parts"):
+		a.parts=a.node.find_children("*","MeshInstance3D",true,false)
+	var bounds:=AABB()
+	for part:MeshInstance3D in a.parts:
+		if not part.is_visible_in_tree() or not part.mesh: continue
+		var pose:Transform3D=part.global_transform
+		if local: pose=a.node.global_transform.affine_inverse()*pose
+		var box: AABB=pose*part.get_aabb()
+		bounds=box if not bounds.has_volume() else bounds.merge(box)
+	return bounds if local else bounds.grow(.18)
+
 func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 	var id:int = world._inventory.active_item()
 	var best := minf(16 if id in [205,571] else 4,reach)
@@ -835,20 +856,10 @@ func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 	var dir := -cam.global_basis.z
 	for a in actors.values():
 		if a.group not in ["enemy","boss","animal","town"]: continue
-		var size := Vector3(1.1,2,1.1)
-		if a.group=="animal":
-			size=Vector3(.6,.65,.6) if a.kind in ["robin","chicken","rabbit"] else Vector3(1.25,1.15,1.25)
-			if a.kind in ["horse","cow","deer"]: size=Vector3(1.6,1.85,1.6)
-		if a.get("sleeping",false): size=Vector3(.85,.65,1.7)
-		if a.group in ["boss","enemy"]:
-			if a.kind=="dragon": size=Vector3(2.6,2.6,2.6)
-			elif a.kind=="giant_spider": size=Vector3(1.8,1,1.8)
-			elif a.kind=="slime": size=Vector3(1,.95,1)
-			size *= maxf(.9,a.base_scale.y)
-		size += Vector3(.38,.18,.38)
-		var box := AABB(a.node.position-size*Vector3(.5,0,.5),size)
-		var point = box.intersects_ray(eye,dir)
-		if point!=null and eye.distance_to(point)<best and unobstructed(eye,point) and unobstructed(point,a.node.position+Vector3.UP*size.y*.5):
+		if eye.distance_squared_to(a.node.global_position)>pow(best+6,2): continue
+		var box := body_bounds(a)
+		var point = eye if box.has_point(eye) else box.intersects_ray(eye,dir)
+		if point!=null and eye.distance_to(point)<best and unobstructed(eye,point) and unobstructed(point,box.get_center()):
 			best = eye.distance_to(point)
 			picked = a
 	if picked.is_empty(): return false
@@ -918,12 +929,15 @@ func _physics_process(dt:float) -> void:
 					a.engaged=false
 					if d<25:Audio.emit(field,'voice.'+a.kind+'.retreat',a.node.position+Vector3.UP,35)
 				a.goal = p if active else a.home
-				if d<1.65 and clock>=a.attack and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP) and contact(a,"player"):
+				var can_reach:bool=d<1.65 and p.y-a.node.position.y<.85 and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP)
+				if not can_reach:
+					walk(a,dt,2.25)
+				elif clock>=a.attack and contact(a,"player"):
 					Audio.emit(field,a.kind+'.attack',a.node.position+Vector3.UP,.85)
 					if Audio.random.randf()<.20:Audio.emit(field,'voice.'+a.kind+'.taunt',a.node.position+Vector3.UP,16)
 					damage(4 if boss else 2,a.kind.capitalize())
 					a.attack = clock+1.6
-				elif d>=1.65: walk(a,dt,2.25)
+
 	if score.road:
 		score.mix(dt,threat,night,musician)
 		if world is WorldRoot:field.listen(self,p,night)

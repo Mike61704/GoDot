@@ -13,6 +13,24 @@ func go():
 	var p=Vector3(live.sites[Vector2i.ZERO].center)+Vector3(.5,1,.5)
 	w.player.global_position=p+Vector3.UP*.85
 	for i in 55:await physics_frame
+	w.set_physics_process(false)
+	live.set_physics_process(false)
+	var cam = w.player.camera()
+	var eye:Vector3=cam.global_position
+	var aim:Vector3 = -cam.global_basis.z
+	for kind in ["zombie","bandit"]:
+		live.add_actor("tap","enemy",kind,eye+aim*1.65-Vector3.UP)
+		var enemy=live.actors.tap
+		var click:=InputEventMouseButton.new()
+		click.button_index=MOUSE_BUTTON_LEFT
+		click.pressed=true
+		w._unhandled_input(click)
+		click.pressed=false
+		w._unhandled_input(click)
+		assert(not w._lmb_held and w._swing.is_swinging())
+		for i in 38: w._m9_tick(1.0/60)
+		assert(enemy.hp<9,"tap missed "+kind)
+		if live.actors.has("tap"): live.remove_actor("tap")
 	set_meta('audio_probe',true)
 	live.field.listen(live,p,false)
 	assert(live.field.current.playing and live.field.current.bus=='Ambience')
@@ -26,7 +44,7 @@ func go():
 		var stream=load('res://assets/field_audio/'+clip)
 		assert(stream.get_length()>.02)
 		loaded+=1
-	assert(loaded==273)
+	assert(loaded==275)
 	w.queue_free()
 	for i in 35:
 		OS.delay_msec(12)

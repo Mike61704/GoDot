@@ -796,7 +796,8 @@ func _m9_tick(delta: float) -> void:
 	var ray: Dictionary = {}
 	if cam9 != null:
 		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true, true)
-	if _living and cam9 and held and _living.strike(cam9,ray.get("dist",REACH),_swing.struck):
+	# A tap commits the swing even when released before its contact frame.
+	if _living and cam9 and player.captured() and not player.inventory_open and (held or _swing.struck) and _living.strike(cam9,ray.get("dist",REACH),_swing.struck):
 		ray.clear()
 	if creative and held and not ray.is_empty():
 		var cc: Vector3i = ray["block"]
@@ -896,7 +897,8 @@ func _mine_sound(id: int, broken: bool) -> String:
 	if broken and id == Blocks.Id.GLASS: return "mining.glass"
 	match Blocks.required_tool(id):
 		"pickaxe": return "mining.stone_break" if broken else "mine.stone.contact"
-		"axe": return "mining.log_break" if broken else "mining.swing"
+		"axe": return "mining.log_break" if broken else "mining.log_hit"
+		"shovel": return "mining.sand"
 	return "mining.swing"
 
 

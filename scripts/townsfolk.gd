@@ -66,11 +66,36 @@ func pose(seconds: float) -> void:
 	var beat := pow(maxf(0,sin(t)),3)
 	var head := torso.get_node("Head") as Node3D
 	_pose_habit(seconds, t, beat, head)
+	if profile.role=="bard":
+		_play_lute(seconds,head)
 	if has_meta(&"head_glance"):
 		var glance = get_meta(&"head_glance")
 		var target := clampf(glance.yaw - torso.rotation.y, -.9, .9)
 		head.rotation = head.rotation.lerp(Vector3(0, target, 0), glance.weight)
 
+
+func _play_lute(seconds:float,head:Node3D) -> void:
+	var left:=torso.get_node("LeftArm") as Node3D
+	var right:=torso.get_node("RightArm") as Node3D
+	var hand:=left.get_node("LeftHand") as Node3D
+	var lute:=right.get_node("RightHand/Equipment") as Node3D
+	if not has_meta("lute_rest"): set_meta("lute_rest",lute.transform)
+	if not get_meta("playing_lute",false):
+		left.rotation.z=0
+		right.rotation.z=0
+		hand.rotation=Vector3.ZERO
+		lute.transform=get_meta("lute_rest")
+		return
+	var beat:=seconds*TAU*1.6
+	var pluck:=sin(beat*2+.18*sin(beat))
+	torso.rotation.y=.11*sin(beat*.5)
+	head.rotation.x=.17+.07*cos(beat)
+	right.rotation=Vector3(-.91+.23*pluck,0,.34+.1*pluck)
+	left.rotation=Vector3(-.65+.12*pluck,0,-.48)
+	hand.rotation=Vector3(-.31+.24*pluck,0,-.63+.19*pluck)
+	# The instrument is parented to the hand but rests against the chest.
+	var cradle:=Transform3D(Basis(Vector3.BACK,-1.12+.03*sin(beat)),Vector3(-.17,.19,.31))
+	lute.global_transform=torso.global_transform*cradle
 
 func _pose_habit(seconds: float, t: float, beat: float, head: Node3D) -> void:
 	head.rotation = Vector3.ZERO

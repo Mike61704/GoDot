@@ -1,30 +1,30 @@
 class_name ArmSwing
 extends RefCounted
-## M9 (t_b6f138cb): first-person arm swing state machine.
-##
-## Contract (shared by tests/arm_test.gd AND WorldRoot._m9_tick — both were
-## written against THIS shape; the worker's first draft diverged, orchestrator
-## unified them 11-20 14:58):
-##
-##   IDLE --begin_swing()--> SWING(0.35s) --auto--> COOLDOWN(0.2s) --auto--> IDLE
-##
-## * state() -> String: "idle" | "swing" | "cooldown" (gate asserts on these).
-## * begin_swing(): starts a swing only from IDLE. During SWING and COOLDOWN
-##   it is ignored (swing pacing / anti spam-fire).
-## * tick(delta): advance the machine by one physics step's delta. Returns
-##   true exactly on the tick that SWING -> COOLDOWN happens (completion edge
-##   for effects). The host feeds raw deltas; the machine integrates its own
-##   clock, so headless (fixed 60Hz) and windowed runs match for identical
-##   call sequences.
-## * snapshot(): Dictionary for the WorldRoot gate surface (m9_swing_state).
-##
-## Visual punch (transform tween) is owned by ArmView; this class is pure
-## state + timing so headless gates can assert without a camera.
-
+## Default punch/mining cycle. Weapons share the same contact and completion edges.
 const SWING_DURATION := 0.35
 const CONTACT_TIME := .285  # ArmView drive finishes at this point
 const COOLDOWN_DURATION := 0.2
 
+# Contact, swing end, cooldown length in 60 Hz frames. The clock runs in seconds.
+const WEAPONS := {
+	"stab": Vector3i(8, 12, 7), "slash": Vector3i(13, 17, 10),
+	"thrust": Vector3i(15, 19, 12), "halberd": Vector3i(21, 26, 16),
+	"hammer": Vector3i(24, 30, 19), "axe": Vector3i(20, 25, 15),
+	"mace": Vector3i(17, 22, 13), "bow": Vector3i(19, 23, 14),
+	"crossbow": Vector3i(11, 15, 29), "staff": Vector3i(16, 20, 13),
+	"wand": Vector3i(10, 14, 9),
+}
+const STYLES := {
+	200: "slash", 201: "slash", 202: "slash", 203: "slash", 204: "slash", 582: "slash",
+	205: "bow", 571: "crossbow", 562: "thrust", 563: "halberd", 564: "hammer",
+	565: "axe", 566: "stab", 567: "mace", 574: "staff", 575: "staff", 576: "staff", 584: "wand",
+}
+var style := ""
+var contact := CONTACT_TIME
+var duration := SWING_DURATION
+var cooldown := COOLDOWN_DURATION
+var _id := -1
+var _next_id := -1
 var struck := false
 var _t := 0.0          # seconds elapsed in the current phase
 var _phase := "idle"
@@ -32,6 +32,28 @@ var _held := false     # M9-polish 4 (Mike 11-20): while held, cooldown
 # flows straight back into SWING — the fist punches continuously during a
 # hold-to-mine instead of freezing mid-air. Cycle = 0.55 s -> stone (1.2 s)
 # gets ~3 swings from first punch to pop, exactly the requested cadence.
+
+func configure(id: int) -> void:
+	_next_id = id
+	if id == _id or _phase == "cooldown":
+		return
+	var next_style: String = STYLES.get(id, "")
+	# Don't turn an already committed jab into a heavy hit by swapping slots.
+	if is_swinging() and _t > 0 and (style != "" or next_style != ""):
+		_phase = "cooldown"
+		_t = 0.0
+		return
+	_id = id
+	style = next_style
+	var frames: Vector3i = WEAPONS.get(style, Vector3i.ZERO)
+	contact = frames.x / 60.0 if style else CONTACT_TIME
+	duration = frames.y / 60.0 if style else SWING_DURATION
+	cooldown = frames.z / 60.0 if style else COOLDOWN_DURATION
+
+
+func elapsed() -> float:
+	return duration + _t if _phase == "cooldown" else (_t if is_swinging() else 0.0)
+
 
 func state() -> String:
 	return _phase
@@ -54,24 +76,28 @@ func begin_swing() -> bool:
 
 ## Advance one physics step. True only on the swing-completion edge.
 func tick(delta: float) -> bool:
-	struck = is_swinging() and _t < CONTACT_TIME and _t + delta >= CONTACT_TIME
+	var previous := _t
 	_t += delta
+	# Avoid losing a frame to floating-point accumulation at exact frame boundaries.
+	if style:
+		var edge := cooldown if _phase == "cooldown" else (contact if previous < contact else duration)
+		if absf(_t - edge) < 1e-9:
+			_t = edge
+	struck = is_swinging() and previous < contact and _t >= contact
 	match _phase:
 		"swing":
-			if _t >= SWING_DURATION:
+			if _t >= duration:
 				_phase = "cooldown"
 				_t = 0.0
 				return true
 		"cooldown":
-			if _t >= COOLDOWN_DURATION:
+			if _t >= cooldown:
+				_phase = "idle"
+				_t = 0.0
+				configure(_next_id)
 				if _held:
-					_phase = "swing"   # keep punching (M9-polish 4)
-					_t = 0.0
-				else:
-					_phase = "idle"
-					_t = 0.0
+					begin_swing()
 	return false
 
-## Gate-surface snapshot (WorldRoot.m9_swing_state).
 func snapshot() -> Dictionary:
-	return {"state": _phase, "t": _t, "swing_dur": SWING_DURATION, "cooldown_dur": COOLDOWN_DURATION}
+	return {"state": _phase, "t": _t, "swing_dur": duration, "cooldown_dur": cooldown, "contact": contact}

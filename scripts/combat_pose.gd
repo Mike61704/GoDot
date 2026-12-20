@@ -3,7 +3,7 @@ extends RefCounted
 # Apply after the ordinary idle pose. +Z is forward on both rigs.
 static func apply(actor:Node3D,rig:Node3D) -> void:
 	if not actor.has_meta("swing_start"): return
-	var t:float = actor.get_parent().clock - actor.get_meta("swing_start")
+	var t:float = (actor.get_parent().clock - actor.get_meta("swing_start"))*.24/actor.get_meta("windup",.24)
 	var arm := rig.get_node_or_null("RightArm") as Node3D
 	var raise := smoothstep(0,.16,t)
 	var cut := smoothstep(.16,.28,t)

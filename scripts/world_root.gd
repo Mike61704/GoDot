@@ -777,16 +777,19 @@ func _m9_tick(delta: float) -> void:
 	# M9-polish 4: resync held EVERY tick (single source: _lmb_held AND
 	# captured()) so an ESC-lost-capture or focus loss can never leave the
 	# fist punching on its own in an uncaptured menu.
-	_swing.set_held(_lmb_held and player.captured())
+	var defending:bool=_living!=null and _living.guarding
+	if _inventory: _swing.configure(_inventory.active_item())
+	if _arm_view: _arm_view.set_guarding(defending)
+	_swing.set_held(_lmb_held and player.captured() and not defending)
 	_swing.tick(delta)
 	var hspeed := Vector2(player.velocity.x, player.velocity.z).length()
 	if _arm_view != null:
-		_arm_view.tick_swing(delta, hspeed, _swing.is_swinging())
+		_arm_view.tick_swing(delta, hspeed, _swing.is_swinging(), _swing)
 		# M13l: show the held torch (+ warm light) iff the selected item is a torch.
 		if _inventory != null and _arm_view.has_method("set_held_item"):
 			_arm_view.set_held_item(_inventory.active_item())
 	# 2) Hold-to-mine: accumulate while LMB is held and a block is aimed.
-	var held: bool = _lmb_held and player.captured()
+	var held: bool = _lmb_held and player.captured() and not defending
 	# M10: creative = NO hold-timer; every physics frame with LMB held
 	# instantly breaks the aimed block (Minecraft creative feel, spec's
 	# G-toggle rule). Held-gate still requires captured() (M4 first-click
@@ -797,7 +800,7 @@ func _m9_tick(delta: float) -> void:
 	if cam9 != null:
 		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true, true)
 	# A tap commits the swing even when released before its contact frame.
-	if _living and cam9 and player.captured() and not player.inventory_open and (held or _swing.struck) and _living.strike(cam9,ray.get("dist",REACH),_swing.struck):
+	if _living and not defending and cam9 and player.captured() and not player.inventory_open and (held or _swing.struck) and _living.strike(cam9,ray.get("dist",REACH),_swing.struck):
 		ray.clear()
 	if creative and held and not ray.is_empty():
 		var cc: Vector3i = ray["block"]
@@ -2782,6 +2785,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			# ADJACENT ZERO (NONE == 0), so an unguarded key fired the swing
 			# and (via later elif chains assuming MOUSE events) double-ran
 			# toggles: press swings, release toggles. Gate on the button.
+			if _living and _living.guarding: return
+			if _inventory: _swing.configure(_inventory.active_item())
 			_swing.begin_swing()
 			# M8-HOOK: sfx swing-whoosh
 			# If the aimed voxel has a break_time, _m9_tick owns the break

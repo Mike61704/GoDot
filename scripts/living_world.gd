@@ -38,6 +38,16 @@ var threshold: int:
 	get: return 100 + 25 * (level - 1)
 
 var stats := {"Strength":0,"Vitality":0,"Intelligence":0,"Dexterity":0,"Endurance":0}
+const Food = preload('res://scripts/sustenance.gd')
+const Hunt = preload('res://scripts/hunt_rewards.gd')
+const Packs = preload('res://scripts/trail_packs.gd')
+var pack_nodes:={}
+var guarding:=false
+var impact_direction:=Vector2.ZERO
+var impact_until:=0.0
+var blocked:=false
+var focused_enemy:Dictionary={}
+var focus_until:=0.0
 var stamina := 100.0
 var winded := false
 var max_stamina:int:
@@ -45,6 +55,7 @@ var max_stamina:int:
 
 func can_sprint(request:bool,dt:float) -> bool:
 	if world._inventory.is_creative(): return request
+	if guarding: return false
 	if request and not winded:
 		stamina = maxf(0,stamina - 12*dt)
 		winded = stamina<=0
@@ -382,7 +393,10 @@ func scatter(a:Dictionary) -> void:
 	var inv:PlayerInventory = world._inventory
 	var kind:String = "boss" if a.group=="boss" else a.kind
 	var p:Vector3 = a.node.position
-	var n := economy.roll(kind)
+	var goods:Dictionary=Hunt.drops(a.kind).duplicate()
+	var n:=maxi(int(goods.get('gold',0)),0 if a.group=='animal' else economy.roll(kind))
+	goods.erase('gold')
+	Packs.leave(inv,p,goods)
 	if n>0:
 		inv.coins[a.key+"/"+str(world._day)] = [p.x,p.y,p.z,n]
 		inv.mark_dirty()
@@ -565,7 +579,7 @@ func respond(a:Dictionary,dt:float) -> void:
 	if clock>=a.attack:
 		node.set_meta("swing_start",clock-.21)
 		Audio.emit(field,"combat.blade",node.position+Vector3.UP,.45)
-		damage(3,"Town guard")
+		damage(3,"Town guard",a.node.position)
 		a.attack=clock+1.5
 
 func resident(a:Dictionary,dt:float) -> void:
@@ -652,7 +666,42 @@ func say(s:String) -> void:
 	message = s
 	until = clock+2.5
 
+func sync_packs(p:Vector3) -> void:
+	var packs:Array=world._inventory.packs
+	for i in pack_nodes.keys():
+		if i>=packs.size() or pack_nodes[i].position!=Packs.at(packs[i]) or p.distance_to(pack_nodes[i].position)>36:
+			pack_nodes[i].queue_free()
+			pack_nodes.erase(i)
+	for i in packs.size():
+		if not pack_nodes.has(i) and p.distance_to(Packs.at(packs[i]))<=36:
+			pack_nodes[i]=Packs.marker(packs[i])
+			add_child(pack_nodes[i])
+
 func interact(p:Vector3,use:bool) -> String:
+	var packs:Array=world._inventory.packs
+	var pack_distance:=2.4
+	var index:=-1
+	for i in packs.size():
+		var pos:=Packs.at(packs[i])
+		if p.distance_to(pos)<pack_distance and unobstructed(p+Vector3.UP,pos+Vector3.UP*.35):
+			pack_distance=p.distance_to(pos)
+			index=i
+	# A fallen warden's loot must not steal the interaction at the reliquary.
+	if index>=0:
+		for actor in actors.values():
+			if actor.group=='loot' and p.distance_to(actor.node.position)<=pack_distance:
+				index=-1
+				break
+	if index>=0:
+		var hint:=OS.get_keycode_string(Bindings.key('interact'))+('   Recover belongings' if packs[index].recovery else '   Take spoils')
+		if use:
+			var goods:=Packs.take(world._inventory,index)
+			say('Bag full' if goods.is_empty() else goods)
+			if not goods.is_empty():
+				Audio.emit(field,'trade.pickup')
+				sync_packs(p)
+				save()
+		return hint
 	if not decor.pieces.is_empty():
 		var picked := decor.target(world.player.get_node_or_null("Camera3D"))
 		if picked!="":
@@ -716,6 +765,10 @@ func open_character() -> void:
 	panel.open(self)
 
 func _unhandled_key_input(event:InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key('eat') and world.player.captured():
+		get_viewport().set_input_as_handled()
+		Food.eat(self)
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key("character") and world.player.captured():
 		get_viewport().set_input_as_handled()
 		open_character()
@@ -723,8 +776,20 @@ func _unhandled_key_input(event:InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key("interact") and world.player.captured():
 		interact(world.player.global_position-Vector3.UP*.85,true)
 
-func damage(amount:int,source:String) -> void:
+func damage(amount:int,source:String,attacker_pos:=Vector3.INF) -> void:
 	if clock<hurt_until or world._inventory.is_creative(): return
+	impact_direction=Vector2.ZERO
+	if attacker_pos.is_finite():
+		var relative:Vector3=world.player.global_basis.inverse()*(attacker_pos-world.player.global_position)
+		impact_direction=Vector2(relative.x,relative.z).normalized()
+	impact_until=clock+.65
+	blocked=guarding and impact_direction.y<-.35 and stamina>=18 and world._inventory.equipped.has('shield')
+	if blocked:
+		stamina-=18
+		hurt_until=clock+.45
+		Audio.emit(field,'combat.plate',Vector3.INF,.5)
+		say('Blocked   −18 stamina')
+		return
 	hurt_until = clock+1.3
 	amount = maxi(1,roundi(amount*(100-resist(source.to_lower() in ["ghost","necromancer","dragon"]))/100.0))
 	health -= amount
@@ -739,13 +804,43 @@ func damage(amount:int,source:String) -> void:
 	Audio.emit(field,'combat.down' if health<=0 else 'combat.hurt')
 	say("%s   −%d HP" % [source,amount])
 	if health<=0:
+		var lost_at:Vector3=world.player.global_position-Vector3.UP*.84
+		Packs.defeat(world._inventory,lost_at)
+		state.hunger=75.0
+		stamina=max_stamina
 		world.player.global_position = origin
 		world.player.velocity = Vector3.ZERO
 		health = max_health
 		alarms.clear()
 		hurt_until = clock+6
-		say("Recovered at your starting point")
+		say("Respawned   •   Fell at %d, %d, %d" % [lost_at.x,lost_at.y,lost_at.z])
+		Audio.emit(field,'combat.respawn')
 	save()
+
+func player_hit(a:Dictionary,power:int) -> void:
+	if a.group not in ['enemy','boss']:
+		hit(a,power,true)
+		return
+	focused_enemy=a
+	focus_until=clock+4
+	var critical:bool=a.get('aim','')=='player'
+	if critical:
+		power*=2
+		a.erase('aim')
+		if a.node.has_meta('swing_start'): a.node.remove_meta('swing_start')
+		a.attack=clock+.75
+		say('Counterstrike   •   Critical ×2')
+	hit(a,power,true)
+	if a.hp<=0: return
+	a.stagger_until=clock+(.42 if critical else .12)
+	if a.group=='boss': return
+	var away:Vector3=a.node.position-world.player.global_position
+	away.y=0
+	var shove:={'node':a.node,'group':a.group,'goal':a.node.position+away.normalized(),'replan':INF}
+	for i in (4 if critical else 1):
+		var next:=advance(shove,.14)
+		if next.y!=a.node.position.y: break
+		a.node.position=next
 
 func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 	if a.hp <= 0 or amount <= 0: return
@@ -785,8 +880,8 @@ func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 			float_up.parallel().tween_property(number,"modulate:a",0.0,.32).set_delay(.30)
 			float_up.tween_callback(number.queue_free)
 	if a.hp<=0:
+		if by_player and a.group in ['enemy','boss','animal']: scatter(a)
 		if by_player and a.group in ["enemy","boss"]:
-			scatter(a)
 			var bonus := economy.reward(world._inventory,"first_hunt","world")
 			if bonus: say("First hunt   +%d gold" % bonus)
 		state["dead/"+a.key] = world._day
@@ -817,12 +912,16 @@ func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 func contact(a:Dictionary,target:String) -> bool:
 	var dir:Vector3=a.goal-a.node.position
 	a.node.rotation.y=atan2(dir.x,dir.z)
-	if a.get("aim","")!=target or clock-a.get("started",-1.0)>.45:
+	var windup:=.24
+	if a.group=='boss' or a.kind in ['troll','orc','dark_knight','dragon']: windup=.43
+	elif a.kind in ['goblin','giant_spider']: windup=.18
+	if a.get("aim","")!=target or clock-a.get("started",-1.0)>windup+.21:
+		a.node.set_meta('windup',windup)
 		a.aim=target
 		a.started=clock
 		a.node.set_meta("swing_start",clock)
 		return false
-	if clock-a.started<.24: return false
+	if clock-a.started<windup: return false
 	a.erase("aim")
 	return true
 
@@ -875,8 +974,7 @@ func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 				return true
 		var cue:String={574:'magic.ember',575:'magic.frost',576:'magic.grove',584:'magic.cast_start',205:'combat.bow',571:'combat.bow'}.get(id,'combat.blade')
 		Audio.emit(field,cue)
-		hit(picked,power,true)
-		if picked.hp>0 and picked.group!="town": say("%s   %d HP" % [picked.kind.capitalize(),picked.hp])
+		player_hit(picked,power)
 	return true
 
 func _physics_process(dt:float) -> void:
@@ -886,11 +984,14 @@ func _physics_process(dt:float) -> void:
 		origin = world.player.global_position
 		initialized = true
 	clock += dt
+	guarding=world.player.captured() and not world._inventory.is_creative() and world._inventory.equipped.has('shield') and Input.is_key_pressed(Bindings.key('guard')) and stamina>=18
 	recover_mana(dt)
+	Food.tick(self,dt)
 	collect(p)
 	var night:bool = world._time<.23 or world._time>.77
 	if clock>=next_scan:
 		next_scan = clock+.65
+		sync_packs(p)
 		for a in actors.values():
 			if a.node.position.distance_to(p)>100 or (a.group=="enemy" and not night): remove_actor(a.key)
 		for cell in sites.keys():
@@ -909,6 +1010,7 @@ func _physics_process(dt:float) -> void:
 		if a.group in ["enemy","boss"] and d<(9 if a.group=="boss" else 16) and absf(a.node.position.y-p.y)<4:
 			if unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):threat=true
 		if d>60 and a.group!="town": continue
+		if clock<a.get('stagger_until',0): continue
 		if a.group in ["animal","town"]:
 			var linger:bool = d<=HeadGlance.RANGE and Vector2(world.player.velocity.x,world.player.velocity.z).length()<1.2
 			var eye_height := 1.55 if a.group=="town" else .65
@@ -923,20 +1025,25 @@ func _physics_process(dt:float) -> void:
 				var active:bool = d<(8 if boss else 24) and absf(p.y-a.node.position.y)<4
 				if active and not a.get('engaged',false) and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):
 					a.engaged=true
+					if clock>=focus_until:
+						focused_enemy=a
+						focus_until=clock+3
 					var alert:String='voice.'+a.kind+'.detect' if Audio.random.randf()<.55 else a.kind+'.detect'
 					Audio.emit(field,alert,a.node.position+Vector3.UP,12)
 				elif not active and a.get('engaged',false):
 					a.engaged=false
 					if d<25:Audio.emit(field,'voice.'+a.kind+'.retreat',a.node.position+Vector3.UP,35)
 				a.goal = p if active else a.home
-				var can_reach:bool=d<1.65 and p.y-a.node.position.y<.85 and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP)
+				var heavy:bool=boss or a.kind in ['troll','orc','dark_knight','dragon']
+				var can_reach:bool=d<(1.95 if heavy else 1.65) and p.y-a.node.position.y<.85 and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP)
 				if not can_reach:
-					walk(a,dt,2.25)
+					a.erase("aim")
+					walk(a,dt,1.85 if heavy else 2.25)
 				elif clock>=a.attack and contact(a,"player"):
 					Audio.emit(field,a.kind+'.attack',a.node.position+Vector3.UP,.85)
 					if Audio.random.randf()<.20:Audio.emit(field,'voice.'+a.kind+'.taunt',a.node.position+Vector3.UP,16)
-					damage(4 if boss else 2,a.kind.capitalize())
-					a.attack = clock+1.6
+					damage(4 if boss else (3 if heavy else 2),a.kind.capitalize(),a.node.position)
+					a.attack = clock+(2.1 if heavy else 1.6)
 
 	if score.road:
 		score.mix(dt,threat,night,musician)

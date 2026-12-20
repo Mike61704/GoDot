@@ -8,6 +8,23 @@ const ELBOW := Vector3(.405,-.375,-.12)
 var _forearm: MeshInstance3D
 var _chop := false
 var _recovering := false
+var _clock: ArmSwing
+var _guarding := false
+var _guard := 0.0
+# Wind-up offset, contact offset, wind-up and contact wrist angles (degrees).
+const ATTACKS := {
+	"stab": [Vector3(.02,-.02,.04), Vector3(-.14,.10,-.18), Vector3(-38,0,-8), Vector3(-76,10,2)],
+	"thrust": [Vector3(.04,.02,.07), Vector3(-.14,.08,-.22), Vector3(-57,6,0), Vector3(-82,12,1)],
+	"slash": [Vector3(.06,.09,.02), Vector3(-.15,.10,-.11), Vector3(0,-24,-49), Vector3(-36,6,54)],
+	"halberd": [Vector3(.06,.12,.03), Vector3(-.10,.07,-.16), Vector3(8,-17,-37), Vector3(-45,8,31)],
+	"hammer": [Vector3(.02,.16,.03), Vector3(-.13,.04,-.13), Vector3(15,-18,-12), Vector3(-58,4,12)],
+	"axe": [Vector3(.05,.13,.02), Vector3(-.13,.06,-.12), Vector3(9,-20,-40), Vector3(-40,5,37)],
+	"mace": [Vector3(.04,.11,.02), Vector3(-.12,.07,-.12), Vector3(6,-18,-19), Vector3(-49,5,24)],
+	"bow": [Vector3(-.09,.08,-.07), Vector3(-.12,.09,-.12), Vector3(0,0,-5), Vector3(-4,2,-9)],
+	"crossbow": [Vector3(-.08,.06,-.03), Vector3(-.13,.08,-.09), Vector3(-12,-9,0), Vector3(-19,-10,0)],
+	"staff": [Vector3(.03,.11,.01), Vector3(-.10,.07,-.13), Vector3(3,-8,-26), Vector3(-55,8,10)],
+	"wand": [Vector3(.02,.06,.02), Vector3(-.12,.08,-.10), Vector3(5,-8,-35), Vector3(-63,10,7)],
+}
 const BOB_FREQ := 1.5          # sine cycles per second while walking
 const BOB_AMP_Y := 0.012       # meters of vertical bob
 const BOB_AMP_X := 0.006       # meters of horizontal (screen-x) bob
@@ -58,6 +75,10 @@ func _build_torch() -> void:
 	_hand.add_child(_torch)
 	_torch_light = _torch.light
 	_torch.visible = false
+
+
+func set_guarding(active: bool) -> void:
+	_guarding = active
 
 
 func set_held_item(id: int) -> void:
@@ -174,13 +195,18 @@ func _attach_icon(id: int) -> void:
 	_held.add_child(mi)
 
 
-func tick_swing(delta: float, hspeed: float, swinging: bool) -> void:
+func tick_swing(delta: float, hspeed: float, swinging: bool, clock: ArmSwing = null) -> void:
+	_clock = clock
+	_guard = move_toward(_guard, 1.0 if _guarding else 0.0, delta / .12)
 	_bob_t += delta
 	if swinging and not _swinging:
 		_swing_t = 0.0
 		_recovering = true
 	_swinging = swinging
-	if _recovering:
+	if clock:
+		_recovering = false
+		_swing_t = clock.elapsed()
+	elif _recovering:
 		_swing_t += delta
 		if _swing_t >= ArmSwing.SWING_DURATION + ArmSwing.COOLDOWN_DURATION:
 			_swing_t = 0.0
@@ -195,34 +221,53 @@ func _apply_transform() -> void:
 	var phase := _bob_t * BOB_FREQ * TAU
 	var bob := Vector3(BOB_AMP_X * sin(phase), BOB_AMP_Y * sin(2*phase), 0)
 	bob *= clampf(_last_hspeed / BOB_SPEED, 0, 1)
-	# The arm leads the wrist. Accelerate into contact, hold for two frames,
-	# then let the head kick back before the elbow draws home.
 	var t := _swing_t
-	var lift := smoothstep(0,.135,t)
-	var drive := smoothstep(.12,ArmSwing.CONTACT_TIME,t)
-	var snap := pow(smoothstep(.155,.29,t), 1.65)
-	var recoil := smoothstep(.315,.38,t)
-	var home := smoothstep(.35,.535,t)
-	var load_up := lift * (1-drive)
-	var reach := drive * (1-home)
-	var kick := recoil * (1-home)
 	var pos := REST + bob
-	var roll := -24.0
-	var yaw := -19.0
-	var pitch := -18.0
-	if _chop:
-		pos += Vector3(.019,.075,.0)*load_up + Vector3(-.101,.111,-.113)*reach
-		pos += Vector3(.012,.022,.027)*kick
-		roll += -15*lift*(1-snap) + 56*snap*(1-home) - 12*kick
-		yaw -= 37*reach
-		pitch += 4*load_up + 16*reach
+	var angles: Vector3
+	if _clock and _clock.style:
+		var keys: Array = ATTACKS[_clock.style]
+		var progress := t / _clock.contact
+		var strike := pow(smoothstep(.4, 1, progress), 1.6)
+		var wind := smoothstep(0, .48, progress) * (1 - strike)
+		var back := smoothstep(_clock.duration, _clock.duration + _clock.cooldown, t)
+		var hit := strike * (1 - back)
+		var bounce := smoothstep(_clock.contact + .025, _clock.duration, t) * (1 - back)
+		pos = REST + bob + keys[0] * wind + keys[1] * hit + Vector3(.01,.018,.04) * bounce
+		var rest := Vector3(-18,-19,-24) if _chop else Vector3(-5,-12,-12)
+		angles = rest + (keys[2] - rest) * wind + (keys[3] - rest) * hit
+		angles.x += 10 * bounce
 	else:
-		pos += Vector3(.014,-.014,.023)*load_up + Vector3(-.17,.13,-.18)*reach
-		roll = -12 + 14*reach
-		yaw = -12
-		pitch = -5 - 12*reach
+		# The arm leads the wrist. Accelerate into contact, hold for two frames,
+		# then let the head kick back before the elbow draws home.
+		var lift := smoothstep(0,.135,t)
+		var drive := smoothstep(.12,ArmSwing.CONTACT_TIME,t)
+		var snap := pow(smoothstep(.155,.29,t), 1.65)
+		var recoil := smoothstep(.315,.38,t)
+		var home := smoothstep(.35,.535,t)
+		var load_up := lift * (1-drive)
+		var reach := drive * (1-home)
+		var kick := recoil * (1-home)
+		var roll := -24.0
+		var yaw := -19.0
+		var pitch := -18.0
+		if _chop:
+			pos += Vector3(.019,.075,.0)*load_up + Vector3(-.101,.111,-.113)*reach
+			pos += Vector3(.012,.022,.027)*kick
+			roll += -15*lift*(1-snap) + 56*snap*(1-home) - 12*kick
+			yaw -= 37*reach
+			pitch += 4*load_up + 16*reach
+		else:
+			pos += Vector3(.014,-.014,.023)*load_up + Vector3(-.17,.13,-.18)*reach
+			roll = -12 + 14*reach
+			yaw = -12
+			pitch = -5 - 12*reach
+		angles = Vector3(pitch,yaw,roll)
+	if _guard > 0 and _held_id in [568,569,570,583]:
+		var amount := smoothstep(0, 1, _guard)
+		pos = pos.lerp(Vector3(.16,-.08,-.57) + bob * .3, amount)
+		angles = angles.lerp(Vector3(-6,18,0), amount)
 	_arm_root.position = pos
-	_arm_root.rotation_degrees = Vector3(pitch,yaw,roll)
+	_arm_root.rotation_degrees = angles
 	# Anchor the sleeve at the heel of the palm. Its far end stays offscreen.
 	var wrist := pos + _arm_root.basis * Vector3(.046,-.034,.037) + Vector3(.012,-.015,.006)
 	var axis := ELBOW - wrist

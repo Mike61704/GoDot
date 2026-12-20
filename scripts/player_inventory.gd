@@ -105,6 +105,7 @@ var gold := 0
 var shops := {}
 var rewards := {}
 var coins := {}
+var packs:Array = []
 
 func fits(id:int,n:int) -> bool:
 	for slot in _slots:
@@ -453,7 +454,7 @@ func save_data() -> Dictionary:
 			slots_out.append({"i": i, "id": int(s["id"]), "n": int(s["count"])})
 	# M13l-F (t_0bc69b33): payload v2 -- slot id 15 is PLANKS now. v1 payloads
 	# (torch era) stored the torch as block id 15; load_data remaps ONLY v1.
-	return {"equipped":equipped.duplicate(),"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(),"coins":coins.duplicate(true),
+	return {"packs":packs.duplicate(true),"equipped":equipped.duplicate(),"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(),"coins":coins.duplicate(true),
 		"v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate(), "garden": garden.duplicate(true)}
 
 
@@ -468,6 +469,11 @@ func load_data(d: Dictionary) -> void:
 	shops = d.shops.duplicate(true) if d.get("shops") is Dictionary else {}
 	rewards = d.rewards.duplicate() if d.get("rewards") is Dictionary else {}
 	coins = d.coins.duplicate(true) if d.get("coins") is Dictionary else {}
+	packs.clear()
+	if d.get('packs') is Array:
+		for pack in d.packs:
+			if pack is Dictionary and pack.has_all(['x','y','z','recovery','goods']) and pack.goods is Dictionary:
+				packs.append(pack.duplicate(true))
 	_creative = false
 	_picks.clear()
 	garden.clear()

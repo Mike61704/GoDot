@@ -10,6 +10,7 @@ const ACTIONS := {
 	"creative": ["Toggle Creative", KEY_G], "torch": ["Toggle torch", KEY_T],
 	"interact": ["Trade / open chest", KEY_F], "character": ["Character", KEY_K],
 	"craft": ["Crafting", KEY_C],
+	"guard": ["Raise shield", KEY_Q], "eat": ["Eat food", KEY_R],
 	"debug": ["Debug overlay", KEY_F3], "pointer": ["Mouse look mode", KEY_F8],
 }
 const RESERVED := [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN,

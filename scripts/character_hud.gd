@@ -19,6 +19,14 @@ func layout() -> void:
 func refresh(live) -> void:
 	visible = live.label.visible and not live.world._inventory.is_creative()
 	var values := [live.level,live.health,live.max_health,int(live.mana),live.xp,live.threshold,live.max_mana,int(live.stamina),live.max_stamina]
+	var foe:Dictionary=live.focused_enemy
+	var show_foe:bool=not foe.is_empty() and foe.hp>0 and live.actors.has(foe.key) and live.clock<live.focus_until
+	var trail:=''
+	for pack in live.world._inventory.packs:
+		if pack.recovery:
+			trail='Pack   %d, %d, %d   •   %d m' % [pack.x,pack.y,pack.z,live.world.player.global_position.distance_to(live.Packs.at(pack))]
+			break
+	values.append_array([int(live.state.get('hunger',100)),live.guarding,foe.kind.capitalize() if show_foe else '',foe.hp if show_foe else 0,36 if show_foe and foe.group=='boss' else 9,live.impact_direction if live.clock<live.impact_until else Vector2.ZERO,live.blocked,trail])
 	if values != last:
 		last = values
 		queue_redraw()
@@ -28,8 +36,8 @@ func text(x:int,y:int,value:String,font_size:int,tint:Color) -> void:
 
 func _draw() -> void:
 	if last.is_empty(): return
-	draw_rect(Rect2(0,0,254,86),Color("15141beb"))
-	draw_rect(Rect2(2,2,250,82),Color("947344"),false,1)
+	draw_rect(Rect2(0,0,254,109),Color("15141beb"))
+	draw_rect(Rect2(2,2,250,105),Color("947344"),false,1)
 	var crest := PackedVector2Array([Vector2(10,15),Vector2(54,15),Vector2(54,55),Vector2(32,72),Vector2(10,55)])
 	draw_colored_polygon(crest,Color("45303a"))
 	crest.append(crest[0])
@@ -37,8 +45,8 @@ func _draw() -> void:
 	text(22,31,"LV",12,GOLD)
 	draw_string(ThemeDB.fallback_font,Vector2(11,54),str(last[0]),HORIZONTAL_ALIGNMENT_CENTER,42,19,Color.WHITE)
 	if last[7]<last[8]:
-		draw_rect(Rect2(0,88,254,8),INK)
-		draw_rect(Rect2(2,90,250.0*last[7]/last[8],4),Color('80cd98'))
+		draw_rect(Rect2(0,110,254,8),INK)
+		draw_rect(Rect2(2,112,250.0*last[7]/last[8],4),Color('80cd98'))
 	for i in 3:
 		var y := 10+i*23
 		var tint:Color = [Color("c94848"),Color("418fce"),GOLD][i]
@@ -50,3 +58,23 @@ func _draw() -> void:
 		draw_rect(Rect2(89,y+5,fill,9),tint)
 		draw_rect(Rect2(89,y+5,fill,2),tint.lightened(.33))
 		text(182,y+14,"%d/%d" % [n,cap],12,Color("fff0cf"))
+	var food:Color=GOLD if last[9]>25 else Color('ff8658')
+	text(12,96,'Food',13,food)
+	draw_rect(Rect2(64,87,112,9),INK)
+	draw_rect(Rect2(64,87,1.12*last[9],9),food)
+	text(182,96,'%d%%'%last[9],12,Color.WHITE)
+	if last[16]!='':
+		draw_rect(Rect2(0,120,254,25),INK)
+		text(10,137,last[16],13,GOLD)
+	var center:=get_global_transform().affine_inverse()*(get_viewport_rect().size*.5)
+	if last[11]!='':
+		var start:=Vector2(center.x-120,12)
+		draw_rect(Rect2(start,Vector2(240,40)),INK)
+		draw_string(ThemeDB.fallback_font,start+Vector2(0,21),'%s    %d / %d'%[last[11],last[12],last[13]],HORIZONTAL_ALIGNMENT_CENTER,240,15,GOLD)
+		draw_rect(Rect2(start+Vector2(8,28),Vector2(224,6)),Color('512d34'))
+		draw_rect(Rect2(start+Vector2(8,28),Vector2(224.0*last[12]/last[13],6)),Color('d95749'))
+	if last[10]: text(int(center.x)-25,int(center.y)+52,'GUARD',13,GOLD)
+	var d:Vector2=last[14]
+	if d!=Vector2.ZERO:
+		var side:=d.orthogonal()*13
+		draw_colored_polygon(PackedVector2Array([center+d*85,center+d*68+side,center+d*68-side]),GOLD if last[15] else Color('ff4535'))

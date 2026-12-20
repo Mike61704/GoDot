@@ -11,6 +11,7 @@ var windows := []
 var torches := []
 var lamps := []
 var time := 0.0
+var guild := preload("res://scripts/guild_fittings.gd").new()
 
 func prop(id:int,p:Vector3,yaw:=0.0,solid:=false) -> MeshInstance3D:
 	var item := MeshInstance3D.new()
@@ -42,6 +43,7 @@ func lamp(p:Vector3,energy:float,radius:float) -> void:
 	lamps.append([light,energy])
 
 func build() -> void:
+	guild.build(self)
 	for i in LOTS.size(): cottage(i)
 	prop(616,Vector3(3.5,0,2.5),PI,true)
 	prop(521,Vector3(5,0,2.85),0,true)
@@ -117,6 +119,7 @@ func nearby(p:Vector3) -> Dictionary:
 
 func tick(dt:float,day:float,p:Vector3) -> void:
 	time += dt
+	guild.animate(time)
 	var dusk := 1.0-smoothstep(.19,.27,minf(day,1-day))
 	for flame in torches:
 		flame.animate(time,Basis.IDENTITY)

@@ -15,8 +15,8 @@ static func plan(gen, rx: int, rz: int) -> Dictionary:
 	var h: int = gen.surface_height(rx*256+x,rz*256+z)
 	if h<92: return {}
 	var town := home or roll%5==0
-	for dx in range(-24,49,8):
-		for dz in range(-16,17,8):
+	for dx in range(-28,49,8):
+		for dz in range(-51 if town else -16,17,8):
 			var y: int = gen.surface_height(rx*256+x+dx,rz*256+z+dz)
 			if not home and (y<89 or abs(y-h)>5): return {}
 	return {"center":Vector3i(x,h,z),"town":town,"keep":home or roll%2==0,"style":roll%3}
@@ -28,6 +28,7 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 	blocks = data
 	hm = heights
 	if site.town:
+		preload("res://scripts/guild_street.gd").new().build(self)
 		for z in range(-17,18):
 			for x in range(-25,26):
 				if abs(x)>21 and abs(z)>13: continue

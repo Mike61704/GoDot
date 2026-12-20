@@ -254,10 +254,52 @@ func populate(p:Vector3) -> void:
 				damage(5,"Spike trap")
 				save()
 
+const Street = preload("res://scripts/guild_street.gd")
+const TASKS = ["Hammering","Serving","Weighing goods","Baking","Leading prayers","Feeding animals","Standing watch","Brewing"]
+const STATIONS = [Vector3(-.55,0,.2),Vector3(0,0,-.75),Vector3(0,0,-.85),Vector3(-.77,0,.4),
+	Vector3(0,0,-1.65),Vector3(1,0,1.5),Vector3(0,0,5.65),Vector3(-.72,0,-.45)]
+const GOODS = [506,529,547,558,525,539,570,577]
+
+func shift(a:Dictionary,dt:float,t:float) -> bool:
+	var i := Street.JOBS.find(a.kind)
+	if i<0: return false
+	var duty := (t>.50 and t<.74) if i==6 else (t>.30 and t<.57)
+	if not a.has("route"):
+		if not duty or a.routine!="work": return false
+		var lot := Street.center(i)
+		var station:Vector3 = lot+STATIONS[i]*(1 if i<4 else -1)
+		a.route = [Vector3(a.node.position.x-a.square.x,0,0),Vector3.ZERO,
+			Vector3(0,0,Street.ROAD),Vector3(lot.x,0,Street.ROAD),
+			Vector3(lot.x,0,station.z),station]
+		a.step = 0
+		a.back = false
+	if not duty and not a.back:
+		a.back = true
+		a.step = maxi(0,a.step-1)
+		a.node.task = -1
+		a.node.rotation.z = 0
+	a.goal = a.square+a.route[a.step]
+	if a.node.position.distance_to(a.goal)<.46:
+		if a.back and a.step==1:
+			a.erase("route")
+			return false
+		if not a.back and a.step==a.route.size()-1:
+			a.node.task = i
+			a.node.rotation.y = [ -PI/2,PI,PI,-PI/2,0.0,PI,PI,PI/2 ][i]
+			a.node.rotation.z = 0
+			return true
+		if a.back and a.step==0:
+			a.erase("route")
+			return false
+		a.step += -1 if a.back else 1
+	else: walk(a,dt,3.6)
+	return true
+
 func resident(a:Dictionary,dt:float) -> void:
 	if not homes.has(a.village): return
 	var village:Homes = homes[a.village]
 	var t:float = world._time
+	if shift(a,dt,t): return
 	var guard:bool = a.kind=="guard"
 	var bedtime:bool = (t>.26 and t<.49) if guard else (t<.24 or t>.78)
 	var door:Dictionary = village.doors[Homes.ROOMS[a.kind]]
@@ -359,6 +401,10 @@ func interact(p:Vector3,use:bool) -> String:
 		return bind+"   Open the reliquary"
 	var role:String = chosen.kind
 	var offer:Array = OFFERS[role]
+	var task:int = chosen.node.task
+	if task>=0:
+		offer = [offer[0],GOODS[task]]
+		role = role.capitalize()+" · "+TASKS[task]
 	var trust := int(state.get(key,0))
 	var price := 1 if trust>=3 else 2
 	var reward := PlayerInventory.item_name(offer[1]) if offer[1] else "Full health"
@@ -372,7 +418,7 @@ func interact(p:Vector3,use:bool) -> String:
 			state[key] = trust+1
 			say(role.capitalize()+"  •  "+reward+"    Trust +1")
 			save()
-	return "%s  •  Trust %d    %s   %d %s for %s" % [role.capitalize(),trust,bind,price,PlayerInventory.item_name(offer[0]),reward]
+	return "%s  •  Trust %d    %s   %d %s for %s" % [role if task>=0 else role.capitalize(),trust,bind,price,PlayerInventory.item_name(offer[0]),reward]
 
 func _unhandled_key_input(event:InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key("interact") and world.player.captured():
@@ -445,7 +491,7 @@ func _physics_process(dt:float) -> void:
 	for a in actors.values():
 		if not actors.has(a.key): continue
 		var d:float = a.node.position.distance_to(p)
-		if d>60: continue
+		if d>60 and a.group!="town": continue
 		match a.group:
 			"loot":
 				if d<4 and not state.has(a.key.trim_suffix("loot")+"trap") and Vector3i(p.floor())==Vector3i((a.home+Vector3(-3,0,0)).floor()): populate(p)

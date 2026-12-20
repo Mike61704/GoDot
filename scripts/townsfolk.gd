@@ -11,6 +11,7 @@ const FABRICS := ["833745","305887","336451","693e73","99512b","306b74","4f5279"
 const EDGES := ["f1ce78","f4dfc4","98cbbc","ed9672"]
 var profile: Dictionary
 var elapsed := 0.0
+var task := -1
 var torso: Node3D
 
 
@@ -68,6 +69,21 @@ func pose(seconds: float) -> void:
 	torso.rotation.y = 0
 	torso.get_node("LeftLeg/LeftShin").rotation.x = 0
 	torso.get_node("LeftArm").rotation.x = .05*sin(t*2)
+	torso.get_node("RightArm").rotation.x = 0
+	if task>=0:
+		var swing := sin(seconds*4)
+		var arm := torso.get_node("LeftArm") as Node3D
+		match task:
+			0: torso.get_node("RightArm").rotation.x = -.82-.74*swing
+			1,2,3,5,7:
+				arm.rotation.x = -.86-.24*swing
+				torso.rotation.y = .29*sin(seconds*2.0)
+				head.rotation.x = .24
+			4:
+				head.rotation.x = .25+.16*sin(seconds)
+				arm.rotation.x = -.8
+			6: head.rotation.y = .75*sin(seconds*.9)
+		return
 	match profile.habit:
 		"watchful": head.rotation.y = .43*sin(t)
 		"nodding": head.rotation.x = .25*beat*sin(5*t)

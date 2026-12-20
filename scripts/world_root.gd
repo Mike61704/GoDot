@@ -893,6 +893,9 @@ func _mine_cancel() -> void:
 
 ## A block's break_time was reached: break it + fire break particles.
 func _break_mine(cell: Vector3i, block_id: int) -> void:
+	if _living and _living.decor.occupied(cell+Vector3i.UP):
+		_living.say("Pick up the furniture first")
+		return
 	var n := _mine_n
 	# M13l-G: a torch is an ENTITY in an AIR cell (block_id 0, or the -1
 	# creative sentinel). Breaking it despawns the entity + drops the torch
@@ -1372,7 +1375,7 @@ static func _mat_leaf() -> StandardMaterial3D:
 	if _lf == null:
 		_lf = StandardMaterial3D.new()
 		_lf.vertex_color_use_as_albedo = true
-		_lf.albedo_texture = TexturesPBR.foliage_tex() if _gfx_textures_on() else null
+		_lf.albedo_texture = TexturesPBR.cutout_tex() if _gfx_textures_on() else null
 		_lf.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_lf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		_lf.alpha_scissor_threshold = 0.5  # 4.7 API: bare float, no hint enum
@@ -2892,6 +2895,12 @@ func _apply_ray_edit(new_id: int) -> void:
 	else:
 		var n: Vector3i = hit["normal"]
 		var t := b + n
+		if _living and new_id in _living.decor.IDS:
+			if n==Vector3i.UP and _living.decor.place(new_id,t,-cam.global_basis.z,player.global_position-Vector3.UP*.85):
+				_living.save()
+			else: _living.say("Choose a clear, level floor")
+			return
+		if _living and _living.decor.occupied(t): return
 		# Plant directly in a tuft rather than trying to stack above it.
 		if new_id == Blocks.Id.SAPLING and get_block_world(b.x,b.y,b.z) == Blocks.Id.GRASS_TUFT:
 			t = b
@@ -3150,7 +3159,7 @@ static func _sync_gfx_materials() -> void:
 	if _wat != null:
 		_wat.set_shader_parameter("ripples", want != null)
 	if _lf != null:
-		_lf.albedo_texture = TexturesPBR.foliage_tex() if want else null
+		_lf.albedo_texture = TexturesPBR.cutout_tex() if want else null
 	if _plt != null:
 		_plt.set_shader_parameter("textured", _gfx_textures_on())
 

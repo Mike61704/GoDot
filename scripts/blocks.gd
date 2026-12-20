@@ -44,7 +44,7 @@ enum Id {
 	# Same gate on the inventory slot remap (player_inventory, payload v2).
 	PLANKS,          # 15 oak planks (was the legacy torch byte — see note)
 	COBBLESTONE,     # 16
-	GLASS,           # 17 opaque pale pane (atlas alpha law: only LEAF has alpha)
+	GLASS,           # 17 glass with a cutout frame
 	BRICK,           # 18
 	STONE_BRICKS,    # 19
 	SANDSTONE,       # 20
@@ -182,11 +182,9 @@ static func char_of(id: int) -> String:
 ## face into buried rock / open sky. Emitting those faces means a leaf hole
 ## reveals the leaf (or solid block) actually behind it. Collision is UNAFFECTED
 ## — is_solid(LEAF) stays true (below), so leaves remain solid blocks (ruling).
-## M13l-F: every new block is a FULLY OPAQUE cube (glass included — its tile
-## is an opaque pale pane, so neighbour faces cull against it exactly like
-## MC glass). The default below already covers ids 15..25: no change needed.
+## Glass retains solid collision while exposing neighboring faces.
 static func is_opaque(id: int) -> bool:
-	return id != Id.AIR and id != Id.WATER and id != Id.LEAF and not is_plant(id)
+	return id != Id.AIR and id != Id.WATER and id != Id.LEAF and id != Id.GLASS and not is_plant(id)
 
 ## Solid for gameplay (collision / raycasts). Water is not solid; M11
 ## plants are walk-through, so nothing consumes their (absent) geometry.

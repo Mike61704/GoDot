@@ -432,6 +432,8 @@ func _tile_tex(id: int) -> Texture2D:
 			tex = plant
 		elif id == Blocks.Id.LEAF:
 			tex = TexturesPBR.foliage_tex()
+		elif id == Blocks.Id.GLASS:
+			tex = TexturesPBR.glass_tex()
 		elif TexturesPBR.FACES_PBR.has(id):
 			var block_icon := AtlasTexture.new()
 			block_icon.atlas = TexturesPBR.albedo_tex()

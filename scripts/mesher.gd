@@ -357,7 +357,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 				# stay on the 16px atlas untouched. UV VALUES change only —
 				# v/n/c/i arrays are byte-identical, so region bytes and the
 				# persist/stream masters never move (M11 render-only law).
-				var pbr := not (is_water or is_leaf)
+				var cutout := is_leaf or id==Blocks.Id.GLASS
+				var pbr := not (is_water or cutout)
 				var base_color := Blocks.PALETTE[id]
 				# Per-voxel atlas origin: tile column == block id (single source
 				# of truth, see TexturesAtlas header). Inlined uv_of math.
@@ -369,6 +370,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					if is_water:
 						if nb != Blocks.Id.AIR:
 							continue  # water↔water and water↔solid culled
+					elif id==Blocks.Id.GLASS and nb==id:
+						continue
 					elif is_leaf and nb == Blocks.Id.LEAF:
 						# M11g-PERF single-wall law: a leaf↔leaf shared wall is
 						# emitted by exactly ONE cell, the one on the negative
@@ -390,7 +393,7 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						continue     # neighbor fully hides this face
 					if is_water:
 						wi.resize(wi.size() + 6)
-					elif is_leaf:
+					elif cutout:
 						li.resize(li.size() + 6)
 					else:
 						oi.resize(oi.size() + 6)
@@ -459,7 +462,7 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						b = wv.size()
 						wv.resize(b + 4); wn.resize(b + 4); wc.resize(b + 4); wu.resize(b + 4)
 						vv = wv; nn = wn; cc = wc; uu = wu; ii = wi
-					elif is_leaf:
+					elif cutout:
 						b = lv.size()
 						lv.resize(b + 4); ln.resize(b + 4); lc.resize(b + 4); lu.resize(b + 4)
 						vv = lv; nn = ln; cc = lc; uu = lu; ii = li
@@ -472,8 +475,9 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						nn[b + k] = n
 						cc[b + k] = tint
 						var r2: Vector2 = ring[k]
-						if is_leaf:
-							uu[b + k] = Vector2(1.0-r2.x,r2.y) if (x+y+z)%2 else r2
+						if cutout:
+							var u := 1.0-r2.x if is_leaf and (x+y+z)%2 else r2.x
+							uu[b+k] = Vector2((u*127+.5+(0 if is_leaf else 128))/256.0,r2.y)
 						elif pbr:
 							uu[b + k] = Vector2(
 								pr.position.x + r2.x * pr.size.x,

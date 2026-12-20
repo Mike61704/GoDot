@@ -44,7 +44,6 @@ const FACES_PBR := {
 	Blocks.Id.LOG:           [11, 11, 12, 12, 11, 11],  # rings on top/bottom
 	Blocks.Id.PLANKS:        [14, 14, 14, 14, 14, 14],
 	Blocks.Id.COBBLESTONE:   [7, 7, 7, 7, 7, 7],
-	Blocks.Id.GLASS:         [22, 22, 22, 22, 22, 22],
 	Blocks.Id.BRICK:         [9, 9, 9, 9, 9, 9],
 	Blocks.Id.STONE_BRICKS:  [8, 8, 8, 8, 8, 8],
 	Blocks.Id.SANDSTONE:     [5, 5, 5, 5, 5, 5],
@@ -65,6 +64,31 @@ const FACES_PBR := {
 	Blocks.Id.OAK_SHINGLES: [28, 28, 28, 28, 28, 28],
 	Blocks.Id.ASHLAR: [29, 29, 29, 29, 29, 29],
 }
+
+static var _panes: Texture2D
+static var _cutouts: Texture2D
+
+static func glass_tex() -> Texture2D:
+	if not _panes:
+		var pane := Image.create(128,128,false,Image.FORMAT_RGBA8)
+		for y in 128:
+			for x in 128:
+				var rim := mini(mini(x,127-x),mini(y,127-y))
+				if rim<3: pane.set_pixel(x,y,Color("678592") if rim==0 else Color("c0e4e5"))
+				elif (x+y in [45,46,54,205,206] and x>12 and x<116 and y>12 and y<116):
+					pane.set_pixel(x,y,Color("d9f4f7"))
+		_panes = ImageTexture.create_from_image(pane)
+	return _panes
+
+static func cutout_tex() -> Texture2D:
+	if not _cutouts:
+		var image := Image.create(256,128,false,Image.FORMAT_RGBA8)
+		var rect := Rect2i(0,0,128,128)
+		image.blit_rect(foliage_tex().get_image(),rect,Vector2i.ZERO)
+		image.blit_rect(glass_tex().get_image(),rect,Vector2i(128,0))
+		image.generate_mipmaps()
+		_cutouts = ImageTexture.create_from_image(image)
+	return _cutouts
 
 static var _foliage: Texture2D
 

@@ -21,7 +21,10 @@ var hurt_until := 0.0
 var message := ""
 var until := 0.0
 var label: Label
+const Homes = preload("res://scripts/village_homes.gd")
+var homes := {}
 var farms := {}
+var decor := preload("res://scripts/furnishings.gd").new()
 var health := 20
 var origin := Vector3.ZERO
 var initialized := false
@@ -33,6 +36,8 @@ func _ready() -> void:
 	if FileAccess.file_exists(path):
 		var saved = JSON.parse_string(FileAccess.get_file_as_string(path))
 		if saved is Dictionary: state = saved
+	add_child(decor)
+	decor.setup(world,state)
 	health = clampi(int(state.get("health",20)),1,20)
 	var canvas := CanvasLayer.new()
 	add_child(canvas)
@@ -184,7 +189,12 @@ func dress_square(key:String,base:Vector3) -> void:
 	add_child(group)
 	group.position = base
 	farms[key] = group
-	for spec in [[506,7,-3],[538,-6,-2],[521,-18,4]]:
+	var village := Homes.new()
+	add_child(village)
+	village.position = base
+	village.build()
+	homes[key] = village
+	for spec in [[506,7,-3],[538,-8,-2],[521,-18,4]]:
 		var prop := MeshInstance3D.new()
 		prop.mesh = Gear.model(spec[0])
 		group.add_child(prop)
@@ -200,12 +210,16 @@ func dress_square(key:String,base:Vector3) -> void:
 			crop.rotation.y = z*1.7
 
 func populate(p:Vector3) -> void:
+	decor.stream(p)
 	for key in farms.keys():
 		var farm:Node3D = farms[key]
 		if farm.position.distance_to(p)>96:
+			homes[key].queue_free()
+			homes.erase(key)
 			farm.queue_free()
 			farms.erase(key)
 			continue
+		homes[key].refresh(world)
 		for part in farm.get_children():
 			var at := Vector3i(part.global_position.floor())
 			part.visible = Blocks.is_solid(world.get_block_world(at.x,at.y-1,at.z)) and world.get_block_world(at.x,at.y,at.z)==B.AIR
@@ -222,7 +236,11 @@ func populate(p:Vector3) -> void:
 				if actors.has(id): continue
 				var post := base+Vector3(POSTS[i].x,0,POSTS[i].y)
 				add_actor(id,"town",JOBS[i],post)
-				if actors.has(id): actors[id].square = base
+				if actors.has(id):
+					actors[id].square = base
+					actors[id].village = key
+					actors[id].routine = "work"
+					actors[id].sleeping = false
 			add_actor(key+"dog","animal","dog",base+Vector3(-11,0,2))
 			add_actor(key+"chicken","animal","chicken",base+Vector3(-12,0,4))
 		var chest := base+Vector3(54,-9,0)
@@ -237,26 +255,63 @@ func populate(p:Vector3) -> void:
 				save()
 
 func resident(a:Dictionary,dt:float) -> void:
+	if not homes.has(a.village): return
+	var village:Homes = homes[a.village]
 	var t:float = world._time
+	var guard:bool = a.kind=="guard"
+	var bedtime:bool = (t>.26 and t<.49) if guard else (t<.24 or t>.78)
+	var door:Dictionary = village.doors[Homes.ROOMS[a.kind]]
+	var entry:Vector3 = a.square+door.point
+	var bed:Vector3 = a.square+village.beds[a.kind]
+	var front := 1 if door.point.z<0 else -1
+	var node:Node3D = a.node
+	var pos := node.position
+	var aisle := Vector3(entry.x,entry.y,bed.z+.8*front)
+	if a.sleeping:
+		if bedtime: return
+		node.rotation = Vector3.ZERO
+		node.position = aisle
+		node.set_process(true)
+		a.sleeping = false
+		a.routine = "leave"
+		pos = aisle
+	if pos.distance_to(entry)<1.9: door.timer = 1.3
+	if bedtime and a.routine=="work": a.routine = "street"
+	if not bedtime and a.routine in ["street","porch","inside","bed"]:
+		a.routine = "leave" if (pos.z-entry.z)*front<0 else "return"
 	var target:Vector3 = a.home
-	if a.kind=="guard":
-		var threat := nearest(a,["enemy"],22)
-		if not threat.is_empty():
-			hunt(a,threat)
-			walk(a,dt,4)
+	match a.routine:
+		"street": target = Vector3(pos.x,pos.y,a.square.z)
+		"porch": target = Vector3(entry.x,entry.y,a.square.z)
+		"inside": target = entry-Vector3(0,0,1.3*front)
+		"bed": target = aisle
+		"leave": target = entry+Vector3(0,0,1.5*front)
+		"return": target = Vector3(pos.x,pos.y,a.square.z)
+		"work":
+			if guard:
+				var threat := nearest(a,["enemy"],22)
+				if not threat.is_empty():
+					hunt(a,threat)
+					walk(a,dt,4)
+					return
+				target = a.square+Vector3(18*sin(t*TAU*5),0,0)
+			elif t>.56:
+				target = a.square+Vector3(JOBS.find(a.kind)-4,0,1)
+			elif a.kind=="farmer":
+				target.z += 4+3*sin(t*TAU*10)
+			if absf(pos.x-target.x)>.45:
+				target = Vector3(pos.x,pos.y,a.square.z) if absf(pos.z-a.square.z)>.45 else Vector3(target.x,pos.y,a.square.z)
+	if a.routine!="work" and pos.distance_to(target)<.47:
+		if a.routine=="bed":
+			node.set_process(false)
+			node.rotation = Vector3(-PI*.5,0,0)
+			if front<0: node.rotate_y(PI)
+			node.position = bed+Vector3(0,.72,.82*front)
+			a.sleeping = true
 			return
-		target = a.square+Vector3(18*sin(t*TAU*5),0,0)
-	elif t<.25 or t>.78:
-		target = a.square+Vector3([-16,-6,6,16][JOBS.find(a.kind)%4],0,-7)
-	elif t>.56:
-		target = a.square+Vector3(JOBS.find(a.kind)-4,0,1)
-	elif a.kind=="farmer":
-		target.z += 4+3*sin(t*TAU*10)
-	var pos:Vector3 = a.node.position
-	if absf(pos.x-target.x)>.5 and absf(pos.z-a.square.z)>.35:
-		target = Vector3(pos.x,pos.y,a.square.z)
-	elif absf(pos.x-target.x)>.5:
-		target.z = a.square.z
+		if a.routine=="porch": node.position.x = entry.x
+		a.routine = {"street":"porch","porch":"inside","inside":"bed","leave":"return","return":"work"}[a.routine]
+		return
 	a.goal = target
 	walk(a,dt,1.75)
 
@@ -265,10 +320,25 @@ func say(s:String) -> void:
 	until = clock+2.5
 
 func interact(p:Vector3,use:bool) -> String:
+	if not decor.pieces.is_empty():
+		var picked := decor.target(world.player.get_node_or_null("Camera3D"))
+		if picked!="":
+			var title := Items.item_name(int(decor.records[picked][0]))
+			if use:
+				if decor.take(picked):
+					save()
+					say("Picked up "+title)
+				else: say("Inventory full")
+			return OS.get_keycode_string(Bindings.key("interact"))+"   Pick up "+title
+	for village in homes.values():
+		var door:Dictionary = village.nearby(p)
+		if not door.is_empty():
+			if use: door.manual = not door.manual
+			return OS.get_keycode_string(Bindings.key("interact"))+"   "+("Close" if door.manual else "Open")+" oak door"
 	var best := 3.3
 	var chosen := {}
 	for a in actors.values():
-		if a.group not in ["town","loot"]: continue
+		if a.group not in ["town","loot"] or a.get("sleeping",false): continue
 		var d:float = p.distance_to(a.node.position)
 		if d<best:
 			best = d
@@ -389,6 +459,7 @@ func _physics_process(dt:float) -> void:
 					damage(4 if boss else 2,a.kind.capitalize())
 					a.attack = clock+1.6
 				elif d>=1.65: walk(a,dt,2.25)
+	for village in homes.values(): village.tick(dt,world._time,p)
 	label.visible = world.player.captured()
 	var prompt := interact(p,false)
 	label.text = ("♥ %d / 20" % health if not world._inventory.is_creative() else "")+"    "+(message if until>clock else prompt)

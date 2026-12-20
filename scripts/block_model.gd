@@ -36,13 +36,13 @@ static func cube(id: int, chip := -1) -> ArrayMesh:
 	var pbr := TexturesPBR.FACES_PBR.has(id)
 	if plant:
 		mat.albedo_texture = TexturesPlants.texture()
-	elif id == Blocks.Id.LEAF:
-		mat.albedo_texture = TexturesPBR.foliage_tex()
+	elif id in [Blocks.Id.LEAF,Blocks.Id.GLASS]:
+		mat.albedo_texture = TexturesPBR.foliage_tex() if id==Blocks.Id.LEAF else TexturesPBR.glass_tex()
 	elif pbr:
 		mat.albedo_texture = TexturesPBR.albedo_tex()
 	else:
 		mat.albedo_texture = TexturesAtlas.texture()
-	if plant or id == Blocks.Id.LEAF:
+	if plant or id in [Blocks.Id.LEAF,Blocks.Id.GLASS]:
 		mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		mat.alpha_scissor_threshold = .4
 		mat.cull_mode = BaseMaterial3D.CULL_DISABLED
@@ -52,7 +52,7 @@ static func cube(id: int, chip := -1) -> ArrayMesh:
 		var rect: Rect2
 		if pbr:
 			rect = TexturesPBR.uv_rect(TexturesPBR.tile_for(id,face))
-		elif id == Blocks.Id.LEAF:
+		elif id in [Blocks.Id.LEAF,Blocks.Id.GLASS]:
 			rect = Rect2(0,0,1,1)
 		elif plant:
 			var tile := TexturesPlants.TILE

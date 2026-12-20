@@ -84,7 +84,7 @@ func _init() -> void:
 		for x in canopy.get_width():
 			gaps += int(canopy.get_pixel(x,y).a < .5)
 	var fraction := float(gaps)/(canopy.get_width()*canopy.get_height())
-	if fraction < .17 or fraction > .27 or leafmat.albedo_texture != TexturesPBR.foliage_tex():
+	if fraction < .17 or fraction > .27 or leafmat.albedo_texture != TexturesPBR.cutout_tex():
 		print("FAIL: canopy cutout coverage or binding ",fraction)
 		quit(1)
 		return

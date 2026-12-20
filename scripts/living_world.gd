@@ -460,6 +460,8 @@ func dress_square(key:String,base:Vector3,prototype:=false) -> void:
 	village.build()
 	if village.modern:
 		Border.furnish(village,Border.COTTAGES)
+		Border.dress_towers(village)
+		preload('res://scripts/town_grade.gd').dress(village,world)
 		Royal.dress(village)
 		village.set_meta('stations',Royal.stations())
 	homes[key] = village
@@ -775,6 +777,7 @@ func interact(p:Vector3,use:bool) -> String:
 	for a in actors.values():
 		if a.group not in ["town","loot","citizen"] or a.get("sleeping",false) or not a.node.visible: continue
 		var d:float = p.distance_to(a.node.position)
+		if d<best and a.group=='citizen' and not unobstructed(p+Vector3.UP*.55,a.node.position+Vector3.UP): continue
 		if d<best:
 			best = d
 			chosen = a
@@ -796,7 +799,9 @@ func interact(p:Vector3,use:bool) -> String:
 			else: say("Inventory full")
 		return bind+"   Open the reliquary"
 	if alarms.get(chosen.village,0)>clock: return "Guards alerted — trading suspended"
-	if chosen.group=='citizen': return chosen.title+' · '+chosen.activity
+	if chosen.group=='citizen':
+		if use: preload('res://scripts/court_dialogue.gd').talk(self,chosen)
+		return bind+'   Talk to '+chosen.title+' · '+chosen.activity
 	var title:String = chosen.kind.capitalize()
 	if chosen.node.task>=0: title += " · "+TASKS[chosen.node.task]
 	if use:

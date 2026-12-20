@@ -35,7 +35,10 @@ static func build(site) -> void:
 				var sluice:bool = z==4 and x in [21,22,23]
 				for y in range(5 if gate else (3 if sluice else 1),8+(x+z)%2):
 					site.put(x,y,z,B.ASHLAR if y in [1,6,8] else B.STONE_BRICKS)
-			elif x in [4,34] or z in [5,36]: site.put(x,6,z,B.ASHLAR)
+			elif x in [4,34] or z in [5,36]:
+				# The east walk would fill the last tread and its approach.
+				# Inside the towers _tower lays its own landings at this level.
+				if x!=34 or z not in [6,7,8,33,34,35]: site.put(x,6,z,B.ASHLAR)
 	for c in TOWERS:
 		_tower(site,c)
 		for dx in [0,1]:
@@ -110,6 +113,7 @@ static func dress(village) -> void:
 		for flight in 4:
 			var dir := 1 if flight%2==0 else -1
 			_flight(village,Vector3(c.x-1.5*dir,3*flight,c.y),dir*run,2,3)
+	preload("res://scripts/house_kit.gd").threshold(village,Vector3(19,0,17),-1,3,802,.36)
 	_flight(village,Vector3(19,0,30),1,5,1)
 
 static func _flight(village,p:Vector3,dir:int,width:int,rise:int) -> void:

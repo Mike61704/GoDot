@@ -21,6 +21,10 @@
     {
      "id": 26,
      "label": "coal_ore"
+    },
+    {
+     "id": 301,
+     "label": "Charcoal"
     }
    ],
    "count": 1

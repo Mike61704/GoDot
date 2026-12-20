@@ -21,6 +21,13 @@ func _run() -> void:
 	shop._trade_sound()
 	assert(world._mine_sound(Blocks.Id.LOG,false)=="mining.log_hit")
 	for broken in [true,false]: assert(world._mine_sound(Blocks.Id.SAND,broken)=="mining.sand")
+	for broken in [false,true]:
+		for id in Blocks.COUNT:
+			var cue:String=world._mine_sound(id,broken)
+			assert(cue!='mining.swing',Blocks.NAMES[id])
+			if id in [Blocks.Id.LEAF,Blocks.Id.THATCH] or Blocks.is_plant(id):
+				assert(cue=='mining.rustle' and ResourceLoader.exists('res://assets/field_audio/mining.rustle.ogg'))
+			if id==Blocks.Id.GLASS and not broken:assert(cue=='mine.stone.contact')
 	var materials := [Blocks.Id.STONE, Blocks.Id.LOG, Blocks.Id.GLASS]
 	var sounds := [world._mine_sound(Blocks.Id.STONE, false)]
 	for material in materials:

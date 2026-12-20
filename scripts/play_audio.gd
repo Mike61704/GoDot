@@ -15,7 +15,8 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13):
 	if not is_instance_valid(host) or not host.is_inside_tree():return null
 	if AudioServer.get_driver_name()=='Dummy' and not host.get_tree().has_meta('audio_probe'):return null
 	var now:=Time.get_ticks_msec()
-	if now<deadlines.get(cue,0) or not ResourceLoader.exists(DIR+cue+'.ogg'):return null
+	var path:=DIR+('court/' if cue.begins_with('voice.court.') else '')+cue+'.ogg'
+	if now<deadlines.get(cue,0) or not ResourceLoader.exists(path):return null
 	var voice:=cue.begins_with('voice.')
 	var alarm:=cue.ends_with('.alarm') and voice
 	if voice and speaker and is_instance_valid(speaker.get_ref()):
@@ -31,7 +32,7 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13):
 	else:player=AudioStreamPlayer.new()
 	player.bus='Dialogue' if voice else 'Effects'
 	player.volume_db=-4 if voice else (-13 if cue.begins_with('ui.') else -8)
-	player.stream=load(DIR+cue+'.ogg')
+	player.stream=load(path)
 	player.process_mode=Node.PROCESS_MODE_ALWAYS
 	host.add_child(player)
 	player.add_to_group('field_sound')
@@ -98,6 +99,12 @@ func travel(pos:Vector3,floor_now:bool,wet:bool,block:int) -> String:
 	if Blocks.required_tool(block)=='pickaxe':return 'steps.rock'
 	return 'steps.grass'
 
+static func work_sound(a:Dictionary)->String:
+	if a.title=='Smith' and a.node.task==0:return 'workshop.forge'
+	if a.activity=='Supper':return 'innkeeper.work'
+	if a.watch and a.node.task==6:return 'guard.work'
+	return ''
+
 func listen(live,p:Vector3,dark:bool):
 	var foot:=Vector3i((p+Vector3.UP*.1).floor())
 	var step:=travel(p,live.world.player.is_on_floor(),live.world.get_block_world(foot.x,foot.y,foot.z)==Blocks.Id.WATER,live.world.get_block_world(foot.x,foot.y-1,foot.z))
@@ -112,7 +119,10 @@ func listen(live,p:Vector3,dark:bool):
 	var height:int=live.ground(cell.x,cell.z)
 	var wet:bool=w._weather!=null and w._weather.wet>.1
 	if here==Blocks.Id.WATER:cue='water.submerged'
-	elif height>cell.y+5:cue='wilds.cave'
+	elif height>cell.y+5 and not live.homes.values().any(func(v):
+		var local:Vector3=p-v.position
+		return local.y>=-.25 and absf(local.x)<=36 and local.z>=-59 and local.z<=38
+	):cue='wilds.cave'
 	elif wet:
 		cue='weather.rain'
 		for dy in range(2,10):
@@ -153,15 +163,17 @@ func listen(live,p:Vector3,dark:bool):
 	if live.clock<next_call:return
 	var candidates=[]
 	for a in live.actors.values():
-		if a.group not in ['town','animal'] or a.get('sleeping',false):continue
+		if a.group not in ['town','animal','citizen'] or a.get('sleeping',false):continue
 		var d:float=p.distance_to(a.node.position)
 		if d>17 or a.get('next_vocal',0)>live.clock:continue
-		if a.group=='town' and (d>8 or live.alarms.get(a.village,0)>live.clock):continue
+		if a.group!='animal' and (d>8 or live.alarms.get(a.village,0)>live.clock):continue
+		if a.group=='citizen' and (work_sound(a)=='' or (speaker and is_instance_valid(speaker.get_ref()))):continue
 		if live.unobstructed(p+Vector3.UP,a.node.position+Vector3.UP):candidates.append(a)
 	if candidates.is_empty():return
 	var a:Dictionary=candidates[random.randi_range(0,candidates.size()-1)]
 	var options:Array
-	if a.group=='town':
+	if a.group=='citizen':options=[work_sound(a)]
+	elif a.group=='town':
 		options=['voice.'+a.kind+'.work','reaction.'+a.kind]
 		if a.node.task>=0 and ResourceLoader.exists(DIR+a.kind+'.work.ogg'):options.append(a.kind+'.work')
 	elif a.kind=='robin':options=['robin.dawn_song'] if not dark else ['robin.feed']

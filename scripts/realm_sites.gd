@@ -4,6 +4,7 @@ const B = Blocks.Id
 var blocks: PackedByteArray
 var hm: PackedByteArray
 var center: Vector3i
+var footprint := {}
 
 # A site plan can be recovered from the seed even after a player edits its blocks.
 static func plan(gen, rx: int, rz: int) -> Dictionary:
@@ -31,6 +32,7 @@ static func plan(gen, rx: int, rz: int) -> Dictionary:
 func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) -> void:
 	if site.is_empty(): return
 	center = site.center
+	footprint.clear()
 	blocks = data
 	hm = heights
 	if site.get('hamlet',false):
@@ -53,7 +55,8 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 		# Mill leat under a raised timber crossing.
 		for z in range(-15,16):
 			for x in range(21,24):
-				put(x,0,z,B.PLANKS if abs(z)<3 else B.WATER)
+				if modern and z<=-14: level(x,z,B.WATER)
+				else: put(x,0,z,B.PLANKS if abs(z)<3 else B.WATER)
 				put(x,-1,z,B.WATER)
 				put(x,-2,z,B.COBBLESTONE)
 				if abs(z)==2: put(x,1,z,B.HEWN_OAK)
@@ -68,6 +71,8 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 				for dz in range(-5,6): level(x+dx,dz,B.GRAVEL)
 			house(x,0,site.style,true)
 	crypt()
+	if site.get('prototype',false):
+		preload('res://scripts/town_grade.gd').apply(self)
 
 
 func put(x:int,y:int,z:int,id:int) -> void:
@@ -83,6 +88,7 @@ func put(x:int,y:int,z:int,id:int) -> void:
 
 func level(x:int,z:int,id:int) -> void:
 	var j := center.x+x+256*(center.z+z)
+	footprint[j] = true
 	for y in range(hm[j]+1,center.y,-1): put(x,y-center.y,z,B.AIR)
 	for y in range(mini(hm[j]-center.y,-2),0): put(x,y,z,B.COBBLESTONE)
 	put(x,0,z,id)

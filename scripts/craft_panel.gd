@@ -2,6 +2,7 @@ class_name CraftPanel
 extends Control
 ## Hand crafting shares its visual language and navigation with the pack.
 const PanelTheme = preload("res://scripts/panel_style.gd")
+const Groups = preload("res://scripts/craft_groups.gd")
 const PANEL_SIZE := Vector2(852, 594)
 const GOLD := PanelTheme.GOLD
 const BRASS := PanelTheme.GOLD
@@ -20,7 +21,7 @@ const PANEL_BG := PanelTheme.BASE        # kept name: harness/tests reference it
 
 const LIST_X := 30
 const LIST_W := 340
-const ROW_H := 52
+const ROW_H := 48
 const DET_X := 396
 const DET_W := 426
 
@@ -47,6 +48,7 @@ var _detail_mats: VBoxContainer
 var _detail_rows: Array = []  # [{host, label, count, need, have}]
 var _detail_sw_rect: TextureRect
 var _detail_note_lbl: Label
+var _guide: Label
 var _craft_btn: Button
 var _open := false
 
@@ -151,7 +153,7 @@ func _build() -> void:
 	add_child(_panel)
 	fit()
 	PanelTheme.frame(_panel)
-	PanelTheme.strip(_panel,387,78,1,446,PanelTheme.LINE)
+	PanelTheme.strip(_panel,383,116,1,408,PanelTheme.LINE)
 	_caption("Crafting",28,13,31,PanelTheme.IVORY)
 	_caption("%d RECIPES" % Recipes.all_recipes().size(),225,23,16,GOLD)
 	PanelTheme.nav(_panel,PanelTheme.shortcut("inventory","Inventory"),_inventory,410,146,"InventoryButton")
@@ -162,8 +164,9 @@ func _build() -> void:
 	# Station tabs: derived from recipe data — task 2 adds table.json
 	# files and the tabs appear without touching this file.
 	_tabs = HBoxContainer.new()
-	_tabs.position = Vector2(LIST_X, 66)
-	_tabs.add_theme_constant_override("separation", 12)
+	_tabs.position = Vector2(LIST_X, 69)
+	_tabs.size = Vector2(792, 38)
+	_tabs.add_theme_constant_override("separation", 6)
 	_panel.add_child(_tabs)
 	var stations: Array[String] = []
 	for r in Recipes.all_recipes():
@@ -171,14 +174,15 @@ func _build() -> void:
 		if st not in stations:
 			stations.append(st)
 	stations.sort()
-	stations.append('building')
+	stations.append_array(Groups.TABS)
 	for stn in stations:
 		var tb := Button.new()
 		tb.name = "Tab_" + stn
 		tb.text = 'All' if stn=='hand' else stn.capitalize()
-		tb.custom_minimum_size = Vector2(106, 42)   # inventory group-tab size
+		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		tb.size_flags_stretch_ratio = 0.6 if stn == "hand" else (1.24 if stn == "decorations" else 1.0)
 		tb.focus_mode = Control.FOCUS_NONE
-		tb.add_theme_font_size_override("font_size", 17)
+		tb.add_theme_font_size_override("font_size", 16)
 		PanelTheme.skin(tb,stn==_station)
 		tb.pressed.connect(_switch_station.bind(stn))
 		_tabs.add_child(tb)
@@ -188,7 +192,8 @@ func _build() -> void:
 	_filter.name = "CraftFilter"
 	_filter.add_theme_stylebox_override("normal",PanelTheme.tile(ROW,PanelTheme.LINE))
 	_filter.add_theme_color_override("font_color",PanelTheme.IVORY)
-	_filter.placeholder_text = "Filter recipes..."
+	_filter.placeholder_text = "Find oak block, light..."
+	_filter.clear_button_enabled = true
 	_filter.position = Vector2(LIST_X, 116)
 	_filter.size = Vector2(226, 34)
 	_filter.focus_mode = Control.FOCUS_ALL
@@ -215,20 +220,20 @@ func _build() -> void:
 	_scroll = ScrollContainer.new()
 	_scroll.name = "CraftScroll"
 	_scroll.position = Vector2(LIST_X, 158)
-	_scroll.size = Vector2(LIST_W, 380)
+	_scroll.size = Vector2(LIST_W, 360)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_panel.add_child(_scroll)
 	_list = VBoxContainer.new()
 	_list.name = "CraftList"
-	_list.add_theme_constant_override("separation", 6)
+	_list.add_theme_constant_override("separation", 4)
 	_list.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	_scroll.add_child(_list)
 
 	# Detail pane: big preview in a brass-lined cradle.
 	_detail_slot = Panel.new()
 	_detail_slot.name = "DetailSlot"
-	_detail_slot.position = Vector2(DET_X, 96)
-	_detail_slot.size = Vector2(176, 176)
+	_detail_slot.position = Vector2(DET_X, 116)
+	_detail_slot.size = Vector2(160, 160)
 	_detail_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dsb := StyleBoxFlat.new()
 	dsb.bg_color = SLOT_BG
@@ -239,13 +244,16 @@ func _build() -> void:
 	_detail_slot.add_theme_stylebox_override("panel", dsb)
 	_panel.add_child(_detail_slot)
 	_detail_sw()
-	_sel_name = _caption("", DET_X + 196, 100, 24, BRASS_BRIGHT, 230)
+	_sel_name = _caption("", DET_X + 176, 116, 23, BRASS_BRIGHT, 250)
 	_detail_note()
+	_guide = _caption("", DET_X + 176, 192, 16, GOLD, 246)
+	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_guide.size.y = 80
 
 	# Real item/block properties from the shipped data files
 	# (Codex QA: "use the empty detail area for meaningful item
 	# properties sourced from actual game data").
-	var ph := _caption("PROPERTIES", DET_X, 288, 15, BRASS, 200)
+	_caption("PROPERTIES", DET_X, 288, 15, BRASS, 200).name = "PropertiesCaption"
 	_detail_props = VBoxContainer.new()
 	_detail_props.name = "DetailProps"
 	_detail_props.position = Vector2(DET_X, 308)
@@ -274,14 +282,14 @@ func _build() -> void:
 	_craft_btn.pressed.connect(_do_craft)
 	_panel.add_child(_craft_btn)
 
-	for r in Recipes.hand_recipes():
+	for r in Groups.ordered():
 		_add_row(r)
 
 
 func _detail_sw() -> void:
 	_detail_sw_rect = TextureRect.new()
-	_detail_sw_rect.position = Vector2(DET_X + 4, 100)
-	_detail_sw_rect.size = Vector2(168, 168)
+	_detail_sw_rect.position = Vector2(DET_X + 4, 120)
+	_detail_sw_rect.size = Vector2(152, 152)
 	_detail_sw_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_detail_sw_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_detail_sw_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -290,7 +298,7 @@ func _detail_sw() -> void:
 
 
 func _detail_note() -> void:
-	_detail_note_lbl = _caption("", DET_X + 196, 134, 16, TEXT_DIM, 230)
+	_detail_note_lbl = _caption("", DET_X + 176, 152, 16, TEXT_DIM, 250)
 
 
 func _row_label(parent: Control, text: String, x: int, y: int, font_size: int,
@@ -331,7 +339,7 @@ func _add_row(r: Dictionary) -> void:
 	bg.add_theme_stylebox_override("panel", sb)
 	row.add_child(bg)
 	var sw := TextureRect.new()
-	sw.position = Vector2(8, 6)
+	sw.position = Vector2(8, 4)
 	sw.size = Vector2(40, 40)
 	sw.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sw.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -344,10 +352,10 @@ func _add_row(r: Dictionary) -> void:
 	# custom_minimum_size is the real floor (clip_text alone makes a
 	# Label minimum-size-less and columns collapse to 1px — the 12-19
 	# Mike-window incident, caught by the _fits guard at all sizes).
-	var name_lbl := _row_label(row, String(o["label"]), 58, 8, 16, Color.WHITE, 190)
+	var name_lbl := _row_label(row, Groups.label(o), 58, 3 if int(o.count) > 1 else 12, 16, Color.WHITE, 190)
 	var cnt := _row_label(row, "x%d" % int(o["count"]) if int(o["count"]) > 1 else "",
-		58, 28, 14, GOLD, 190)
-	var state := _row_label(row, "", 252, 18, 14, TEXT_DIM, 80, true)
+		58, 25, 14, GOLD, 190)
+	var state := _row_label(row, "", 250, 13, 14, TEXT_DIM, 80, true)
 	var sel := Panel.new()
 	var sel_sb := StyleBoxFlat.new()
 	sel_sb.draw_center = false
@@ -368,24 +376,21 @@ func _add_row(r: Dictionary) -> void:
 			_filter.release_focus()
 			_select(idx))
 	_list.add_child(row)
-	_cards.append({"r": r, "row": row, "bg": bg, "sw": sw, "name": name_lbl,
+	_cards.append({"r": r, "keywords": Groups.keywords(r), "row": row, "bg": bg, "sw": sw, "name": name_lbl,
 		"cnt": cnt, "state": state, "sel": sel})
 
 
 ## Which rows pass ALL current gates: station + needle + craftable-only.
-func _row_hit(c: Dictionary) -> bool:
+func _row_hit(c: Dictionary, words: PackedStringArray) -> bool:
 	var r: Dictionary = c["r"]
-	if _station=='building':
-		if int(r.output.id) not in preload('res://scripts/furnishings.gd').IDS: return false
-	elif String(r.get("station", "hand")) != _station:
+	if not Groups.includes(_station, r):
 		return false
 	if _only_craftable and not (Crafting.can_craft(_inv, r) or _inv.is_creative()):
 		return false
-	var needle := _filter.text.strip_edges().to_lower()
-	if needle == "":
-		return true
-	return needle in String(r["output"]["label"]).to_lower() \
-		or needle in String(r["recipe"]).to_lower()
+	for word in words:
+		if word not in c.keywords:
+			return false
+	return true
 
 
 func _is_visible_sel() -> bool:
@@ -409,10 +414,11 @@ func _apply_filter(_t: String) -> void:
 	if _filtering:
 		return
 	_filtering = true
+	var words := _filter.text.to_lower().split(" ", false)
 	for c in _cards:
-		(c["row"] as Control).visible = _row_hit(c)
+		(c["row"] as Control).visible = _row_hit(c, words)
 	if not _is_visible_sel():
-		_select(_first_visible())
+		_sel = _first_visible()
 	# The latch STAYS up through _refresh: _refresh re-enters here when
 	# the craftable-only toggle is on (its membership must follow
 	# craftability), and a down-early latch made the two functions
@@ -424,9 +430,9 @@ func _apply_filter(_t: String) -> void:
 func _switch_station(stn: String) -> void:
 	_station = stn
 	for tab in _tabs.get_children(): PanelTheme.skin(tab,tab.name=='Tab_'+stn)
-	# v1 shows hand recipes (the only station that exists). When task 2
-	# ships table.json files this filters _cards the same way the filter
-	# box does; until then tabs are structural only.
+	_filter.release_focus()
+	_filter.text = ""
+	_sel = -1
 	_apply_filter(_filter.text)
 	# Qwen-critic 12-19: a shorter station list must not inherit the
 	# previous station's scroll offset; always present the top.
@@ -448,7 +454,7 @@ func _do_craft() -> void:
 	if _cards.is_empty() or not _is_visible_sel():
 		return   # hidden recipes are uncraftable (QA 12-19)
 	var r: Dictionary = _cards[_sel]["r"]
-	var label := String(r["output"]["label"])
+	var label := Groups.label(r.output)
 	match Crafting.craft(_inv, r):
 		"CRAFTED":
 			preload("res://scripts/play_audio.gd").emit(self, _cue_for(r))
@@ -527,7 +533,7 @@ func _refresh(msg: String, bad := false) -> void:
 		var short: Array[String] = []
 		for row in Crafting.short_of(_inv, r2):
 			if not bool(row["ok"]):
-				short.append("%s x%d" % [row["label"], int(row["need"]) - int(row["have"])])
+				short.append("%s x%d" % [String(row["label"]).replace("_", " "), int(row["need"]) - int(row["have"])])
 		_hint.text = "Need " + ", ".join(short)
 		_hint.add_theme_color_override("font_color", RED)
 	else:
@@ -622,6 +628,14 @@ func _property_lines(id: int) -> Array[String]:
 
 
 func _render_detail() -> void:
+	var selected := _is_visible_sel()
+	for node in [_detail_slot, _detail_sw_rect, _detail_props, _detail_mats, _guide,
+			_panel.get_node("PropertiesCaption"), _panel.get_node("MaterialsCaption")]:
+		node.visible = selected
+	if not selected:
+		_sel_name.text = "No recipes found"
+		_detail_note_lbl.text = "Try All or change the filter."
+		return
 	var r: Dictionary = _cards[_sel]["r"]
 	var o: Dictionary = r["output"]
 	_detail_sw_rect.texture = _hud.icon_for(int(o["id"]))
@@ -629,8 +643,19 @@ func _render_detail() -> void:
 	# against this 230px box in review — the _fits guard would (rightly)
 	# fail a capture for a word that adds no information.
 	var ocnt := int(o["count"])
-	_sel_name.text = String(o["label"]) + ("  x%d" % ocnt if ocnt > 1 else "")
+	_sel_name.text = Groups.label(o) + ("  x%d" % ocnt if ocnt > 1 else "")
 	_detail_note_lbl.text = "%s recipe" % String(r.get("station", "hand")).capitalize()
+	match int(o.id):
+		Blocks.Id.PLANKS:
+			_guide.text = "Turn logs into building blocks. Place oak planks for walls and floors."
+		116:
+			_guide.text = "No coal? Make charcoal at a furnace with a log and a plank."
+		505:
+			_guide.text = "Place it. Use a log for charcoal or raw food to cook. Keep planks for fuel."
+		504:
+			_guide.text = "Build a workbench for your shelter."
+		_:
+			_guide.text = ""
 	for pl in _detail_props.get_children():
 		pl.free()
 	for line in _property_lines(int(o["id"])):
@@ -662,10 +687,10 @@ func _render_detail() -> void:
 		if inp.has("any_of"):
 			var opts: Array[String] = []
 			for op in (inp["any_of"] as Array):
-				opts.append(String(op["label"]))
+				opts.append(String(op["label"]).capitalize())
 			mat_label = " / ".join(opts)
 		else:
-			mat_label = String(inp["label"])
+			mat_label = Groups.label(inp).capitalize()
 		var host := Control.new()
 		host.position = Vector2(0, y)
 		host.size = Vector2(DET_W, 34)
@@ -680,8 +705,8 @@ func _render_detail() -> void:
 		isw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		isw.texture = _hud.icon_for(int(ids[0]))
 		host.add_child(isw)
-		var lbl := _row_label(host, mat_label, 40, 9, 16,
-			TEXT_DIM if ok else RED, 216)
+		var lbl := _row_label(host, mat_label, 40, 9, 15,
+			TEXT_DIM if ok else RED, 220)
 		var cnt := _row_label(host, "need %d" % need, 262, 9, 16, TEXT_DIM, 66)
 		# QA: availability must be VISIBLE, not just readable at
 		# close range — sufficient stock is green, missing is red.

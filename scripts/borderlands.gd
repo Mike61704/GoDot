@@ -1,5 +1,6 @@
 extends RefCounted
 const B=Blocks.Id
+const Tower = preload("res://scripts/watchtower.gd")
 const POSTS=[Vector2i(-31,-5),Vector2i(30,-5),Vector2i(-5,-54),Vector2i(-5,24)]
 const HUTS=[Vector2i(-6,-5),Vector2i(6,-5),Vector2i(6,5)]
 
@@ -57,19 +58,20 @@ static func outskirts(site):
 				var x:int=c.x+side*(1+i)
 				var z:int=c.y-4
 				site.put(x,1,z,[B.FLOWER_YELLOW,B.FLOWER_ORANGE,B.FLOWER_RED,B.FLOWER_YELLOW][i])
+	for c in POSTS: Tower.build(site,c)
+
+static func dress_towers(village) -> void:
+	if village.has_meta("watchtowers"): return
+	var world = village.get_parent().world
+	var base := Vector3i(village.global_position.floor())
 	for c in POSTS:
-		for x in range(-2,3):
-			for z in range(-2,3):
-				var a:int=c.x+x
-				var b:int=c.y+z
-				var corner:=absi(x)==2 and absi(z)==2
-				site.level(a,b,B.COBBLESTONE)
-				if corner:
-					for y in range(1,10): site.put(a,y,b,B.STONE_BRICKS if y<6 else B.HEWN_OAK)
-				if z>=0 or x==2: site.put(a,6,b,B.PLANKS)
-				if absi(x)==2 or absi(z)==2:
-					if (x+z)%2==0: site.put(a,7,b,B.ASHLAR)
-				site.put(a,10+2-maxi(absi(x),absi(z)),b,B.OAK_SHINGLES)
-		for i in 6:
-			var stair:Vector2i=[Vector2i(-1,1),Vector2i(-1,0),Vector2i(-1,-1),Vector2i(0,-1),Vector2i(1,-1),Vector2i(1,0)][i]
-			site.put(c.x+stair.x,i+1,c.y+stair.y,B.HEWN_OAK)
+		# Both generations have a plank marker. Only the new stone ring
+		# extends to radius three; never place ramps inside old oak stairs.
+		var x:int = base.x+c.x
+		var z:int = base.z+c.y
+		if world.get_block_world(x-1,base.y,z+1)==B.HEWN_OAK: continue
+		for offset in [Vector2i(3,0),Vector2i(0,3),Vector2i(0,-3)]:
+			if world.get_block_world(x+offset.x,base.y+5,z+offset.y)==B.ASHLAR:
+				Tower.dress(village,c)
+				break
+	village.set_meta("watchtowers",true)

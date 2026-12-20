@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "work" / "quality"
 ROUTES = {
-    "crafting": ("recipes_test:RECIPES_OK craft_test:CRAFT_OK constructor_test:CONSTRUCTOR_OK shapes_test:SHAPES_OK architecture46_test:ARCH46_OK interiors47_test:INTERIORS47_OK nature48_test:NATURE48_OK adventure49_test:ADVENTURE49_OK homestead_test:HOMESTEAD_OK mechanisms_test:MECHANISMS_OK", "craft_review craft_input building_kit bastion_review"),
+    "crafting": ("recipes_test:RECIPES_OK craft_test:CRAFT_OK craft_groups_test:CRAFT_GROUPS_OK shelter_test:SHELTER_OK dismantle_test:DISMANTLE_OK constructor_test:CONSTRUCTOR_OK shapes_test:SHAPES_OK architecture46_test:ARCH46_OK interiors47_test:INTERIORS47_OK nature48_test:NATURE48_OK adventure49_test:ADVENTURE49_OK homestead_test:HOMESTEAD_OK mechanisms_test:MECHANISMS_OK", "craft_review craft_input building_kit bastion_review"),
     "monsters": ("monsters_test:MONSTERS_OK", "monsters_review monsters_variants monsters_ruins"),
     "townsfolk": ("townsfolk_test:TOWNSFOLK_OK", "townsfolk_review townsfolk_variants townsfolk_market"),
     "fauna": ("fauna_test:FAUNA_OK", "fauna_review fauna_pasture"),
@@ -23,7 +23,7 @@ ROUTES = {
     "mining": ("mining_probe:MINING_PROBE_RESULT mining_clock_test:HOLD_OK inventory_test:INV_OK", "mining_capture"),
     "character": ("character_test:CHARACTER_OK gear_test:GEAR_OK", "gear_review"),
     "economy": ("economy_test:ECONOMY_OK", "economy_review"),
-    "realms": ("weapon_timing:WEAPON_TIMING_OK hunt_rewards_test:HUNT_REWARDS_OK sustenance_test:SUSTENANCE_OK frontier_combat:FRONTIER_COMBAT_OK village_step:VILLAGE_STEP_OK combat_feedback:COMBAT_FEEDBACK_OK audio_world_test:AUDIO_WORLD_OK play_audio_test:PLAY_AUDIO_OK score_test:SCORE_OK head_glance_test:HEAD_GLANCE_OK settlement_test:SETTLEMENT_OK royal_keep_test:ROYAL_KEEP_OK house_kit_test:HOUSE_KIT_OK royal_beds_test:ROYAL_BEDS_OK mini_map_test:MINI_MAP_OK street_test:STREET_OK path_test:PATH_OK guild_test:GUILD_OK hearth_test:HEARTH_OK realms_test:REALMS_OK realms_boot:REALMBOOT_OK", "realms_review townscape_review capital_review hearth_review guild_review motion_detail"),
+    "realms": ("weapon_timing:WEAPON_TIMING_OK hunt_rewards_test:HUNT_REWARDS_OK sustenance_test:SUSTENANCE_OK frontier_combat:FRONTIER_COMBAT_OK village_step:VILLAGE_STEP_OK combat_feedback:COMBAT_FEEDBACK_OK audio_world_test:AUDIO_WORLD_OK court_voice_test:COURT_VOICE_OK town_grade_test:GRADE_OK watchtower_test:WATCHTOWER_OK yard_details_test:YARD_DETAILS_OK stair_finish_test:STAIR_FINISH_OK play_audio_test:PLAY_AUDIO_OK score_test:SCORE_OK head_glance_test:HEAD_GLANCE_OK settlement_test:SETTLEMENT_OK royal_keep_test:ROYAL_KEEP_OK house_kit_test:HOUSE_KIT_OK royal_beds_test:ROYAL_BEDS_OK mini_map_test:MINI_MAP_OK street_test:STREET_OK path_test:PATH_OK guild_test:GUILD_OK hearth_test:HEARTH_OK realms_test:REALMS_OK realms_boot:REALMBOOT_OK", "realms_review townscape_review capital_review stonewatch_review hearth_review guild_review motion_detail"),
     "world": ("worldgen_test:WORLDGEN_OK landscape_test:LANDSCAPE_OK landscape_stream:LANDSTREAM_OK ore_test:ORE_OK garden_test:GARDEN_OK mesher_test:MESHER_OK leaf_probe:LEAFSOLID_OK", "grove_capture landscape_map landscape_views"),
     "sky": ("weather_test:WEATHER_OK fog_test:FOG_OK water_test:WATER_OK", "fog_capture"),
     "ui": ("mixer_test:MIXER_OK action_audio_test:ACTION_AUDIO_OK menu_test:MENU_OK ui_test:UI_OK delete_world_test:DELETE_OK inventory_test:INV_OK", "menu_review compass_layout"),
@@ -38,7 +38,7 @@ CAPTURES = {
     "economy_review": "economy",
     "guild_review": "guild",
     "hearth_review": "hearth",
-    "realms_review": "realms", "townscape_review": "townscape", "capital_review": "capital",
+    "realms_review": "realms", "townscape_review": "townscape", "capital_review": "capital", "stonewatch_review": "stonewatch",
     "landscape_map": "landscape_map", "landscape_views": "landscape_views",
     "monsters_review": "monsters", "monsters_variants": "monsters_variants", "monsters_ruins": "monsters_ruins",
     "townsfolk_review": "townsfolk", "townsfolk_variants": "townsfolk_variants", "townsfolk_market": "townsfolk_market",

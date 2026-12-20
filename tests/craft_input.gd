@@ -111,7 +111,8 @@ func run() -> void:
 	click(build)
 	await process_frame
 	for card in hud._craft._cards:
-		_chk(card.row.visible==(int(card.r.output.id) in preload('res://scripts/furnishings.gd').IDS),'Building category '+str(card.r.recipe))
+		var id := int(card.r.output.id)
+		_chk(card.row.visible==(id in preload('res://scripts/furnishings.gd').IDS or (id>0 and id<Blocks.COUNT)),'Building category '+str(card.r.recipe))
 	for i in hud._craft._cards.size():
 		if int(hud._craft._cards[i].r.output.id)!=735: continue
 		hud._craft._select(i)

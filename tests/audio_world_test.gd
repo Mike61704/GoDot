@@ -31,9 +31,22 @@ func go():
 		for i in 38: w._m9_tick(1.0/60)
 		assert(enemy.hp<9,"tap missed "+kind)
 		if live.actors.has("tap"): live.remove_actor("tap")
+	live.field.next_call=live.clock+30 # Keep random market speech out of the forge check.
 	set_meta('audio_probe',true)
 	live.field.listen(live,p,false)
 	assert(live.field.current.playing and live.field.current.bus=='Ambience')
+	var king=live.actors['(0, 0)/court/king']
+	live.field.next_scan=0
+	live.field.listen(live,king.node.position+Vector3.UP*.85,false)
+	assert(live.field.previous!='wilds.cave','castle sounds like a cave')
+	var smith=live.actors['(0, 0)/court/smith']
+	smith.node.task=0
+	live.field.next_scan=0
+	live.field.next_call=0
+	for actor in live.actors.values():actor.next_vocal=live.clock+30
+	smith.next_vocal=0
+	live.field.listen(live,smith.node.position,false)
+	assert(smith.get('last_vocal','')=='workshop.forge','missing forge')
 	var a=live.actors['(0, 0)/merchant']
 	live.hit(a,1,true)
 	var voice=live.Audio.speaker.get_ref()
@@ -44,7 +57,7 @@ func go():
 		var stream=load('res://assets/field_audio/'+clip)
 		assert(stream.get_length()>.02)
 		loaded+=1
-	assert(loaded==275)
+	assert(loaded==276)
 	w.queue_free()
 	for i in 35:
 		OS.delay_msec(12)

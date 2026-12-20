@@ -7,6 +7,7 @@ const RED := "921e36"
 static var chair:Mesh
 
 static func install(v,places:Dictionary) -> void:
+	preload("res://scripts/yard_details.gd").install(v)
 	_smith(v)
 	_chambers(v,places)
 	_feast(v)

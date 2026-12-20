@@ -60,7 +60,21 @@ static func roof(host,c:Vector3,r:int,h:int,cover:int,truss:int) -> void:
 		slope.rotation.z = -side*PI/4
 		host.collider(slope,Vector3.ZERO,Vector3((r-.5)*sqrt(2),.16,2*r+1))
 
+# Street and floor share a datum. A low, broad sill gives four visible
+# courses outside the door without raising the floor under the lintel.
+static func threshold(host,p:Vector3,front:int,width:int,id:int,height:float) -> void:
+	var lanes := width if id==802 else 1
+	for lane in lanes:
+		var at := p+Vector3(lane-(lanes-1)*.5,0,0)
+		var step:MeshInstance3D = host.prop(id,at,0.0 if front>0 else PI)
+		step.scale = Vector3(width/float(lanes),height,1)
+	for j in 4:
+		var rise := height*(j+1)*.25
+		host.collider(host,p+Vector3(0,rise*.5,front*(.375-j*.25)),Vector3(width,rise,.25))
+
 static func cottage(host,c:Vector3,variant:int) -> void:
+	var front := 1 if c.z<=0 else -1
+	threshold(host,c+Vector3(0,0,4*front),front,2,801,.2)
 	roof(host,c,4,4,COVERS[posmod(variant,4)],876+posmod(variant,4))
 	host.prop(894,c+Vector3(2,5.32,1)).scale = Vector3(1,2,1)
 
@@ -83,6 +97,11 @@ static func hip(host,c:Vector3,r:int,cover:int) -> void:
 	batch(host,cover+1,c,corners)
 
 static func guild(host) -> void:
+	# Keep the open market level for carts.
+	for i in [0,1,3,4,5,6,7]:
+		var front := 1 if i<4 else -1
+		var entry := Street.center(i)+Vector3(0,0,5*front)
+		threshold(host,entry,front,3,801 if i in [1,3,5] else 802,.32)
 	for i in [0,1,3,4,5]:
 		var c := Street.center(i)
 		var h := 6 if i in [1,4] else 4
@@ -104,12 +123,9 @@ static func guild(host) -> void:
 static func flight(host,c:Vector3,height:int) -> void:
 	for n in height:
 		var pos := Vector3(3-clampi(n-1,0,6),n,2 if n==0 else 3-maxi(0,n-7))
-		if n in [1,7]:
-			var corner:MeshInstance3D = host.prop(700 if height==9 else 701,c+pos,PI/2 if n==1 else 0.0)
-			host.collider(corner,Vector3(0,.25,0),Vector3(1,.5,1))
-			host.collider(corner,Vector3(-.25,.75,-.25),Vector3.ONE*.5)
-			continue
-		var yaw := PI if n==0 else (PI/2 if n<=6 else 0.0)
+		# Finish the incoming run before turning, so the capsule never
+		# has to mount the exposed side of the third or fourth tread.
+		var yaw := PI if n<=1 else (PI/2 if n<=7 else 0.0)
 		var stair:MeshInstance3D = host.prop(801 if height==9 else 802,c+pos,yaw)
 		for j in 4:
 			var rise := (j+1)*.25

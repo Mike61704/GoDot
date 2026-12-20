@@ -165,6 +165,7 @@ var _crack: Node3D = null               # CrackOverlay (world-root child)
 const BreakChips := preload("res://scripts/break_chips.gd")
 var _particles: BreakChips
 var _mine_progress := 0.0
+var _dismantle := preload("res://scripts/dismantle.gd").new()
 var _swing := ArmSwing.new()            # swing state machine (headless-testable)
 var _mine_t := 0.0                      # seconds held on current target block
 var _mine_cell := Vector3i(-999999, -999999, -999999)  # block being mined
@@ -810,8 +811,20 @@ func _m9_tick(delta: float) -> void:
 		if player.captured() and not player.inventory_open and piece in builder.IDS and not aimed.is_empty():
 			builder.preview(piece,aimed.block+aimed.normal,-cam9.global_basis.z,player.global_position-Vector3.UP*.85,aimed.normal)
 		else: builder.hide_preview()
-	if _living and not defending and cam9 and player.captured() and not player.inventory_open and (held or _swing.struck) and _living.strike(cam9,ray.get("dist",REACH),_swing.struck):
-		ray.clear()
+	if held and _dismantle.finished:
+		return
+	if _living and not defending and cam9 and player.captured() and not player.inventory_open and (held or _swing.struck):
+		var reach: float = ray.get("dist", REACH)
+		var piece_hit := _dismantle.aim(_living.decor, cam9, reach)
+		if _living.strike(cam9, piece_hit.get("dist", reach), _swing.struck):
+			ray.clear()
+		elif held and piece_hit.has("key"):
+			if _mine_block_id != 0: _mine_cancel()
+			_dismantle.mine(_living, piece_hit, delta)
+			return
+		elif not piece_hit.is_empty():
+			ray.clear()  # Scene wall in front of the piece.
+	_dismantle.reset()
 	if creative and held and not ray.is_empty():
 		var cc: Vector3i = ray["block"]
 		var cid := get_block_world(cc.x, cc.y, cc.z)
@@ -907,12 +920,14 @@ func _mine_cancel() -> void:
 
 
 func _mine_sound(id: int, broken: bool) -> String:
-	if broken and id == Blocks.Id.GLASS: return "mining.glass"
+	if id == Blocks.Id.GLASS: return "mining.glass" if broken else "mine.stone.contact"
+	if id in [Blocks.Id.LEAF,Blocks.Id.THATCH] or Blocks.is_plant(id): return "mining.rustle"
 	match Blocks.required_tool(id):
 		"pickaxe": return "mining.stone_break" if broken else "mine.stone.contact"
 		"axe": return "mining.log_break" if broken else "mining.log_hit"
 		"shovel": return "mining.sand"
-	return "mining.swing"
+	# A swing through air is not a material impact.
+	return "mining.placement"
 
 
 ## A block's break_time was reached: break it + fire break particles.
@@ -932,8 +947,7 @@ func _break_mine(cell: Vector3i, block_id: int) -> void:
 		# Actually break the block via the existing edit path.
 		# M9-FIX (orchestrator): edit_block's real signature is (x, y, z, id).
 		edit_block(cell.x, cell.y, cell.z, Blocks.Id.AIR)
-		if not Blocks.is_plant(block_id):
-			preload("res://scripts/play_audio.gd").emit(self, _mine_sound(block_id, true))
+		preload("res://scripts/play_audio.gd").emit(self, _mine_sound(block_id, true))
 		# M11b UPROOT LAW (Mike 11-22: plants must not float): when a SOLID
 		# support breaks, a plant rooted directly above it breaks too —
 		# world-gen never stacks plants (scatter writes one per column top),
@@ -2817,6 +2831,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				# both the click-instant path and the hold-timer path.
 				if bt9 > 0.0 or c9.y == 0:
 					skip_instant = true
+				elif _living:
+					skip_instant = not _dismantle.aim(_living.decor, cam9, m9ray.dist).is_empty()
 			if not skip_instant:
 				_apply_ray_edit(Blocks.Id.AIR)
 			# M10 creative instant-break: NO break here — the press above
@@ -2849,6 +2865,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# forever, turning every later aim() into a look-drag.
 		if event.button_index == MOUSE_BUTTON_LEFT or (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
 			_lmb_held = false
+			_dismantle.reset()
 			_swing.set_held(false)
 		elif event.button_index == MOUSE_BUTTON_RIGHT or (event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
 			_rmb_held = false

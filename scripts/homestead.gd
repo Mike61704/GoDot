@@ -65,9 +65,17 @@ static func _storage(live, key: String, use: bool) -> String:
 static func _cook(live, key: String, use: bool) -> String:
 	var inv = live.world._inventory
 	var output := int({352:353, 354:355, 541:351}.get(inv.selected_id(), 0))
-	if not output: return _refuse(live, use, "Select raw meat or flour")
-	var fuel := 300 if inv.has(300) else 301
-	if not inv.is_creative() and not inv.has(fuel): return _refuse(live, use, "Need coal or charcoal")
+	var furnace := int(live.decor.records[key][0]) == 505
+	var charring:bool = furnace and inv.selected_id()==Blocks.Id.LOG
+	if charring: output = 301
+	if not output: return _refuse(live,use,"Select a log, raw meat or flour" if furnace else "Select raw meat or flour")
+	# Reserve the selected log for charring. Never burn the product as its own fuel.
+	var fuel := 0
+	for candidate in ([Blocks.Id.PLANKS,Blocks.Id.LOG,300] if charring else [300,301,Blocks.Id.PLANKS,Blocks.Id.LOG]):
+		if inv.has(candidate,2 if charring and candidate==Blocks.Id.LOG else 1):
+			fuel = candidate
+			break
+	if not inv.is_creative() and not fuel: return _refuse(live,use,"Need a plank, extra log or coal" if charring else "Need wood, coal or charcoal")
 	var food := Items.item_name(output)
 	if use:
 		var before = inv.snapshot_slots()
@@ -76,12 +84,14 @@ static func _cook(live, key: String, use: bool) -> String:
 			var stack: Dictionary = inv.op_slot(slot, {}, 0)
 			stack.count -= 1
 			if stack.count > 0: inv.op_slot(slot, stack, 0)
-			inv.remove(fuel)
+			if not inv.remove(fuel):
+				inv.restore_slots(before)
+				return _refuse(live,use,"Missing fuel")
 		if inv.add(output) != 1:
 			inv.restore_slots(before)
 			return _refuse(live, use, "Inventory full")
-		_done(live, key, "Cooked " + food, "workshop.furnace_ignite")
-	return "Cook " + food + ("" if inv.is_creative() else " - 1 " + Items.item_name(fuel))
+		_done(live, key, ("Made " if charring else "Cooked ") + food, "workshop.furnace_ignite")
+	return ("Make " if charring else "Cook ") + food + ("" if inv.is_creative() else " - fuel: 1 " + Items.item_name(fuel))
 
 static func _sleep(live, use: bool) -> String:
 	var world = live.world

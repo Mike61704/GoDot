@@ -5,6 +5,8 @@ const Flame = preload("res://scripts/torch_model.gd")
 const LOTS = [Vector3(-16,0,-7),Vector3(-6,0,-7),Vector3(6,0,-7),Vector3(16,0,-7),Vector3(-16,0,8)]
 const ROOMS = {"farmer":0,"hunter":0,"merchant":1,"bard":1,"blacksmith":2,"healer":3,"guard":4,"innkeeper":4}
 const SECOND = ["hunter","bard","guard"]
+const Kit = preload("res://scripts/house_kit.gd")
+var modern := false
 var doors := []
 var beds := {}
 var windows := []
@@ -44,6 +46,7 @@ func lamp(p:Vector3,energy:float,radius:float) -> void:
 
 func build() -> void:
 	guild.build(self)
+	if modern: Kit.guild(self)
 	for i in LOTS.size(): cottage(i)
 	prop(616,Vector3(3.5,0,2.5),PI,true)
 	prop(521,Vector3(5,0,2.85),0,true)
@@ -70,8 +73,12 @@ func build() -> void:
 		torches.append(flame)
 
 func cottage(i:int) -> void:
-	var c:Vector3 = LOTS[i]
-	var front := 1 if c.z<0 else -1
+	add_cottage(LOTS[i],i,i)
+
+# Extra lots share fittings but never change the five resident room indices.
+func add_cottage(c:Vector3,variant:int,room:=-1) -> void:
+	if modern: Kit.cottage(self,c,variant)
+	var front := 1 if c.z<=0 else -1
 	var entry := c+Vector3(0,0,3*front)
 	var door := prop(500,entry+Vector3(-.5*front,0,.32*front),0 if front>0 else PI)
 	collider(door,Vector3(.5,1,0),Vector3(.98,2,.12))
@@ -80,31 +87,46 @@ func cottage(i:int) -> void:
 		for x in [-2,2]:
 			window(c+Vector3(x,1,side*3),0 if side>0 else PI)
 		window(c+Vector3(side*3,1,0),side*PI*.5)
-	for role in ROOMS:
-		if ROOMS[role]!=i: continue
-		var pos := c+Vector3(1.8 if role in SECOND else -1.8,0,-1.3*front)
-		prop(516,pos,0 if front>0 else PI,true)
-		beds[role] = pos
 	var yaw := 0.0 if front>0 else PI
+	if room<0: bed(c+Vector3(-1.8,0,-1.3*front),yaw)
+	for role in ROOMS:
+		if ROOMS[role]!=room: continue
+		var pos := c+Vector3(1.8 if role in SECOND else -1.8,0,-1.3*front)
+		bed(pos,yaw)
+		beds[role] = pos
 	prop(507,c+Vector3(0,0,-2.12*front),yaw,true)
 	prop(523,c+Vector3(0,1.1,-2.29*front),yaw)
 	prop(524,c+Vector3(-.22,1.485,-2.26*front),yaw)
-	prop(577 if i==3 else 528,c+Vector3(.2,1.485,-2.26*front),yaw).scale = Vector3.ONE*.75
-	prop(526 if i%2 else 568,c+Vector3(.94,1.55,-2.31*front),yaw)
+	prop(577 if variant==3 else 528,c+Vector3(.2,1.485,-2.26*front),yaw).scale = Vector3.ONE*.75
+	prop(526 if variant%2 else 568,c+Vector3(.94,1.55,-2.31*front),yaw)
 	lamp(c+Vector3(0,1.83,-1.84*front),1.4,3.2)
 	prop(527,c+Vector3(0,.015,.55*front))
 	var table := c+Vector3(1.36,0,1.88*front)
-	prop(518,table,0,true)
-	prop(517,table-Vector3(0,0,.84*front),0 if front>0 else PI,true)
-	prop(528,table+Vector3(-.42,.84,0)).scale = Vector3.ONE*.68
-	prop(525,table+Vector3(.45,.84,0))
-	prop(520,c+Vector3(-1.78,0,2.18*front),PI if front>0 else 0,true)
+	if modern:
+		var feast := prop(934,table,yaw)
+		collider(feast,Vector3(0,.4,0),Vector3(1.88,.8,.8))
+		prop(932,table-Vector3(0,0,.84*front),yaw,true)
+		prop(900 if variant%2 else 942,c+Vector3(-1.78,0,2.12*front),yaw+PI,true)
+	else:
+		prop(518,table,0,true)
+		prop(517,table-Vector3(0,0,.84*front),0 if front>0 else PI,true)
+		prop(528,table+Vector3(-.42,.84,0)).scale = Vector3.ONE*.68
+		prop(525,table+Vector3(.45,.84,0))
+		prop(520,c+Vector3(-1.78,0,2.18*front),PI if front>0 else 0,true)
 	prop(524,c+Vector3(-.93,2.05,3.68*front))
 	lamp(c+Vector3(.46,1.86,.75*front),3.6,5.2)
 	lamp(c+Vector3(-.93,2.3,3.91*front),1.7,3.6)
 
+func bed(pos:Vector3,yaw:float) -> void:
+	if modern:
+		var frame := prop(940,pos,yaw)
+		collider(frame,Vector3(0,.31,0),Vector3(1.35,.62,1.9))
+	else:
+		prop(516,pos,yaw,true)
+
 func window(at:Vector3,yaw:float) -> void:
-	var item := prop(502,at+Vector3(-.5,0,.39).rotated(Vector3.UP,yaw),yaw)
+	var offset := Vector3(0,0,.4) if modern else Vector3(-.5,0,.39)
+	var item := prop(872 if modern else 502,at+offset.rotated(Vector3.UP,yaw),yaw)
 	windows.append([item,at])
 
 func refresh(world) -> void:

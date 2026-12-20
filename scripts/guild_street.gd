@@ -13,7 +13,9 @@ var front:int
 static func center(i:int) -> Vector3:
 	return Vector3(LOTS[i].x,0,LOTS[i].y)
 
-func build(builder) -> void:
+var legacy:=false
+func build(builder,old_roofs:=false) -> void:
+	legacy=old_roofs
 	site = builder
 	for z in range(-51,-17):
 		for x in range(-28,29):
@@ -23,14 +25,14 @@ func build(builder) -> void:
 		lot = LOTS[i]
 		front = 1 if i<4 else -1
 		match i:
-			0: hall(B.COBBLESTONE,B.OAK_SHINGLES,4,true)
-			1: hall(B.TIMBER_FRAME,B.BRICK,6,false)
+			0: hall(B.COBBLESTONE,4,true)
+			1: hall(B.TIMBER_FRAME,6,false)
 			2:
 				for x in range(-5,6):
 					for z in range(-4,6): put(x,0,z,B.COBBLESTONE if abs(x)==5 or abs(z)==4 else B.GRAVEL)
-			3: hall(B.LIMEWASH,B.THATCH,4,false)
-			4: hall(B.ASHLAR,B.OAK_SHINGLES,6,false)
-			5: hall(B.LOG_WALL,B.THATCH,4,true)
+			3: hall(B.LIMEWASH,4,false)
+			4: hall(B.ASHLAR,6,false)
+			5: hall(B.LOG_WALL,4,true)
 			6: tower(false)
 			7: tower(true)
 	site = null
@@ -38,32 +40,35 @@ func build(builder) -> void:
 func put(x:int,y:int,z:int,id:int) -> void:
 	site.put(lot.x+x,y,lot.y+front*z,id)
 
-func hall(wall:int,roof:int,height:int,porch:bool) -> void:
-	for x in range(-5,6):
-		for z in range(-5,6):
-			if abs(x)<=4 and abs(z)<=4:
-				put(x,0,z,B.COBBLESTONE if porch or wall==B.ASHLAR else B.PLANKS)
-				if abs(x)==4 or abs(z)==4:
-					for y in range(1,height+1):
-						var post:bool = abs(x)==4 and abs(z)==4
-						if z==4 and abs(x)<=1 and y<=3: continue
-						if porch and z>=1 and not post and y<height: continue
-						var id := wall
-						if post or y==height: id = B.HEWN_OAK
-						elif y in [2,3] and (abs(x)==2 or abs(z)==2): id = B.GLASS
-						elif wall==B.TIMBER_FRAME and y!=4: id = B.LIMEWASH
-						put(x,y,z,id)
-			var eave:int = height+1+(5-abs(x) if wall==B.ASHLAR else (5-abs(x)) >> 1)
-			if abs(z)==4:
-				for y in range(height+1,eave): put(x,y,z,wall)
-			put(x,eave,z,roof)
-			if x==0: put(x,eave+1,z,B.HEWN_OAK)
+func hall(wall:int,height:int,porch:bool) -> void:
+	for x in range(-4,5):
+		for z in range(-4,5):
+			put(x,0,z,B.COBBLESTONE if porch or wall==B.ASHLAR else B.PLANKS)
+			if abs(x)==4 or abs(z)==4:
+				for y in range(1,height+1):
+					var post:bool = abs(x)==4 and abs(z)==4
+					if z==4 and abs(x)<=1 and y<=3: continue
+					if porch and z>=1 and not post and y<height: continue
+					var id := wall
+					if post or y==height: id = B.HEWN_OAK
+					elif y in [2,3] and (abs(x)==2 or abs(z)==2): id = B.GLASS
+					elif wall==B.TIMBER_FRAME and y!=4: id = B.LIMEWASH
+					put(x,y,z,id)
+	if legacy:
+		var roof:int=B.OAK_SHINGLES if wall in [B.ASHLAR,B.COBBLESTONE] else (B.BRICK if wall==B.TIMBER_FRAME else B.THATCH)
+		for x in range(-5,6):
+			for z in range(-5,6):
+				var eave:int=height+1+(5-abs(x) if wall==B.ASHLAR else (5-abs(x)) >> 1)
+				if abs(z)==4:
+					for y in range(height+1,eave): put(x,y,z,wall)
+				put(x,eave,z,roof)
+				if x==0: put(x,eave+1,z,B.HEWN_OAK)
 	if wall==B.ASHLAR:
 		for x in range(-1,2):
 			for z in range(-1,2):
+				if legacy: put(x,15,z+3,B.OAK_SHINGLES)
 				for y in range(9,15):
 					if y!=13 or (x!=0 and z!=0): put(x,y,z+3,B.ASHLAR)
-				put(x,15,z+3,B.OAK_SHINGLES)
 	elif wall!=B.LOG_WALL:
 		for y in range(1,height+5):
 			if wall==B.COBBLESTONE and y<4: continue
@@ -85,15 +90,16 @@ func tower(magic:bool) -> void:
 			put(x,height,z,B.PLANKS)
 			if not magic and r==4 and (x+z)%2==0: put(x,height+1,z,B.ASHLAR)
 			if magic:
+				if legacy: put(x,height+3+(4-r),z,B.OAK_SHINGLES)
 				if r==4 and (x+z)%2==0: put(x,height+1,z,B.ASHLAR)
 				if r==4 and abs(x)==3:
 					for level in [1,2]: put(x,height+level,z,B.HEWN_OAK)
-				put(x,height+3+(4-r),z,B.OAK_SHINGLES)
 			elif abs(x)==4 and abs(z)==4:
 				for y in range(1,height+3): put(x,y,z,B.ASHLAR)
-	# A climbing flight along the rear and left walls, ending on the roof.
+	# Oak supports below HouseKit.flight. Open five cells so a stepping capsule
+	# clears the trailing edge of the deck as well as the tread ahead.
 	for n in height:
 		var x := 3-mini(n,6)
 		var z := -3+maxi(0,n-6)
-		if n>=height-3: put(x,height,z,B.AIR)
+		if n>=height-(3 if legacy else 5): put(x,height,z,B.AIR)
 		put(x,n+1,z,B.HEWN_OAK)

@@ -9,17 +9,23 @@ var center: Vector3i
 static func plan(gen, rx: int, rz: int) -> Dictionary:
 	var roll: int = gen._hash2(gen._seed+306,rx,rz)
 	var home := rx==0 and rz==0
-	if not home and roll%5>=3: return {}
+	var hamlet:=not home and roll%5==3 and roll%2==0
+	if not home and roll%5>=3 and not hamlet: return {}
 	var x := 128 if home else 80+roll%91
 	var z := 128 if home else 80+(roll>>9)%91
 	var h: int = gen.surface_height(rx*256+x,rz*256+z)
 	if h<92: return {}
+	if hamlet:
+		for dx in [-11,0,11]:
+			for dz in [-10,0,10]:
+				if absi(gen.surface_height(rx*256+x+dx,rz*256+z+dz)-h)>4: return {}
+		return {'center':Vector3i(x,h,z),'hamlet':true,'town':false,'keep':false,'style':0}
 	var town := home or roll%5==0
 	for dx in range(-28,49,8):
 		for dz in range(-51 if town else -16,17,8):
 			var y: int = gen.surface_height(rx*256+x+dx,rz*256+z+dz)
 			if not home and (y<89 or abs(y-h)>5): return {}
-	return {"center":Vector3i(x,h,z),"town":town,"keep":home or roll%2==0,"style":roll%3}
+	return {"center":Vector3i(x,h,z),"town":town,"keep":home or roll%2==0,"style":roll%3,"prototype":home}
 
 
 func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) -> void:
@@ -27,19 +33,23 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 	center = site.center
 	blocks = data
 	hm = heights
+	if site.get('hamlet',false):
+		preload('res://scripts/borderlands.gd').hamlet(self)
+		return
 	if site.town:
-		preload("res://scripts/guild_street.gd").new().build(self)
+		var modern:bool=site.get('prototype',false)
+		preload("res://scripts/guild_street.gd").new().build(self,not modern)
 		for z in range(-17,18):
 			for x in range(-25,26):
 				if abs(x)>21 and abs(z)>13: continue
 				level(x,z,B.GRAVEL if abs(z)<=1 or abs(x)<=1 else B.GRASS)
 		for x in [-16,-6,6,16]:
-			house(x,-7,site.style,false)
-		house(-16,8,site.style,false)
+			house(x,-7,site.style,false,modern)
+		house(-16,8,site.style,false,modern)
 		for x in range(-10,-2):
 			for z in range(4,14):
 				put(x,0,z,B.WATER if x%4==0 else B.DIRT)
-		if site.keep: castle()
+		if site.keep and not modern: castle()
 		# Mill leat under a raised timber crossing.
 		for z in range(-15,16):
 			for x in range(21,24):
@@ -49,6 +59,9 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 				if abs(z)==2: put(x,1,z,B.HEWN_OAK)
 		for x in range(24,40):
 			for z in range(-1,2): level(x,z,B.GRAVEL)
+		if modern:
+			if site.keep: preload('res://scripts/royal_keep.gd').build(self)
+			preload('res://scripts/borderlands.gd').outskirts(self)
 	else:
 		for x in [-12,0,12]:
 			for dx in range(-5,6):
@@ -75,7 +88,7 @@ func level(x:int,z:int,id:int) -> void:
 	put(x,0,z,id)
 
 
-func house(cx:int,cz:int,style:int,ruin:bool) -> void:
+func house(cx:int,cz:int,style:int,ruin:bool,modern:=false) -> void:
 	var roof:int = [B.THATCH,B.OAK_SHINGLES,B.BRICK][posmod(style+cx,3)]
 	for x in range(-4,5):
 		for z in range(-4,5):
@@ -91,11 +104,11 @@ func house(cx:int,cz:int,style:int,ruin:bool) -> void:
 						if abs(x)==3 and abs(z)==3: wall = B.HEWN_OAK
 						elif y==2 and (abs(x)==2 or z==0): wall = B.GLASS
 						put(u,y,v,wall)
-			if ruin: continue
+			if ruin or modern: continue
 			for y in range(5,8-abs(x)):
 				if abs(z)==3: put(u,y,v,B.LOG_WALL)
 			put(u,8-abs(x),v,roof)
-	if not ruin:
+	if not ruin and not modern:
 		for y in range(5,9): put(cx+2,y,cz+1,B.BRICK)
 
 

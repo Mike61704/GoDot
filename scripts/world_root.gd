@@ -509,6 +509,7 @@ func _ready() -> void:
 	if streaming and show_hud and make_player and not scripted_drive:
 		_living = preload("res://scripts/living_world.gd").new()
 		add_child(_living)
+		preload('res://scripts/mini_map.gd').attach(self)
 
 	var _win: Window = get_window()  # M6e-WIN-SENSOR: correlate resets with resize churn
 	print("M6E_WIN boot size=%s" % str(_win.size))

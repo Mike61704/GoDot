@@ -23,6 +23,8 @@ var until := 0.0
 var label: Label
 const Homes = preload("res://scripts/village_homes.gd")
 var homes := {}
+var hamlets := {}
+const Border=preload('res://scripts/borderlands.gd')
 var farms := {}
 var decor := preload("res://scripts/furnishings.gd").new()
 var hud := preload("res://scripts/character_hud.gd").new()
@@ -203,12 +205,12 @@ func ground(x:int,z:int) -> int:
 	return h+1
 
 func add_actor(key:String,group:String,kind:String,p:Vector3) -> void:
-	if actors.has(key) or actors.size()>=55 or state.get("dead/"+key,-1)==world._day: return
+	if actors.has(key) or actors.size()>=80 or state.get("dead/"+key,-1)==world._day: return
 	if group=="boss" and state.has("dead/"+key): return
 	var body:Node3D
 	match group:
 		"animal": body = Animals.create(kind)
-		"town": body = People.create(kind,gen._seed,key.hash())
+		"town","citizen": body = People.create(kind,gen._seed,key.hash())
 		"loot":
 			body = MeshInstance3D.new()
 			body.set("mesh",Gear.model(615))
@@ -315,7 +317,7 @@ func detour(p:Vector3,goal:Vector3,step:bool) -> Array:
 func advance(a:Dictionary,travel:float) -> Vector3:
 	var p:Vector3 = a.node.position
 	var r := .36 if a.group=="animal" else .28
-	var step:bool = a.group in ["town","animal","enemy","boss"]
+	var step:bool = a.group in ["town","citizen","animal","enemy","boss"]
 	var points:Array = a.get("waypoints",[])
 	if not points.is_empty() and a.destination.distance_to(a.goal)>1.5: points.clear()
 	while not points.is_empty() and p.distance_to(points[0])<.06: points.pop_front()
@@ -325,7 +327,7 @@ func advance(a:Dictionary,travel:float) -> Vector3:
 	for village in homes.values():
 		var door:Dictionary=village.nearby(q)
 		if door.is_empty(): continue
-		if a.group=="town":
+		if a.group in ['town','citizen']:
 			door.timer=1.3
 		elif not door.open:
 			var gap:Vector3=q-village.position-door.point
@@ -438,8 +440,11 @@ func collect(p:Vector3) -> void:
 
 const HeadGlance = preload("res://scripts/head_glance.gd")
 const StreetDetails = preload("res://scripts/street_details.gd")
+const Life=preload('res://scripts/town_life.gd')
 
-func dress_square(key:String,base:Vector3) -> void:
+const Royal=preload('res://scripts/royal_keep.gd')
+const Beds=preload('res://scripts/royal_beds.gd')
+func dress_square(key:String,base:Vector3,prototype:=false) -> void:
 	if farms.has(key): return
 	var group := Node3D.new()
 	add_child(group)
@@ -448,7 +453,15 @@ func dress_square(key:String,base:Vector3) -> void:
 	var village := Homes.new()
 	add_child(village)
 	village.position = base
+	for post in Border.POSTS:
+		if prototype and world.get_block_world(floori(base.x)+post.x,floori(base.y)+5,floori(base.z)+post.y)==B.PLANKS:
+			village.modern=true
+			break
 	village.build()
+	if village.modern:
+		Border.furnish(village,Border.COTTAGES)
+		Royal.dress(village)
+		village.set_meta('stations',Royal.stations())
 	homes[key] = village
 	StreetDetails.sync(village,world)
 	for spec in [[506,7,-3],[538,-8,-2],[521,-18,4]]:
@@ -467,6 +480,10 @@ func dress_square(key:String,base:Vector3) -> void:
 			crop.rotation.y = z*1.7
 
 func populate(p:Vector3) -> void:
+	for key in hamlets.keys():
+		if hamlets[key].position.distance_to(p)>84:
+			hamlets[key].queue_free()
+			hamlets.erase(key)
 	decor.stream(p)
 	for key in farms.keys():
 		var farm:Node3D = farms[key]
@@ -487,8 +504,17 @@ func populate(p:Vector3) -> void:
 		if site.is_empty(): continue
 		var base := Vector3(site.center)+Vector3(cell.x*256+.5,1,cell.y*256+.5)
 		var key := str(cell)+"/"
+		if site.get('hamlet',false):
+			if base.distance_to(p)<60 and world.get_block_world(floori(base.x),floori(base.y)-1,floori(base.z))==B.GRAVEL:
+				if not hamlets.has(key):
+					hamlets[key]=Homes.new()
+					add_child(hamlets[key])
+					hamlets[key].position=base
+					Border.dress_hamlet(hamlets[key])
+				Life.populate(self,key,base,true)
+			continue
 		if site.town and base.distance_to(p)<82:
-			dress_square(key,base)
+			dress_square(key,base,site.get('prototype',false) and site.keep)
 			for i in JOBS.size():
 				var id:String = key+JOBS[i]
 				if actors.has(id): continue
@@ -501,6 +527,7 @@ func populate(p:Vector3) -> void:
 					actors[id].sleeping = false
 			add_actor(key+"dog","animal","dog",base+Vector3(-11,0,2))
 			add_actor(key+"chicken","animal","chicken",base+Vector3(-12,0,4))
+			if homes[key].modern: Life.populate(self,key,base,false)
 		var chest := base+Vector3(54,-9,0)
 		if chest.distance_to(p)<60:
 			if not state.has(key+"loot"): add_actor(key+"loot","loot","treasure",chest)
@@ -531,11 +558,16 @@ func shift(a:Dictionary,dt:float,t:float) -> bool:
 		a.step = 0
 		a.back = false
 	if not duty and not a.back:
+		a.tending=false
+		a.erase('next_round')
 		a.back = true
 		a.step = maxi(0,a.step-1)
 		a.node.task = -1
 		a.node.rotation.z = 0
 	a.goal = a.square+a.route[a.step]
+	if not a.back and a.get('tending',false):
+		Life.tend(self,a,dt,i)
+		return true
 	if a.node.position.distance_to(a.goal)<.46:
 		if a.back and a.step==1:
 			a.erase("route")
@@ -544,6 +576,7 @@ func shift(a:Dictionary,dt:float,t:float) -> bool:
 			a.node.task = i
 			a.node.rotation.y = [ -PI/2,PI,PI,-PI/2,0.0,PI,PI,PI/2 ][i]
 			a.node.rotation.z = 0
+			Life.tend(self,a,dt,i)
 			return true
 		if a.back and a.step==0:
 			a.erase("route")
@@ -589,6 +622,9 @@ func respond(a:Dictionary,dt:float) -> void:
 		a.attack=clock+1.5
 
 func resident(a:Dictionary,dt:float) -> void:
+	if a.group=='citizen':
+		Life.tick(self,a,dt)
+		return
 	if a.kind=="guard" and alarms.get(a.village,0)>clock:
 		respond(a,dt)
 		return
@@ -732,10 +768,12 @@ func interact(p:Vector3,use:bool) -> String:
 				door.manual = not door.manual
 				Audio.emit(field,'village.door' if door.manual else 'village.door_close',door.node.global_position,.5)
 			return OS.get_keycode_string(Bindings.key("interact"))+"   "+("Close" if door.manual else "Open")+" oak door"
+	var bed_hint:=Beds.hint(self,use)
+	if bed_hint!='': return bed_hint
 	var best := 3.3
 	var chosen := {}
 	for a in actors.values():
-		if a.group not in ["town","loot"] or a.get("sleeping",false): continue
+		if a.group not in ["town","loot","citizen"] or a.get("sleeping",false) or not a.node.visible: continue
 		var d:float = p.distance_to(a.node.position)
 		if d<best:
 			best = d
@@ -758,6 +796,7 @@ func interact(p:Vector3,use:bool) -> String:
 			else: say("Inventory full")
 		return bind+"   Open the reliquary"
 	if alarms.get(chosen.village,0)>clock: return "Guards alerted — trading suspended"
+	if chosen.group=='citizen': return chosen.title+' · '+chosen.activity
 	var title:String = chosen.kind.capitalize()
 	if chosen.node.task>=0: title += " · "+TASKS[chosen.node.task]
 	if use:
@@ -821,7 +860,8 @@ func damage(amount:int,source:String,attacker_pos:=Vector3.INF) -> void:
 		Packs.defeat(world._inventory,lost_at)
 		state.hunger=75.0
 		stamina=max_stamina
-		world.player.global_position = origin
+		var bed_spawn:Variant= Beds.spawn(self)
+		world.player.global_position = bed_spawn if bed_spawn!=null else origin
 		world.player.velocity = Vector3.ZERO
 		health = max_health
 		alarms.clear()
@@ -857,7 +897,7 @@ func player_hit(a:Dictionary,power:int) -> void:
 
 func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 	if a.hp <= 0 or amount <= 0: return
-	if by_player and a.group=="town":
+	if by_player and a.group in ['town','citizen']:
 		alarms[a.village]=clock+30.0
 		Audio.emit(field,'voice.'+a.kind+'.alarm',a.node.position+Vector3.UP,8)
 		say(a.kind.capitalize()+": Guards! Help!")
@@ -941,7 +981,7 @@ func contact(a:Dictionary,target:String) -> bool:
 func hunt(a:Dictionary,target:Dictionary) -> void:
 	a.goal = target.node.position
 	if a.node.position.distance_to(a.goal)<1.6 and clock>=a.attack and unobstructed(a.node.position+Vector3.UP,a.goal+Vector3.UP):
-		if a.group=="town":
+		if a.group in ['town','citizen']:
 			if not contact(a,target.key): return
 			Audio.emit(field,"combat.blade",a.node.position+Vector3.UP,.45)
 		hit(target,4)
@@ -967,7 +1007,7 @@ func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 	var eye := cam.global_position
 	var dir := -cam.global_basis.z
 	for a in actors.values():
-		if a.group not in ["enemy","boss","animal","town"]: continue
+		if a.group not in ["enemy","boss","animal","town","citizen"] or not a.node.visible or a.get('title','')=='Child': continue
 		if eye.distance_squared_to(a.node.global_position)>pow(best+6,2): continue
 		var box := body_bounds(a)
 		var point = eye if box.has_point(eye) else box.intersects_ray(eye,dir)
@@ -1024,7 +1064,7 @@ func _physics_process(dt:float) -> void:
 		if a.kind=="guard" and d<20 and alarms.get(a.village,0)>clock:threat=true
 		if a.group in ["enemy","boss"] and d<(9 if a.group=="boss" else 16) and absf(a.node.position.y-p.y)<4:
 			if unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):threat=true
-		if a.group in ['town','enemy','boss']: preload('res://scripts/stride.gd').track(a.node,dt)
+		if a.group in ['town','citizen','enemy','boss']: preload('res://scripts/stride.gd').track(a.node,dt)
 		if d>60 and a.group!="town": continue
 		if clock<a.get('stagger_until',0): continue
 		if a.group in ["animal","town"]:
@@ -1035,7 +1075,7 @@ func _physics_process(dt:float) -> void:
 			"loot":
 				if d<4 and not state.has(a.key.trim_suffix("loot")+"trap") and Vector3i(p.floor())==Vector3i((a.home+Vector3(-3,0,0)).floor()): populate(p)
 			"animal": wildlife(a,p,dt)
-			"town": resident(a,dt)
+			"town","citizen": resident(a,dt)
 			"enemy","boss":
 				var boss:bool = a.group=="boss"
 				var active:bool = d<(8 if boss else 24) and absf(p.y-a.node.position.y)<4

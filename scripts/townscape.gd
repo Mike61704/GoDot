@@ -47,6 +47,9 @@ func build(world):
 	origin=Vector3i(global_position.floor())
 	cube.material=StandardMaterial3D.new()
 	cube.material.vertex_color_use_as_albedo=true
+	if get_parent().get('modern')==true:
+		streets()
+		return
 	for i in Homes.LOTS.size():
 		var c:Vector3=Homes.LOTS[i]
 		var material_id:int=world.get_block_world(origin.x+int(c.x),origin.y+7,origin.z+int(c.z))

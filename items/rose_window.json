@@ -1,0 +1,10 @@
+{
+  "id": 597,
+  "name": "Rose Window",
+  "category": "castle",
+  "stack": 64,
+  "icon": "res://assets/icons/rose_window.png",
+  "props": {
+    "display_mesh": true
+  }
+}

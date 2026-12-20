@@ -1,0 +1,10 @@
+{
+  "id": 587,
+  "name": "Arrow Slit",
+  "category": "castle",
+  "stack": 64,
+  "icon": "res://assets/icons/arrow_slit.png",
+  "props": {
+    "display_mesh": true
+  }
+}

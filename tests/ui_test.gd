@@ -111,6 +111,11 @@ func run() -> void:
 		for i in 24:
 			click(hud._panel_slots[i].bg)
 			check(inv.selected_id() == 562+i, "gear selection "+str(i))
+		click(hud._tabs.Castle)
+		check(hud._category == "Castle" and hud._groups.Castle.size() == 24, "castle tab")
+		for i in 24:
+			click(hud._panel_slots[i].bg)
+			check(inv.selected_id() == 586+i, "castle selection "+str(i))
 		click(hud._tabs.Food)
 		for i in 6:
 			click(hud._panel_slots[hud._groups.Food.size()-6+i].bg)

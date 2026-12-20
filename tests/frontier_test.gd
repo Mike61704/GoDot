@@ -14,13 +14,18 @@ func _initialize() -> void:
 
 
 func run() -> void:
-	var ids := range(250,266) + [302,303,309,310] + range(500,586)
+	var ids := range(250,266) + [302,303,309,310] + range(500,610)
 	var arm := ArmView.new()
 	arm.setup()
 	root.add_child(arm)
 	for id in ids:
 		var model := Models.model(id)
 		check(model != null, "No mesh for %d" % id)
+		if id >= 586:
+			var bounds := model.get_aabb()
+			check(bounds.size.is_finite() and bounds.size[bounds.size.min_axis_index()] > 0, "Castle bounds %d" % id)
+			if id in [586,587,588,589,608]:
+				check(is_equal_approx(bounds.size.x,1.0), "Wall spacing %d" % id)
 		var icon := Items.icon(id)
 		check(icon != null and icon.get_size() == Vector2(64,64), "Missing icon %d" % id)
 		arm.set_held_item(id)

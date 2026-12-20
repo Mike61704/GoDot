@@ -1,0 +1,10 @@
+{
+  "id": 586,
+  "name": "Curtain Wall",
+  "category": "castle",
+  "stack": 64,
+  "icon": "res://assets/icons/curtain_wall.png",
+  "props": {
+    "display_mesh": true
+  }
+}

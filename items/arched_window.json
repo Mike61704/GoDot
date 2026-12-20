@@ -1,0 +1,10 @@
+{
+  "id": 596,
+  "name": "Arched Window",
+  "category": "castle",
+  "stack": 64,
+  "icon": "res://assets/icons/arched_window.png",
+  "props": {
+    "display_mesh": true
+  }
+}

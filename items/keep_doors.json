@@ -1,0 +1,10 @@
+{
+  "id": 595,
+  "name": "Keep Doors",
+  "category": "castle",
+  "stack": 64,
+  "icon": "res://assets/icons/keep_doors.png",
+  "props": {
+    "display_mesh": true
+  }
+}

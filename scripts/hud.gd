@@ -712,8 +712,16 @@ func _debug_text() -> String:
 	var _hr: int = int(total_min / 60)
 	var _mn: int = total_min % 60
 	var _dy: int = world._day if world != null else 1
-	return "GoDot  fps %.0f\npos %.1f %.1f %.1f\nregion %d,%d   seed %d\nregions %d (gen %d disk %d) cols %d\ndirty %d  flushes %d\nworst frame %.1f ms\nDay %d  %02d:%02d\naim %s" % [
-		_fps, p.x, p.y, p.z, anc.x, anc.y, st["seed"], st["regions"],
+	var biome := "..."
+	var px := floori(p.x)
+	var pz := floori(p.z)
+	if world != null:
+		var data: Dictionary = world.regions.get(Vector2i(px>>8,pz>>8),{})
+		var climate: PackedByteArray = data.get("biomes",PackedByteArray())
+		if not climate.is_empty():
+			biome = WorldGen.BIOME_NAMES[climate[(px&255)+(pz&255)*256]]
+	return "GoDot  fps %.0f    %s\npos %.1f %.1f %.1f\nregion %d,%d   seed %d\nregions %d (gen %d disk %d) cols %d\ndirty %d  flushes %d\nworst frame %.1f ms\nDay %d  %02d:%02d\naim %s" % [
+		_fps, biome, p.x, p.y, p.z, anc.x, anc.y, st["seed"], st["regions"],
 		st["gen"], st["disk"], st["cols"], st["dirty"], st["flushes"],
 		st["worst_frame_ms"], _dy, _hr, _mn,
 		Blocks.NAMES[WorldGen.block_at(

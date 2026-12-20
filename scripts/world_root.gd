@@ -54,7 +54,7 @@ extends Node3D
 ##   bookkeeping (one code path, not duplicated logic).
 ##
 ## ## Coordinate contracts (unchanged where M2 gates touch them):
-##   blocks idx = y + (x << 6) + (z << 14), REGION-LOCAL (never translated).
+##   blocks idx = y + (x << 8) + (z << 16), REGION-LOCAL (never translated).
 ##   edit_block(x, y, z, id) takes WORLD block coords; region 0 maps local
 ##   == world, so M2 call sites behave identically.
 ##   raycast_voxel(from, dir) takes WORLD coords and samples every LOADED
@@ -62,7 +62,7 @@ extends Node3D
 
 const SEED := 1337               # legacy default world seed (referenced by L.SEED)
 const CHUNKS_SIDE := 16          # cx, cz per region
-const CHUNKS_Y := 4              # cy (height 64)
+const CHUNKS_Y := WorldGen.REGION_HEIGHT >> 4
 
 const REACH := 7.0               # gate 3: 7-block break/place reach (M6e1: 5.0 blind over rolling terrain at shallow pitch — digfar_test evidence)
 const PLACE_BLOCK := Blocks.Id.STONE
@@ -70,7 +70,7 @@ const PHYS_FLIP_WINDING := false  # see M2 note; validated by REACH_OK settle
 
 ## Spawn predicate tuning: dry flat ground above sea level with a straight
 ## 24-block corridor along +X (walk direction, yaw -PI/2, as in walk_test).
-const SPAWN_MIN_TOP := 22
+const SPAWN_MIN_TOP := WorldGen.SEA_LEVEL + 2
 const CORRIDOR_LEN := 24
 const CORRIDOR_ROWS := 3
 const GROUND_IDS := [Blocks.Id.GRASS, Blocks.Id.DIRT, Blocks.Id.STONE, Blocks.Id.SAND]
@@ -191,6 +191,7 @@ var _gen_q: Array = []                  # cells needing RegionData
 var _inq := {}                          # cell -> true (in _gen_q)
 var _col_q: Array = []                  # [{k: Vector2i, d2: float}]
 var _colq_set := {}                     # world col key -> true (dedupe)
+var _mesh_center := Vector2i(999999,999999)
 var _anchor := Vector2i(99999, 99999)   # player's current region
 var _flush_t := 0.0
 var _cfg_seed := SEED
@@ -570,7 +571,7 @@ func _cut_tree(p: Vector3i) -> void:
 	# Only a trunk with a crown supplies a sapling. Placed building logs
 	# cannot be repeatedly recycled into saplings.
 	var top := p.y
-	while top < 62 and top-p.y < 9 and get_block_world(p.x,top+1,p.z) == Blocks.Id.LOG:
+	while top < WorldGen.REGION_HEIGHT - 2 and top-p.y < 9 and get_block_world(p.x,top+1,p.z) == Blocks.Id.LOG:
 		top += 1
 	if get_block_world(p.x,top+1,p.z) != Blocks.Id.LEAF: return
 	var base := p
@@ -592,7 +593,7 @@ func _supported_leaf(p: Vector3i) -> bool:
 	for x in range(p.x-3,p.x+4):
 		for z in range(p.z-3,p.z+4):
 			if (p.x-x)**2 + (p.z-z)**2 > 10: continue
-			for y in range(p.y-1,mini(p.y+2,64)):
+			for y in range(p.y-1,mini(p.y+2,WorldGen.REGION_HEIGHT)):
 				var bottom := y
 				while bottom > 0 and get_block_world(x,bottom,z) == Blocks.Id.LOG:
 					bottom -= 1
@@ -668,7 +669,7 @@ func _tick_drops(delta: float) -> void:
 		# has a floor. raycast_voxel sees every loaded region (worlds_ref).
 		# No hit within 64 => open void => pass the no-sample sentinel (drop
 		# keeps falling via its own velocity but finds no rest plane; rare).
-		var hit := raycast_voxel(d.position, Vector3(0.0, -1.0, 0.0), 64.0)
+		var hit := raycast_voxel(d.position, Vector3(0.0, -1.0, 0.0), float(WorldGen.REGION_HEIGHT))
 		# M13g (Mike 11-23: "not all broken blocks fall to the ground"): a ray
 		# miss used to pass the -1e9 no-sample sentinel, which item_drop reads
 		# as "headless probe => no gravity", so the drop HOVERED over any void
@@ -932,7 +933,7 @@ func _physics_process(delta: float) -> void:
 			var _fp := ""
 			for _pg in _hot_pages:
 				for _o in range(0, 4096, 64):
-					_fp += "%02x" % _bl[_pg + _o]
+					_fp += "%02x" % _bl[(_pg << 12) + _o]
 			if _canary_fp == "":
 				_canary_fp = _fp
 			elif _fp != _canary_fp:
@@ -1044,7 +1045,16 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 	var lc := PackedColorArray()
 	var lu := PackedVector2Array()
 	var li := PackedInt32Array()
-	for cy in CHUNKS_Y:
+	# Plants sit one voxel above the stored heightmap. Skip empty sky chunks.
+	var layers := CHUNKS_Y
+	var heights: PackedByteArray = rdata.get("heightmap",PackedByteArray())
+	if heights.size() == 65536:
+		var highest := 0
+		for z in range(cz*16,cz*16+16):
+			for x in range(cx*16,cx*16+16):
+				highest = maxi(highest,heights[x+z*256])
+		layers = mini(layers,((highest+1)>>4)+1)
+	for cy in layers:
 		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs)
 		var off := Vector3(cx * 16.0, cy * 16.0, cz * 16.0)
 		# Clean bucket split (t_5325e276): surface 0 -> opaque bucket,
@@ -1520,7 +1530,7 @@ static func set_ray_world(rdata: Dictionary) -> void:
 
 
 ## Block id at WORLD coords across loaded regions; -1 = unloaded cell or y
-## out of [0,64).
+## out of [0,256).
 static func _sample_world(x: int, y: int, z: int) -> int:
 	if not worlds_ref.is_empty():
 		var rd: Dictionary = worlds_ref.get(Vector2i(x >> 8, z >> 8), {})
@@ -1541,9 +1551,9 @@ static func apply_edit_static(rdata: Dictionary, x: int, y: int, z: int, id: int
 	WorldGen.set_block(rdata, x, y, z, id)
 	var blocks: PackedByteArray = rdata["blocks"]
 	var hm: PackedByteArray = rdata["heightmap"]
-	var colbase := (x << 6) + (z << 14)
+	var colbase := (x << 8) + (z << 16)
 	var top := 0
-	var yy := 63
+	var yy := 255
 	while yy > 0 and blocks[colbase + yy] == Blocks.Id.AIR:
 		yy -= 1
 	top = yy
@@ -1672,6 +1682,22 @@ func _queue_region_cols(cell: Vector2i) -> void:
 			_ev(wk, "QREG")
 
 
+# Retain two extra chunk rings to avoid rebuilding on a short backtrack.
+func _trim_columns() -> void:
+	var outer := (mesh_radius_blocks+32.0)*(mesh_radius_blocks+32.0)
+	for wk in _cols.keys():
+		if _col_d2(wk)>outer:
+			_cols[wk].node.queue_free()
+			_cols.erase(wk)
+	var keep := []
+	for task in _col_q:
+		if _col_d2(task.k)>outer:
+			_colq_set.erase(task.k)
+		else:
+			keep.append(task)
+	_col_q = keep
+
+
 func _col_d2(wk: Vector2i) -> float:
 	var pc := _anchor_pos
 	var dx := wk.x * 16.0 + 8.0 - pc.x
@@ -1701,9 +1727,8 @@ func _queue_nbr_borders(cell: Vector2i) -> void:
 						wk = Vector2i(base.x + i, n.y * CHUNKS_SIDE + CHUNKS_SIDE - 1)  # n south edge
 					else:
 						wk = Vector2i(base.x + i, n.y * CHUNKS_SIDE)                     # n north edge
-			if not _cols.has(wk) and not _colq_set.has(wk):
+			if _cols.has(wk) and not _colq_set.has(wk):
 				_colq_set[wk] = true
-				(_rmeta[n]["cols"] as Array).append(wk)
 				_col_q.append({"k": wk, "d2": 0.0})  # seam corrections are urgent
 
 
@@ -1754,8 +1779,8 @@ func _unload_far() -> void:
 		# strip this region's queued tasks (any pending builds die with the data)
 		var kept: Array = []
 		for t in _col_q:
-			if (t["k"] as Vector2i).x >> 4 != (cell.x as int) * CHUNKS_SIDE \
-					or (t["k"] as Vector2i).y >> 4 != (cell.y as int) * CHUNKS_SIDE:
+			if (t["k"] as Vector2i).x >> 4 != (cell.x as int) \
+					or (t["k"] as Vector2i).y >> 4 != (cell.y as int):
 				kept.append(t)
 		_col_q = kept
 		m["node"].free()
@@ -1826,10 +1851,16 @@ func _stream_tick(delta: float) -> void:
 	var pc := player.global_position if player != null else global_position
 	_anchor_pos = pc
 	var cc := Vector2i(floori(pc.x) >> 8, floori(pc.z) >> 8)
-	if cc != _anchor:
+	var center := Vector2i(floori(pc.x)>>4,floori(pc.z)>>4)
+	var moved_region := cc != _anchor
+	if moved_region:
 		_anchor = cc
 		_queue_required()
 		_unload_far()
+	if moved_region or (mesh_radius_blocks > 0 and center != _mesh_center):
+		_mesh_center = center
+		if mesh_radius_blocks > 0:
+			_trim_columns()
 		for cell in regions:
 			_queue_region_cols(cell)  # picks up mesh_radius skips + re-scores below
 		_rescore_cols()
@@ -2066,6 +2097,8 @@ func _apply_col(e: Dictionary) -> void:
 	var cell: Vector2i = e["cell"]
 	if not regions.has(cell):
 		return  # region unloaded while building; the by-value refs die here
+	if mesh_radius_blocks>0 and _col_d2(wk)>pow(mesh_radius_blocks+32,2):
+		return
 	if int(e["stamp"]) != int(_col_stamp.get(wk, 0)):
 		_ev(wk, "DISCARD e=%d cur=%d" % [int(e["stamp"]), int(_col_stamp.get(wk, 0))])
 		return  # edited mid-build: the synchronous main rebuild already owns it
@@ -2347,7 +2380,7 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 			return
 	var _pre := get_block_world(x, y, z)  # M6e-EDIT-TELL: what the data says at the exact target, pre/post write
 	if streaming and cell == Vector2i(0, 0):  # M6e-CANARY: track edited 4KB pages
-		_hot_pages[((y & 255) + ((z & 255) << 6) + ((x & 255) << 14)) >> 12] = true
+		_hot_pages[((y & 255) + ((x & 255) << 8) + ((z & 255) << 16)) >> 12] = true
 	print("M6E_EDIT pre x=%d y=%d z=%d id=%d pre=%d" % [x, y, z, id, _pre])
 	_edit_counter += 1  # M6e-GLOBAL-EDIT-LAW (see _apply_col)
 	var cols_local := apply_edit_static(rdata, x & 255, y, z & 255, id)
@@ -2585,15 +2618,15 @@ func _migrate_torch_voxels(cell: Vector2i, rdata: Dictionary) -> int:
 	var n := 0
 	var i := blocks.find(LEGACY_TORCH_BYTE)
 	while i >= 0:
-		var y := i & 63
-		var lx := (i >> 6) & 255
-		var lz := (i >> 14) & 255
+		var y := i & 255
+		var lx := (i >> 8) & 255
+		var lz := (i >> 16) & 255
 		blocks[i] = Blocks.Id.AIR
 		if not hm.is_empty():
 			# keep the column heightmap honest after clearing the voxel
-			var colbase := (lx << 6) + (lz << 14)
+			var colbase := (lx << 8) + (lz << 16)
 			var top := 0
-			for yy in range(63, 0, -1):
+			for yy in range(255, 0, -1):
 				if blocks[colbase + yy] != Blocks.Id.AIR:
 					top = yy
 					break
@@ -3080,6 +3113,8 @@ func _apply_m6_settings() -> void:
 	Lighting.cave_floor = 0.30 * (1.0 - clampf(cd, 0.0, 1.0))
 	_sync_gfx_materials()  # only acts if shared mats exist AND disagree with settings
 	if not SettingsStore.file_loaded():
+		if streaming and not scripted_drive and mesh_radius_blocks == 0.0:
+			mesh_radius_blocks = float(SettingsStore.current()["player/view_distance_blocks"])
 		return
 	var s := SettingsStore.current()
 	var vd := float(s.get("player/view_distance_blocks", 0.0))

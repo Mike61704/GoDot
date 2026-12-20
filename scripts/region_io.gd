@@ -17,14 +17,14 @@ extends RefCounted
 ##   16      4     rx (int32, signed — region coords may be negative)
 ##   20      4     rz (int32, signed)
 ##   24      2     size (uint16, must be 256)
-##   26      2     height (uint16, must be 64)
+##   26      2     height (uint16, must be 256)
 ##   28      2     sea (uint16)
 ##   30      1     payload compression id (FileAccess.CompressionMode; 3=GZIP)
-##   31      1     reserved (zero)
+##   31      1     climate layer present after heightmap (0 or 1)
 ##   32      4     compressed byte length of the voxel payload
 ##   36      4     compressed byte length of the heightmap payload
 ##   40      N     gzip-compressed blocks (size*height*size bytes, column-major
-##                 idx = y + (x << 6) + (z << 14), values = Blocks.Id)
+##                 idx = y + (x << 8) + (z << 16), values = Blocks.Id)
 ##   ...     M     gzip-compressed heightmap (size*size bytes, x + z*256)
 ##
 ## Header is raw (40 B) so metadata/lengths are readable without inflating.
@@ -74,7 +74,10 @@ static func save_region(path: String, rd: Dictionary) -> int:
 		return FAILED
 
 	var cblocks: PackedByteArray = blocks.compress(COMPMODE)
-	var chm: PackedByteArray = heightmap.compress(COMPMODE)
+	var climate: PackedByteArray = rd.get("biomes",PackedByteArray())
+	if not climate.is_empty() and climate.size() != size*size:
+		return ERR_INVALID_DATA
+	var chm: PackedByteArray = (heightmap + climate).compress(COMPMODE)
 	if cblocks.is_empty() or chm.is_empty():
 		push_error("RegionIO.save_region: compression failed")
 		return ERR_UNAVAILABLE  # distinct from disk errors so callers can branch
@@ -90,6 +93,7 @@ static func save_region(path: String, rd: Dictionary) -> int:
 	hdr.encode_u16(26, height)
 	hdr.encode_u16(28, int(rd["sea"]))
 	hdr[30] = COMPMODE
+	hdr[31] = int(not climate.is_empty())
 	hdr.encode_u32(32, cblocks.size())
 	hdr.encode_u32(36, chm.size())
 
@@ -151,11 +155,19 @@ static func load_region(path: String) -> Dictionary:
 	if blocks.is_empty() or blocks.size() != size * height * size:
 		push_error("RegionIO.load_region: %s voxel payload corrupt (decompress gave %d B)" % [path, blocks.size()])
 		return {}
-	var heightmap: PackedByteArray = chm.decompress(size * size, COMPMODE)
-	if heightmap.is_empty() or heightmap.size() != size * size:
+	if all[31] > 1:
+		return {}
+	var expected := size*size*(1+all[31])
+	var heightmap: PackedByteArray = chm.decompress(expected, COMPMODE)
+	if heightmap.size() != expected:
 		push_error("RegionIO.load_region: %s heightmap payload corrupt (decompress gave %d B)" % [path, heightmap.size()])
 		return {}
 
+	var climate := heightmap.slice(size*size)
+	heightmap.resize(size*size)
+	for biome in climate:
+		if biome >= WorldGen.BIOME_NAMES.size():
+			return {}
 	# M13: skylight is derived on-the-fly by the mesher from the heightmap, so
 	# nothing extra is stored or recomputed here — the .gdr stays v1 and a
 	# loaded region lights identically to a generated one (same heightmap).
@@ -168,5 +180,5 @@ static func load_region(path: String) -> Dictionary:
 		"height": height,
 		"sea": all.decode_u16(28),
 		"blocks": blocks,
-		"heightmap": heightmap,
+		"heightmap": heightmap, "biomes": climate,
 	}

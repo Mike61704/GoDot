@@ -20,12 +20,13 @@ ROUTES = {
     "blocks": ("texture_test:TEXTURE_OK tile_edges:TILES_OK mesher_test:MESHER_OK frontier_test:FRONTIER_OK", "block_review frontier_review frontier_house fittings_review fittings_inn trades_review trades_mill trades_crops adventure_review adventure_hall adventure_grip castle_review castle_keep village_review village_square"),
     "tools": ("arm_test:ARM_OK grip_test:GRIP_OK torch_probe:TORCH_PROBE_OK inventory_test:INV_OK", "tool_catalog grip_capture"),
     "mining": ("mining_probe:MINING_PROBE_RESULT mining_clock_test:HOLD_OK inventory_test:INV_OK", "mining_capture"),
-    "world": ("worldgen_test:WORLDGEN_OK ore_test:ORE_OK garden_test:GARDEN_OK mesher_test:MESHER_OK leaf_probe:LEAFSOLID_OK", "grove_capture"),
+    "world": ("worldgen_test:WORLDGEN_OK landscape_test:LANDSCAPE_OK landscape_stream:LANDSTREAM_OK ore_test:ORE_OK garden_test:GARDEN_OK mesher_test:MESHER_OK leaf_probe:LEAFSOLID_OK", "grove_capture landscape_map landscape_views"),
     "sky": ("weather_test:WEATHER_OK fog_test:FOG_OK water_test:WATER_OK", "fog_capture"),
     "ui": ("menu_test:MENU_OK ui_test:UI_OK delete_world_test:DELETE_OK inventory_test:INV_OK", "menu_review"),
     "input": ("mouse_look_test:LOOK_OK water_test:WATER_OK ui_test:UI_OK", ""),
 }
 CAPTURES = {
+    "landscape_map": "landscape_map", "landscape_views": "landscape_views",
     "monsters_review": "monsters", "monsters_variants": "monsters_variants", "monsters_ruins": "monsters_ruins",
     "townsfolk_review": "townsfolk", "townsfolk_variants": "townsfolk_variants", "townsfolk_market": "townsfolk_market",
     "fauna_review": "fauna", "fauna_pasture": "fauna_pasture",

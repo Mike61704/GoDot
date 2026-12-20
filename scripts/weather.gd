@@ -50,7 +50,7 @@ func setup(world_seed: int) -> void:
 	rain = _batch(DROPS,rain_mat)
 	rain.hide()
 	for i in PATCHES:
-		patches.append(Vector3(rng.randf()*SPAN,92+rng.randf()*36,rng.randf()*SPAN))
+		patches.append(Vector3(rng.randf()*SPAN,WorldGen.SEA_LEVEL+112+rng.randf()*36,rng.randf()*SPAN))
 		sizes.append(Vector3(rng.randf_range(32,85),rng.randf_range(3,8),rng.randf_range(22,54)))
 	for i in DROPS:
 		drops.append(Vector3(rng.randf()*22,rng.randf()*14,rng.randf()*22))

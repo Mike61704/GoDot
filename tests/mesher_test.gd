@@ -17,12 +17,12 @@ func check(cond: bool, msg: String) -> void:
 
 static func _blank_rd() -> Dictionary:
 	var blocks := PackedByteArray()
-	blocks.resize(256 * 256 * 64)  # all zero == Blocks.AIR
+	blocks.resize(256 * 256 * WorldGen.REGION_HEIGHT)  # all zero == Blocks.AIR
 	var hm := PackedByteArray()
 	hm.resize(256 * 256)
 	return {
 		"seed": 0, "rx": 0, "rz": 0,
-		"size": 256, "height": 64, "sea": 20,
+		"size": 256, "height": WorldGen.REGION_HEIGHT, "sea": WorldGen.SEA_LEVEL,
 		"blocks": blocks, "heightmap": hm,
 	}
 
@@ -122,7 +122,7 @@ func _initialize() -> void:
 	var t0 := Time.get_ticks_msec()
 	for cx in 4:
 		for cz0 in range(12, 16):
-			for cy in 4:
+			for cy in WorldRoot.CHUNKS_Y:
 				var cm := Mesher.build_chunk_mesh(rd, cx, cy, cz0)
 				var per: Array[int] = []
 				for s in cm.get_surface_count():
@@ -148,7 +148,7 @@ func _initialize() -> void:
 	var mesh_ms := Time.get_ticks_msec() - t0
 	var naive := nonair * 12  # 6 faces * 2 tris per voxel, zero culling
 
-	print("PATCH tris=%d water_tris=%d naive=%d nonair_voxels=%d chunks=64 window=cx0-3,cz12-15,cy0-3" % [total, water_total, naive, nonair])
+	print("PATCH tris=%d water_tris=%d naive=%d nonair_voxels=%d chunks=256 window=cx0-3,cz12-15,cy0-15" % [total, water_total, naive, nonair])
 	check(total > 1000, "patch generated plausible tri count (%d)" % total)
 	check(total * 4 < naive, "patch tris %d should be well under naive %d/4" % [total, naive])
 	check(water_total > 0, "patch must contain visible water faces (water_tris=%d)" % water_total)

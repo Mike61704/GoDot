@@ -9,7 +9,7 @@ extends SceneTree
 # separate scissored LEAF render surface (M11c double-draw / M11d walk-through
 # bucket were both wrong turns — Mike's live window caught both).
 # Laws, over real generated tree columns (region blocks flat layout:
-# idx = (x<<6) + (z<<14) + y, REGION_SIZE=64, HEIGHT=64):
+# idx = (x<<8) + (z<<16) + y, REGION_SIZE=256, HEIGHT=256):
 #   1. Blocks.is_solid(LEAF) == true; is_plant(LEAF) == false; real plant ids
 #      (GRASS_TUFT..FLOWER_PURPLE) stay walk-through.
 #   2. Atlas: LEAF column carries a 30-50% alpha-0 hole fraction; ALL other
@@ -102,9 +102,9 @@ func _init() -> void:
 			for cz in 16:
 				for cx in 16:
 					checked += 1
-					var base: int = (cx << 6) + (cz << 14)
+					var base: int = (cx << 8) + (cz << 16)
 					var found := false
-					for y in 64:
+					for y in WorldGen.REGION_HEIGHT:
 						if blocks[base + y] == Blocks.Id.LEAF:
 							found = true
 							break

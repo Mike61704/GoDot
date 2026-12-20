@@ -38,7 +38,7 @@ const DEFAULT_PATH := "user://settings.cfg"
 const DEFAULTS := {
 	"player/mouse_sensitivity": 0.0025,
 	"player/fov": 75.0,
-	"player/view_distance_blocks": 0.0,
+	"player/view_distance_blocks": 192.0,
 	"window/fullscreen": false,
 	"graphics/textures": true,
 	"graphics/fog": false,
@@ -57,7 +57,7 @@ const PRESETS := {
 	"Balanced": {
 		"graphics/textures": true,
 		"graphics/sky": true,
-		"player/view_distance_blocks": 0.0,
+		"player/view_distance_blocks": 192.0,
 	},
 	"Pretty": {
 		"graphics/textures": true,

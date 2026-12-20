@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "work" / "quality"
 ROUTES = {
-    "crafting": ("recipes_test:RECIPES_OK craft_test:CRAFT_OK craft_groups_test:CRAFT_GROUPS_OK shelter_test:SHELTER_OK dismantle_test:DISMANTLE_OK constructor_test:CONSTRUCTOR_OK shapes_test:SHAPES_OK architecture46_test:ARCH46_OK interiors47_test:INTERIORS47_OK nature48_test:NATURE48_OK adventure49_test:ADVENTURE49_OK homestead_test:HOMESTEAD_OK mechanisms_test:MECHANISMS_OK", "craft_review craft_input building_kit bastion_review"),
+    "crafting": ("recipes_test:RECIPES_OK craft_test:CRAFT_OK craft_groups_test:CRAFT_GROUPS_OK shelter_test:SHELTER_OK shelter_use:SHELTER_USE_OK dismantle_test:DISMANTLE_OK constructor_test:CONSTRUCTOR_OK shapes_test:SHAPES_OK architecture46_test:ARCH46_OK interiors47_test:INTERIORS47_OK nature48_test:NATURE48_OK adventure49_test:ADVENTURE49_OK homestead_test:HOMESTEAD_OK mechanisms_test:MECHANISMS_OK", "craft_review craft_input building_kit bastion_review"),
     "monsters": ("monsters_test:MONSTERS_OK", "monsters_review monsters_variants monsters_ruins"),
     "townsfolk": ("townsfolk_test:TOWNSFOLK_OK", "townsfolk_review townsfolk_variants townsfolk_market"),
     "fauna": ("fauna_test:FAUNA_OK", "fauna_review fauna_pasture"),

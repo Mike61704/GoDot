@@ -12,6 +12,17 @@ static func _pose(data:Array, fraction:float) -> Transform3D:
 	var base := Transform3D(Basis(Vector3.UP,data[4]),Vector3(data[1],data[2],data[3]))
 	var angle := fraction*PI*.5
 	match int(data[0]):
+		500,501:
+			# Keep the moving leaf inside a one-cell jamb. Rotating about
+			# x=0 pushes the rear half of its thickness through the wall.
+			var bounds := preload('res://scripts/frontier_assets.gd').model(int(data[0])).get_aabb()
+			var pivot := Vector3(bounds.position.x + bounds.size.z*.5,0,bounds.get_center().z)
+			var swing := Transform3D(Basis(Vector3.UP,angle),pivot).translated_local(-pivot)
+			# A floating hinge keeps the handles' bounding box centered
+			# during the first few degrees when it exceeds jamb width.
+			var span := swing*bounds
+			swing.origin.x += bounds.position.x-span.position.x + minf(0,bounds.size.x-span.size.x)*.5
+			return base*swing
 		593: return base.translated_local(Vector3.UP*2.65*fraction)
 		515,594:
 			# Pivot above the fittings so a raised span clears its supporting wall.
@@ -27,6 +38,8 @@ static func mount(item:MeshInstance3D,data:Array) -> void:
 	# Walk on the planks, not on the raised iron fittings.
 	if int(data[0])==594: Homes.collider(item,Vector3(0,.125,0),Vector3(2.25,.25,3))
 	elif int(data[0])==515: Homes.collider(item,Vector3(0,0,.5),Vector3(1,.094,1))
+	# Collide with the panel, not the protruding handles, for centered passage.
+	elif int(data[0]) in [500,501]: Homes.collider(item,box.get_center(),Vector3(box.size.x*.98,box.size.y*.98,.09))
 	else: Homes.collider(item,box.get_center(),box.size*.98)
 	item.transform = _pose(data,float(_open(data)))
 
@@ -60,7 +73,10 @@ static func hint(live,key:String,use:bool) -> String:
 	var opened := _open(data)
 	if item.has_meta("moving"): return title+" moving"
 	if use and not Input.is_key_pressed(KEY_SHIFT):
-		if _blocked(live,item,data): return "Stand clear of "+title
+		if _blocked(live,item,data):
+			var warning := title+" blocked - clear the swing path"
+			if live.has_method('say'): live.say(warning)
+			return warning
 		opened = not opened
 		if data.size()==5: data.append(opened)
 		else: data[5] = opened

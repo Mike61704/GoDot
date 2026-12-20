@@ -77,6 +77,9 @@ func run() -> void:
 	await snap("worlds")
 	m.show_settings()
 	await snap("graphics")
+	m.audio_tab.pressed.emit()
+	_walk_root = m.pages
+	await snap("audio")
 	m.controls_tab.pressed.emit()
 	_walk_root = m.pages   # keys page — the 12-18 overflow + 12-19 collapsed-description regressions
 	await snap("keys")     # (walked inside snap, after layout settles)

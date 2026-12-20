@@ -433,18 +433,10 @@ func _select(i: int) -> void:
 	_refresh("")
 
 
-## Material family for the success cue (docs/audio-cues.csv ids; the
-# audio integration branch is pending, so we log the event the shipped
-# code WOULD fire — visible, greppable, never silent).
 func _cue_for(r: Dictionary) -> String:
 	if String(r["recipe"]) == "planks":
-		return "craft.planks"   # row already on docs/audio-cues.csv
-	var label := String(r["output"]["label"]).to_lower()
-	if "iron" in label or "gold" in label or "diamond" in label:
-		return "craft.metal.success"
-	if "stone" in label or "cobble" in label or "brick" in label:
-		return "craft.stone.success"
-	return "craft.wood.success"
+		return "workshop.planks"
+	return "ui.confirm"
 
 
 func _do_craft() -> void:
@@ -454,20 +446,19 @@ func _do_craft() -> void:
 	var label := String(r["output"]["label"])
 	match Crafting.craft(_inv, r):
 		"CRAFTED":
-			print("AUDIO_CUE cue=%s status=planned" % _cue_for(r))
+			preload("res://scripts/play_audio.gd").emit(self, _cue_for(r))
 			_flash_success()
 			_refresh("Crafted %s" % label)
 		"NO_SPACE":
-			print("AUDIO_CUE cue=craft.refused status=planned")
+			preload("res://scripts/play_audio.gd").emit(self, "ui.error")
 			_refresh("Pack full - nothing was used", true)
 		_:
-			print("AUDIO_CUE cue=craft.refused status=planned")
+			preload("res://scripts/play_audio.gd").emit(self, "ui.error")
 			_refresh("Not enough materials", true)
 
 
 ## Satisfying-enough-for-now success feedback: the preview catches a
-## brass glint and the button breathes once. (Real audio lands with
-## the audio integration branch; the cue names are already shipped.)
+## brass glint and the button breathes once.
 func _flash_success() -> void:
 	var tw := create_tween()
 	tw.tween_property(_detail_sw_rect, "modulate", Color(1.5, 1.35, 1.0, 1.0), 0.10)

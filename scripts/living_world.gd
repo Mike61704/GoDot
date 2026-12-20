@@ -119,9 +119,13 @@ func recover_mana(dt:float) -> void:
 	mana = minf(max_mana,mana + (dt-wait)*4)
 	mana_dirty = true
 
+const Audio=preload('res://scripts/play_audio.gd')
+var field:=Audio.new()
 var score:=preload('res://scripts/frontier_score.gd').new()
 const CONCERT={"bard":Vector3(3,0,2),"merchant":Vector3(1,0,2),"innkeeper":Vector3(5,0,2),"farmer":Vector3(2,0,3)}
 func _ready() -> void:
+	preload('res://scripts/audio_mixer.gd').setup()
+	add_child(field)
 	add_child(score)
 	if DisplayServer.get_name()!='headless' and AudioServer.get_driver_name()!='Dummy':score.start(false)
 	world = get_parent()
@@ -651,7 +655,9 @@ func interact(p:Vector3,use:bool) -> String:
 	for village in homes.values():
 		var door:Dictionary = village.nearby(p)
 		if not door.is_empty():
-			if use: door.manual = not door.manual
+			if use:
+				door.manual = not door.manual
+				Audio.emit(field,'village.door' if door.manual else 'village.door_close',door.node.global_position,.5)
 			return OS.get_keycode_string(Bindings.key("interact"))+"   "+("Close" if door.manual else "Open")+" oak door"
 	var best := 3.3
 	var chosen := {}
@@ -685,6 +691,10 @@ func interact(p:Vector3,use:bool) -> String:
 		var panel := Market.new()
 		add_child(panel)
 		panel.show_shop(self,chosen)
+		var voice_pos:Vector3=chosen.node.position+Vector3.UP
+		Audio.emit(field,'voice.'+chosen.kind+'.greet',voice_pos,10)
+		panel.tree_exiting.connect(func():
+			if field.is_inside_tree():Audio.emit(field,'voice.'+chosen.kind+'.farewell',voice_pos,14))
 	return bind+"   Trade with "+title
 
 func open_character() -> void:
@@ -707,6 +717,7 @@ func damage(amount:int,source:String) -> void:
 	hurt_until = clock+1.3
 	amount = maxi(1,roundi(amount*(100-resist(source.to_lower() in ["ghost","necromancer","dragon"]))/100.0))
 	health -= amount
+	Audio.emit(field,'combat.down' if health<=0 else 'combat.hurt')
 	say("%s   −%d HP" % [source,amount])
 	if health<=0:
 		world.player.global_position = origin
@@ -721,11 +732,20 @@ func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 	if a.hp <= 0 or amount <= 0: return
 	if by_player and a.group=="town":
 		alarms[a.village]=clock+30.0
+		Audio.emit(field,'voice.'+a.kind+'.alarm',a.node.position+Vector3.UP,8)
 		say(a.kind.capitalize()+": Guards! Help!")
 		# Keep quest and trade roles available; assaults still trigger pursuit.
 		amount=mini(amount,a.hp-1)
 	if by_player and a.group=="animal":
 		a.flee_until=clock+3.0
+	var at:Vector3=a.node.position+Vector3.UP*.7
+	if a.group=='animal':
+		var fall:='animal.small_fall' if a.kind in ['rabbit','chicken','robin'] else 'animal.fall'
+		Audio.emit(field,fall if amount>=a.hp else a.kind+'.injury',at,.75)
+	elif a.group in ['enemy','boss']:
+		if amount>=a.hp:Audio.emit(field,a.kind+'.death',at)
+		elif by_player and Audio.random.randf()<.35:Audio.emit(field,'voice.'+a.kind+'.hurt',at,9)
+		else:Audio.emit(field,a.kind+'.hurt',at,.55)
 	a.hp -= amount
 	a.hit = clock+.17
 	if a.hp<=0:
@@ -774,8 +794,11 @@ func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 			return true
 		if id in [574,575,576,584]:
 			if not world._inventory.is_creative() and not spend_mana(25):
+				Audio.emit(field,'magic.fizzle')
 				say("Need 25 mana")
 				return true
+		var cue:String={574:'magic.ember',575:'magic.frost',576:'magic.grove',584:'magic.cast_start',205:'combat.bow',571:'combat.bow'}.get(id,'combat.blade')
+		Audio.emit(field,cue)
 		hit(picked,power,true)
 		if picked.hp>0 and picked.group!="town": say("%s   %d HP" % [picked.kind.capitalize(),picked.hp])
 	return true
@@ -822,12 +845,23 @@ func _physics_process(dt:float) -> void:
 			"enemy","boss":
 				var boss:bool = a.group=="boss"
 				var active:bool = d<(8 if boss else 24) and absf(p.y-a.node.position.y)<4
+				if active and not a.get('engaged',false) and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):
+					a.engaged=true
+					var alert:String='voice.'+a.kind+'.detect' if Audio.random.randf()<.55 else a.kind+'.detect'
+					Audio.emit(field,alert,a.node.position+Vector3.UP,12)
+				elif not active and a.get('engaged',false):
+					a.engaged=false
+					if d<25:Audio.emit(field,'voice.'+a.kind+'.retreat',a.node.position+Vector3.UP,35)
 				a.goal = p if active else a.home
 				if d<1.65 and clock>=a.attack and WorldRoot.raycast_voxel(a.node.position+Vector3.UP,p-a.node.position,d).is_empty():
+					Audio.emit(field,a.kind+'.attack',a.node.position+Vector3.UP,.85)
+					if Audio.random.randf()<.20:Audio.emit(field,'voice.'+a.kind+'.taunt',a.node.position+Vector3.UP,16)
 					damage(4 if boss else 2,a.kind.capitalize())
 					a.attack = clock+1.6
 				elif d>=1.65: walk(a,dt,2.25)
-	if score.road:score.mix(dt,threat,night,musician)
+	if score.road:
+		score.mix(dt,threat,night,musician)
+		if world is WorldRoot:field.listen(self,p,night)
 	for village in homes.values(): village.tick(dt,world._time,p)
 	label.visible = world.player.captured()
 	var prompt := interact(p,false)

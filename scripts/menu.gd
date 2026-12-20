@@ -50,7 +50,10 @@ func _init() -> void:
 	_t_init = Time.get_ticks_msec()
 
 
+const Mixer := preload("res://scripts/audio_mixer.gd")
+
 func _ready() -> void:
+	Mixer.setup()
 	# defensive: in-game returns happen with the mouse captured by the
 	# world (ESC-released path) — the menu always wants a visible cursor.
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
@@ -200,6 +203,8 @@ var pages: VBoxContainer
 var key_page: VBoxContainer
 var controls_tab: Button
 var graphics_tab: Button
+var audio_tab: Button
+var audio_page:=VBoxContainer.new()
 var pending := ""
 var key_buttons := {}
 var key_hint: Label
@@ -284,10 +289,22 @@ func _tabs() -> void:
 	pages.add_child(tabs)
 	graphics_tab = _mk_button(tabs,"GraphicsTab","Game & graphics")
 	controls_tab = _mk_button(tabs,"ControlsTab","Key bindings")
+	audio_tab = _mk_button(tabs,"AudioTab","Audio")
+	audio_tab.pressed.connect(func():
+		_switch(false)
+		settings_panel.hide()
+		graphics_tab.remove_theme_stylebox_override('normal')
+		audio_page.show()
+		audio_tab.add_theme_stylebox_override('normal',_sb_btn_accent))
 	graphics_tab.pressed.connect(_switch.bind(false))
 	controls_tab.pressed.connect(_switch.bind(true))
 	pages.add_child(settings_panel)
 	pages.add_child(key_page)
+	pages.add_child(audio_page)
+	audio_page.add_theme_constant_override('separation',18)
+	for bus in Mixer.BUSES:
+		_add_slider_row(bus+'Volume',bus+':','audio/'+bus,0,100,1)
+	_add_toggle_row('AudioMute','Mute all sound','audio/mute')
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation",18)
@@ -335,6 +352,8 @@ func _tabs() -> void:
 	back.pressed.connect(show_main)
 
 func _switch(keys: bool) -> void:
+	audio_page.hide()
+	audio_tab.remove_theme_stylebox_override('normal')
 	_listen("")
 	settings_panel.visible = not keys
 	key_page.visible = keys
@@ -451,11 +470,13 @@ func _build_sfx() -> void:
 	hover_sfx = AudioStreamPlayer.new()
 	hover_sfx.name = "HoverSfx"
 	hover_sfx.stream = _mk_sfx_stream(480.0, 500.0, 0.05, 0.16)
+	hover_sfx.bus = &"Effects"
 	hover_sfx.volume_db = -12.0
 	add_child(hover_sfx)
 	click_sfx = AudioStreamPlayer.new()
 	click_sfx.name = "ClickSfx"
 	click_sfx.stream = _mk_sfx_stream(620.0, 920.0, 0.09, 0.42)
+	click_sfx.bus = &"Effects"
 	click_sfx.volume_db = -9.0
 	add_child(click_sfx)
 
@@ -731,7 +752,7 @@ func _add_slider_row(row_name: String, human: String, key: String,
 	# every later open/preset click.
 	v.text = _fmt_value(key, init)
 	hb.add_child(v)
-	settings_panel.add_child(hb)
+	(audio_page if key.begins_with('audio/') else settings_panel).add_child(hb)
 	s.value_changed.connect(
 		func(val: float) -> void: _on_setting_changed(key, val, v))
 	_rows[key] = [s, v]
@@ -742,7 +763,7 @@ func _add_toggle_row(row_name: String, human: String, key: String) -> void:
 	c.name = row_name
 	c.text = human
 	c.button_pressed = bool(SettingsStore.current().get(key, false))  # live initial state
-	settings_panel.add_child(c)
+	(audio_page if key.begins_with('audio/') else settings_panel).add_child(c)
 	c.toggled.connect(
 		func(on: bool) -> void: _on_setting_changed(key, on, null))
 	_rows[key] = [c, null]
@@ -754,6 +775,7 @@ func _on_setting_changed(key: String, val, vlabel: Label) -> void:
 		changes["graphics/fog"] = true
 		_rows["graphics/fog"][0].set_pressed_no_signal(true)
 	SettingsStore.set_values(changes)
+	if key.begins_with('audio/'):Mixer.apply(SettingsStore.current())
 	if vlabel != null:
 		vlabel.text = _fmt_value(key, val)
 	_refresh_preset_highlight()
@@ -816,6 +838,7 @@ func _sync_rows() -> void:
 
 
 func _fmt_value(key: String, val: float) -> String:
+	if key.begins_with('audio/'):return str(roundi(val))+'%'
 	match key:
 		"player/mouse_sensitivity":
 			return "%.4f" % val

@@ -851,8 +851,9 @@ func _m9_tick(delta: float) -> void:
 				_mine_progress = minf(1.0, _mine_progress + delta / bt)
 				var new_stage := Blocks.crack_stage(_mine_progress, 1.0)
 				new_stage = clampi(new_stage, 0, 9)
-				if _swing.struck and _particles and not torch_cell and _mine_progress < .96:
-					_particles.burst(cell,_mine_n,block_id,4,true)
+				if _swing.struck and not torch_cell and _mine_progress < .96:
+					preload("res://scripts/play_audio.gd").emit(self, _mine_sound(block_id, false))
+					if _particles: _particles.burst(cell,_mine_n,block_id,4,true)
 				_crack_stage = new_stage
 				if _crack != null:
 					_crack.set_progress(_mine_progress)
@@ -891,6 +892,14 @@ func _mine_cancel() -> void:
 		_crack.visible = false
 
 
+func _mine_sound(id: int, broken: bool) -> String:
+	if broken and id == Blocks.Id.GLASS: return "mining.glass"
+	match Blocks.required_tool(id):
+		"pickaxe": return "mining.stone_break" if broken else "mine.stone.contact"
+		"axe": return "mining.log_break" if broken else "mining.swing"
+	return "mining.swing"
+
+
 ## A block's break_time was reached: break it + fire break particles.
 func _break_mine(cell: Vector3i, block_id: int) -> void:
 	if _living and _living.decor.occupied(cell+Vector3i.UP):
@@ -908,6 +917,8 @@ func _break_mine(cell: Vector3i, block_id: int) -> void:
 		# Actually break the block via the existing edit path.
 		# M9-FIX (orchestrator): edit_block's real signature is (x, y, z, id).
 		edit_block(cell.x, cell.y, cell.z, Blocks.Id.AIR)
+		if not Blocks.is_plant(block_id):
+			preload("res://scripts/play_audio.gd").emit(self, _mine_sound(block_id, true))
 		# M11b UPROOT LAW (Mike 11-22: plants must not float): when a SOLID
 		# support breaks, a plant rooted directly above it breaks too —
 		# world-gen never stacks plants (scatter writes one per column top),
@@ -2899,6 +2910,7 @@ func _apply_ray_edit(new_id: int) -> void:
 		var t := b + n
 		if _living and new_id in _living.decor.IDS:
 			if n==Vector3i.UP and _living.decor.place(new_id,t,-cam.global_basis.z,player.global_position-Vector3.UP*.85):
+				preload("res://scripts/play_audio.gd").emit(self, "mining.placement")
 				_living.save()
 			else: _living.say("Choose a clear, level floor")
 			return
@@ -2928,6 +2940,7 @@ func _apply_ray_edit(new_id: int) -> void:
 				print("M10_PLACE denied id=%d (no item)" % new_id)
 				return
 			_place_torch(t)
+			preload("res://scripts/play_audio.gd").emit(self, "mining.placement")
 			print("M13LG_PLACE ok torch=(%d,%d,%d) item=%d left=%d" % [
 				t.x, t.y, t.z, new_id, _inventory.count_of(new_id) if _inventory != null else -1])
 			return
@@ -2961,6 +2974,9 @@ func _apply_ray_edit(new_id: int) -> void:
 				# items never disagree — and note the ghost-drop caveat.
 				edit_block(t.x, t.y, t.z, Blocks.Id.AIR)
 				print("M10_PLACE denied id=%d (consume race)" % new_id)
+				return
+		if get_block_world(t.x, t.y, t.z) == new_id:
+			preload("res://scripts/play_audio.gd").emit(self, "mining.placement")
 
 
 ## Don't place a block inside the player capsule (r 0.3, h 1.7, eyes +0.75).

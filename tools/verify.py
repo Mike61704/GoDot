@@ -23,10 +23,10 @@ ROUTES = {
     "mining": ("mining_probe:MINING_PROBE_RESULT mining_clock_test:HOLD_OK inventory_test:INV_OK", "mining_capture"),
     "character": ("character_test:CHARACTER_OK gear_test:GEAR_OK", "gear_review"),
     "economy": ("economy_test:ECONOMY_OK", "economy_review"),
-    "realms": ("score_test:SCORE_OK head_glance_test:HEAD_GLANCE_OK street_test:STREET_OK path_test:PATH_OK guild_test:GUILD_OK hearth_test:HEARTH_OK realms_test:REALMS_OK realms_boot:REALMBOOT_OK", "realms_review hearth_review guild_review"),
+    "realms": ("audio_world_test:AUDIO_WORLD_OK play_audio_test:PLAY_AUDIO_OK score_test:SCORE_OK head_glance_test:HEAD_GLANCE_OK street_test:STREET_OK path_test:PATH_OK guild_test:GUILD_OK hearth_test:HEARTH_OK realms_test:REALMS_OK realms_boot:REALMBOOT_OK", "realms_review hearth_review guild_review"),
     "world": ("worldgen_test:WORLDGEN_OK landscape_test:LANDSCAPE_OK landscape_stream:LANDSTREAM_OK ore_test:ORE_OK garden_test:GARDEN_OK mesher_test:MESHER_OK leaf_probe:LEAFSOLID_OK", "grove_capture landscape_map landscape_views"),
     "sky": ("weather_test:WEATHER_OK fog_test:FOG_OK water_test:WATER_OK", "fog_capture"),
-    "ui": ("menu_test:MENU_OK ui_test:UI_OK delete_world_test:DELETE_OK inventory_test:INV_OK", "menu_review"),
+    "ui": ("mixer_test:MIXER_OK action_audio_test:ACTION_AUDIO_OK menu_test:MENU_OK ui_test:UI_OK delete_world_test:DELETE_OK inventory_test:INV_OK", "menu_review"),
     "input": ("mouse_look_test:LOOK_OK water_test:WATER_OK ui_test:UI_OK", ""),
 }
 CAPTURES = {
@@ -50,7 +50,7 @@ CAPTURES = {
     "block_review": "block_review", "tool_catalog": "tool_catalog",
     "grip_capture": "grip_00 grip_17", "mining_capture": "mining",
     "grove_capture": "grove", "fog_capture": "fog_sun fog_dawn fog_night fog_rain",
-    "menu_review": "ui_title ui_worlds ui_graphics ui_keys ui_inventory ui_creative",
+    "menu_review": "ui_title ui_worlds ui_graphics ui_audio ui_keys ui_inventory ui_creative",
 }
 
 

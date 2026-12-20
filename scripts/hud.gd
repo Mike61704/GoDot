@@ -619,6 +619,7 @@ func _toggle_inv() -> void:
 		_close_inv()
 		return
 	_inv_open = true
+	preload("res://scripts/play_audio.gd").emit(self, "ui.inventory")
 	_veil.show()
 	_panel.show()
 	_hot_root.hide()
@@ -644,10 +645,12 @@ func _close_inv() -> void:
 		_held_stack.count -= added
 		if _held_stack.count > 0:
 			_hint.text = "No space left. Place the held items before closing."
+			preload("res://scripts/play_audio.gd").emit(self, "ui.error")
 			_refresh_panel()
 			return
 		_held_stack = {}
 	_inv_open = false
+	preload("res://scripts/play_audio.gd").emit(self, "ui.close")
 	_panel.hide()
 	_veil.hide()
 	get_node("Root2D").show()
@@ -677,6 +680,7 @@ func _toggle_craft() -> void:
 		world._lmb_held = false
 		world._rmb_held = false
 	_craft.open()
+	preload("res://scripts/play_audio.gd").emit(self, "ui.open")
 	_hot_root.hide()
 	get_node("Root2D").hide()
 	if player != null:
@@ -687,6 +691,7 @@ func _toggle_craft() -> void:
 
 func _close_craft() -> void:
 	_craft.close()
+	preload("res://scripts/play_audio.gd").emit(self, "ui.close")
 	if player != null:
 		player.inventory_open = false
 		if _was_captured:

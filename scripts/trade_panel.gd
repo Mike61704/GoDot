@@ -1,6 +1,6 @@
 extends CanvasLayer
 
-const Coin = preload("res://scripts/gold_coin.gd")
+
 const GOLD := Color("f4ce80")
 const PAPER := Color("f1e9d7")
 const MUTED := Color("aac2cc")
@@ -98,11 +98,15 @@ func adjust(delta:int) -> void:
 	feedback = ""
 	draw_shop()
 
+func _trade_sound() -> void:
+	var cue := "trade.buy" if buy else "trade.sell"
+	preload("res://scripts/play_audio.gd").emit(self, cue if feedback.is_empty() else "ui.error")
+
 func transact() -> void:
 	feedback = live.economy.trade(live,key,role,selected,buy,quantity)
+	_trade_sound()
 	if feedback.is_empty():
 		feedback = "Purchase complete" if buy else "Sale complete"
-		Coin.jingle(live)
 	draw_shop()
 
 func item_name(id:int) -> String:

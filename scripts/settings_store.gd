@@ -36,6 +36,8 @@ extends RefCounted
 const DEFAULT_PATH := "user://settings.cfg"
 
 const DEFAULTS := {
+	"audio/Master": 100.0, "audio/Music": 80.0, "audio/Effects": 90.0,
+	"audio/Dialogue": 100.0, "audio/Ambience": 85.0, "audio/mute": false,
 	"player/mouse_sensitivity": 0.0025,
 	"player/fov": 75.0,
 	"player/view_distance_blocks": 192.0,

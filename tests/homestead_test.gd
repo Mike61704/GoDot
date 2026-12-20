@@ -3,6 +3,8 @@ extends SceneTree
 
 class BenchHUD:
 	var opens := 0
+	var furnace_key := ''
+	func open_furnace(_live,key): furnace_key=key
 	func _toggle_craft(): opens += 1
 
 class Farm:
@@ -45,6 +47,10 @@ func _initialize():
 	assert(inv.count_of(2) == 9 and not home.has_contents(live, "a"))
 	assert(live.saves == 2)
 	live.decor.records.a[0] = 505
+	home.hint(live,'a',true)
+	assert(live.world.hud.furnace_key=='a' and live.saves==2,'F opens furnace without consuming items')
+	# Other cooking stations still operate directly on the selected stack.
+	live.decor.records.a[0] = 548
 	inv.add(352, 5)
 	inv.select_slot(6)
 	inv.op_slot(6, {"id":352, "count":2}, 0)

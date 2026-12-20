@@ -215,6 +215,7 @@ func target(cam:Camera3D) -> String:
 
 func take(key:String) -> bool:
 	if not pieces.has(key): return false
+	if world._inventory.kilns.has(key): return false
 	if pieces[key].has_meta('moving') or not world._inventory.storage.get(key,[]).is_empty(): return false
 	if not world._inventory.is_creative() and world._inventory.add(int(records[key][0]))!=1: return false
 	hide_preview()

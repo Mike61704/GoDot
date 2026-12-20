@@ -5,7 +5,7 @@ const CAPACITY := 12
 
 # Each furniture key owns a stack of inventory cursor records, newest first out.
 static func has_contents(live, key: String) -> bool:
-	return not live.world._inventory.storage.get(key, []).is_empty()
+	return live.world._inventory.kilns.has(key) or not live.world._inventory.storage.get(key, []).is_empty()
 
 static func hint(live, key: String, use: bool) -> String:
 	var record: Array = live.decor.records.get(key, [])
@@ -17,7 +17,13 @@ static func hint(live, key: String, use: bool) -> String:
 			return "Craft at " + Items.item_name(id)
 		516:
 			return _sleep(live, use)
-		505, 548, 549, 628, 734:
+		505:
+			var batch=preload('res://scripts/kiln.gd').status(live,key)
+			if use and live.world.hud!=null: live.world.hud.open_furnace(live,key)
+			if batch.remaining>0: return 'Furnace - %ds' % ceili(batch.remaining)
+			if batch.output: return 'Collect '+Items.item_name(batch.output)
+			return 'Furnace - Charcoal or food + fuel'
+		548, 549, 628, 734:
 			return _cook(live, key, use)
 		507, 521, 522, 615:
 			return _storage(live, key, use)
@@ -65,17 +71,13 @@ static func _storage(live, key: String, use: bool) -> String:
 static func _cook(live, key: String, use: bool) -> String:
 	var inv = live.world._inventory
 	var output := int({352:353, 354:355, 541:351}.get(inv.selected_id(), 0))
-	var furnace := int(live.decor.records[key][0]) == 505
-	var charring:bool = furnace and inv.selected_id()==Blocks.Id.LOG
-	if charring: output = 301
-	if not output: return _refuse(live,use,"Select a log, raw meat or flour" if furnace else "Select raw meat or flour")
-	# Reserve the selected log for charring. Never burn the product as its own fuel.
+	if not output: return _refuse(live,use,"Select raw meat or flour")
 	var fuel := 0
-	for candidate in ([Blocks.Id.PLANKS,Blocks.Id.LOG,300] if charring else [300,301,Blocks.Id.PLANKS,Blocks.Id.LOG]):
-		if inv.has(candidate,2 if charring and candidate==Blocks.Id.LOG else 1):
+	for candidate in [300,301,Blocks.Id.PLANKS,Blocks.Id.LOG]:
+		if inv.has(candidate):
 			fuel = candidate
 			break
-	if not inv.is_creative() and not fuel: return _refuse(live,use,"Need a plank, extra log or coal" if charring else "Need wood, coal or charcoal")
+	if not inv.is_creative() and not fuel: return _refuse(live,use,"Need wood, coal or charcoal")
 	var food := Items.item_name(output)
 	if use:
 		var before = inv.snapshot_slots()
@@ -90,8 +92,8 @@ static func _cook(live, key: String, use: bool) -> String:
 		if inv.add(output) != 1:
 			inv.restore_slots(before)
 			return _refuse(live, use, "Inventory full")
-		_done(live, key, ("Made " if charring else "Cooked ") + food, "workshop.furnace_ignite")
-	return ("Make " if charring else "Cook ") + food + ("" if inv.is_creative() else " - fuel: 1 " + Items.item_name(fuel))
+		_done(live, key, "Cooked " + food, "workshop.furnace_ignite")
+	return "Cook " + food + ("" if inv.is_creative() else " - fuel: 1 " + Items.item_name(fuel))
 
 static func _sleep(live, use: bool) -> String:
 	var world = live.world

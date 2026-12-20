@@ -50,6 +50,7 @@ var _hot_root: Control = null
 var _hot_slots: Array[Dictionary] = []     # {bg:ColorRect, sw:ColorRect, lbl:Label, sel:ColorRect}
 var _panel: ColorRect = null
 var _panel_slots: Array[Dictionary] = []   # same shape, indices 0..35 (0..8 hotbar mirror)
+var _furnace: CanvasLayer
 var _inv_open := false
 var _held_stack: Dictionary = {}  # the "cursor stack" while panel is open
 
@@ -211,7 +212,7 @@ func _on_vp_resized() -> void:
 	if _craft != null:
 		_craft.fit()
 	_build_hotbar()
-	_hot_root.visible = not _inv_open and not (_craft and _craft.is_open())
+	_hot_root.visible = _furnace == null and not _inv_open and not (_craft and _craft.is_open())
 	_refresh_hotbar()
 
 
@@ -612,6 +613,12 @@ func _unhandled_input(ev: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _input(ev: InputEvent) -> void:
+	if _furnace != null:
+		if ev is InputEventKey:
+			if ev.pressed and not ev.echo and ev.keycode == KEY_ESCAPE:
+				_close_furnace()
+			get_viewport().set_input_as_handled()
+		return
 	if _craft != null and _craft.is_open():
 		# Codex QA 12-19 bugs 1+2: _input runs BEFORE the GUI pass, and
 		# this branch used to claim every keystroke and wheel notch in
@@ -702,6 +709,7 @@ func _to_character() -> void:
 	world._living.open_character()
 
 func _toggle_inv() -> void:
+	if _furnace != null: return
 	if _inv_open:
 		_close_inv()
 		return
@@ -756,7 +764,7 @@ func _close_inv() -> void:
 # refuses to close (held stack, no space) is refused too — the player
 # always lands on a defined state (Codex fix 5).
 func _toggle_craft() -> void:
-	if _craft == null:
+	if _craft == null or _furnace != null:
 		return
 	if _craft.is_open():
 		_close_craft()
@@ -765,10 +773,31 @@ func _toggle_craft() -> void:
 		_close_inv()
 		if _inv_open:
 			return
+	_craft.open()
+	_enter_workshop()
+
+
+func open_furnace(live, key: String) -> void:
+	if _inv == null or _furnace != null or _inv_open or _craft.is_open(): return
+	if player != null and player.inventory_open: return
+	_furnace = preload("res://scripts/furnace_panel.gd").new()
+	add_child(_furnace)
+	_furnace.closed.connect(_close_furnace)
+	_furnace.open(live,key)
+	_enter_workshop()
+
+
+func _close_furnace() -> void:
+	_furnace.hide()
+	_furnace.queue_free()
+	_furnace = null
+	_leave_workshop()
+
+
+func _enter_workshop() -> void:
 	if world:
 		world._lmb_held = false
 		world._rmb_held = false
-	_craft.open()
 	preload("res://scripts/play_audio.gd").emit(self, "ui.open")
 	_hot_root.hide()
 	get_node("Root2D").hide()
@@ -780,6 +809,10 @@ func _toggle_craft() -> void:
 
 func _close_craft() -> void:
 	_craft.close()
+	_leave_workshop()
+
+
+func _leave_workshop() -> void:
 	preload("res://scripts/play_audio.gd").emit(self, "ui.close")
 	if player != null:
 		player.inventory_open = false

@@ -9,7 +9,7 @@ const ACTIONS := {
 	"dive": ["Dive", KEY_CTRL], "inventory": ["Inventory / catalog", KEY_E],
 	"creative": ["Toggle Creative", KEY_G], "torch": ["Toggle torch", KEY_T],
 	"interact": ["Trade / open chest", KEY_F], "character": ["Character", KEY_K],
-	"craft": ["Crafting", KEY_C],
+	"craft": ["Crafting", KEY_C], "map": ["World map", KEY_M],
 	"rotate": ["Rotate build piece", KEY_B],
 	"guard": ["Raise shield", KEY_Q], "eat": ["Eat food", KEY_R],
 	"debug": ["Debug overlay", KEY_F3], "pointer": ["Mouse look mode", KEY_F8],

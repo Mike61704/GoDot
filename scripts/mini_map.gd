@@ -1,5 +1,6 @@
 extends Control
-## North-up, like GameHUD's compass. No input, camera or world generation.
+## North-up, like GameHUD's compass. No camera or world generation.
+var atlas := preload("res://scripts/world_map.gd").new()
 var world: WorldRoot
 var _prompt_text := ""
 var _prompt_width := 0.0
@@ -12,7 +13,17 @@ static func attach(w: WorldRoot) -> Control:
 	chart.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	chart.hide()
 	w.hud.add_child(chart)
+	chart.atlas.name = "WorldMap"
+	w.hud.add_child(chart.atlas)
 	return chart
+
+func _unhandled_key_input(event: InputEvent) -> void:
+	if not event is InputEventKey or not event.pressed or event.echo: return
+	if event.keycode != Bindings.key("map") or world.player_held_by_stream: return
+	if world.player.inventory_open or not world.player.captured() or get_tree().paused: return
+	get_viewport().set_input_as_handled()
+	hide()
+	atlas.open(world)
 
 func _process(_delta: float) -> void:
 	var player := world.player
@@ -38,16 +49,9 @@ func _process(_delta: float) -> void:
 	visible = texture != null and center.distance_to(origin + Vector2(32,32)) < 6
 	queue_redraw()
 
-const B = Blocks.Id
-const INK := Color("171720")
-const GOLD := Color("deb875")
-const PALETTE := {
-	B.GRASS: Color("799655"), B.DIRT: Color("936743"), B.WATER: Color("397ea9"),
-	B.LOG: Color("304f39"), B.LEAF: Color("335c3d"), B.SAND: Color("debb76"),
-	B.GRAVEL: Color("ffe2a1"), B.COBBLESTONE: Color("c7bba4"), B.PLANKS: Color("b77f49"),
-	B.OAK_SHINGLES: Color("913e2e"), B.THATCH: Color("da8436"), B.BRICK: Color("cb5842"),
-	B.ASHLAR: Color("dfddcc"), B.STONE_BRICKS: Color("74748b"), B.AIR: INK
-}
+const Surface = preload("res://scripts/world_map_chart.gd")
+const INK := Surface.INK
+const GOLD := Surface.GOLD
 var terrain := Image.create(64,64,false,Image.FORMAT_RGB8)
 var texture: ImageTexture
 var center: Vector2
@@ -70,16 +74,7 @@ func _sample_rows() -> void:
 				terrain.set_pixel(u,v,INK)
 				last_height = -1
 				continue
-			var y := WorldGen.column_height(region,x & 255,z & 255)
-			var id := WorldGen.block_at(region,x & 255,y,z & 255)
-			if Blocks.is_plant(id) and y > 0:
-				y -= 1
-				id = WorldGen.block_at(region,x & 255,y,z & 255)
-			var tint: Color = PALETTE.get(id,Color("94928b"))
-			if last_height >= 0 and y != last_height:
-				tint = tint.lightened(.17) if y > last_height else tint.darkened(.25)
-			terrain.set_pixel(u,v,tint)
-			last_height = y
+			last_height = Surface.sample(terrain,u,v,region,x,z,last_height)
 	_row = (_row + 4) % 64
 	if _row == 0:
 		origin = Vector2(_start)
@@ -131,3 +126,8 @@ func _draw() -> void:
 	draw_polyline(arrow,INK,2,true)
 	draw_rect(Rect2(mid.x-9,2,18,18),INK)
 	draw_string(ThemeDB.fallback_font,Vector2(mid.x-9,16),"N",HORIZONTAL_ALIGNMENT_CENTER,18,14,GOLD)
+	var hint := OS.get_keycode_string(Bindings.key("map")) + "  Map"
+	var font := ThemeDB.fallback_font
+	var width := minf(size.x-6,font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+12)
+	draw_rect(Rect2(3,size.y-22,width,19),INK)
+	draw_string(font,Vector2(3,size.y-8),hint,HORIZONTAL_ALIGNMENT_CENTER,width,13,GOLD)

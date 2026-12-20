@@ -447,6 +447,7 @@ static func resolve_drop(block_id: int, cell: Vector3i) -> Array:
 # SAVE (separate JSON; region format untouched)
 # ---------------------------------------------------------------------------
 var storage:={}
+var kilns:={}
 func save_data() -> Dictionary:
 	var slots_out: Array = []
 	for i in TOTAL_SLOTS:
@@ -456,12 +457,13 @@ func save_data() -> Dictionary:
 	# M13l-F (t_0bc69b33): payload v2 -- slot id 15 is PLANKS now. v1 payloads
 	# (torch era) stored the torch as block id 15; load_data remaps ONLY v1.
 	return {"packs":packs.duplicate(true),"equipped":equipped.duplicate(),"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(),"coins":coins.duplicate(true),
-		"storage": storage.duplicate(true), "v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate(), "garden": garden.duplicate(true)}
+		"kilns": kilns.duplicate(true), "storage": storage.duplicate(true), "v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate(), "garden": garden.duplicate(true)}
 
 
 func load_data(d: Dictionary) -> void:
 	_reset_slots()
 	storage=d.storage.duplicate(true) if d.get('storage') is Dictionary else {}
+	kilns=preload('res://scripts/kiln.gd').load_jobs(d.get('kilns'))
 	equipped.clear()
 	if d.get("equipped") is Dictionary:
 		for slot in SLOTS:

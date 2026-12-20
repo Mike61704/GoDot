@@ -232,6 +232,7 @@ var _worst_task := 0.0                  # worst single task (1 column mesh), ms
 var _worst_gen := 0.0                   # worst single region load/generate, ms
 var _work_us_total := 0                 # cumulative streamer work
 # Scripted captures use fixed time, gameplay ripples use elapsed seconds.
+var _flow := preload("res://scripts/water_flow.gd").new()
 var _water_time := 0.0
 var _has_water := false
 
@@ -966,7 +967,31 @@ func _break_mine(cell: Vector3i, block_id: int) -> void:
 	_mine_cancel()
 
 
+func _set_flow(pos: Vector3i, id: int) -> void:
+	var cell := Vector2i(pos.x >> 8, pos.z >> 8)
+	WorldGen.set_block(regions[cell], pos.x & 255, pos.y, pos.z & 255, id)
+	_rmeta[cell].dirty = true
+	_has_water = true
+	var wk := Vector2i(pos.x >> 4, pos.z >> 4)
+	_refresh_flow_column(wk)
+	for side: Vector2i in NBR_OFFS:
+		var other := Vector2i((pos.x + side.x) >> 4, (pos.z + side.y) >> 4)
+		if other != wk:
+			_refresh_flow_column(other)
+
+
+func _refresh_flow_column(wk: Vector2i) -> void:
+	if not regions.has(Vector2i(wk.x >> 4, wk.y >> 4)):
+		return
+	_col_stamp[wk] = int(_col_stamp.get(wk, 0)) + 1
+	if _cols.has(wk) and not _colq_set.has(wk):
+		_colq_set[wk] = true
+		_col_q.append({"k": wk, "d2": 0.0})
+
+
 func _physics_process(delta: float) -> void:
+	if streaming and not _quit_seen:
+		_flow.advance(self, delta)
 	# M9: first-person arm + hold-to-mine tick (interactive path only).
 	# Guarded: scripted/capture paths never spawn these, so this is a no-op
 	# there and their physics cadence is unchanged.
@@ -1681,6 +1706,9 @@ func _register_region(cell: Vector2i, rdata: Dictionary, src: String) -> void:
 			str(cell), src, str(bool(m0["dirty"])), mounted, src])
 		return
 	regions[cell] = rdata
+	if src == "disk":
+		_flow.restore(region_file_path(cell.x, cell.y), cell, rdata)
+	_flow.region_ready(cell)
 	if streaming and not _has_water and _region_has_water(rdata):
 		# M5a: latch the shimmer from region DATA at registration. Column
 		# meshing moved off the main thread — the mount-time latch would
@@ -1788,7 +1816,7 @@ func _cheb(a: Vector2i, b: Vector2i) -> int:
 
 func _flush_cell(cell: Vector2i) -> bool:
 	var p := RegionIO.region_path(_save_base, _cfg_seed, cell.x, cell.y)
-	if RegionIO.save_region(p, regions[cell]) == OK:
+	if _flow.save_region(p, cell, regions[cell]):
 		_rmeta[cell]["dirty"] = false
 		_flush_n += 1
 		return true
@@ -1838,6 +1866,7 @@ func _unload_far() -> void:
 		m["node"].free()
 		# M13l: free this region's torch entities before the data goes.
 		_remove_torches_in_region(cell)
+		_flow.unload(cell)
 		regions.erase(cell)
 		_rmeta.erase(cell)
 		for n in nbr_cells:
@@ -2153,7 +2182,12 @@ func _apply_col(e: Dictionary) -> void:
 		return
 	if int(e["stamp"]) != int(_col_stamp.get(wk, 0)):
 		_ev(wk, "DISCARD e=%d cur=%d" % [int(e["stamp"]), int(_col_stamp.get(wk, 0))])
-		return  # edited mid-build: the synchronous main rebuild already owns it
+		# Player edits mount immediately, but a flow wave only refreshes
+		# mounted columns. Retry a first mount caught in that race.
+		if not _cols.has(wk) and not _colq_set.has(wk):
+			_colq_set[wk] = true
+			_col_q.append({"k": wk, "d2": _col_d2(wk)})
+		return
 	if int(e.get("ec", 0)) != _edit_counter:
 		_ev(wk, "DISCARD_GBL e=%d cur=%d" % [int(e.get("ec", 0)), _edit_counter])
 		return  # M6e-GLOBAL-EDIT-LAW: edits during build life -> stale snapshot cannot paint untouched cols either
@@ -2436,6 +2470,8 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 	print("M6E_EDIT pre x=%d y=%d z=%d id=%d pre=%d" % [x, y, z, id, _pre])
 	_edit_counter += 1  # M6e-GLOBAL-EDIT-LAW (see _apply_col)
 	var cols_local := apply_edit_static(rdata, x & 255, y, z & 255, id)
+	if streaming:
+		_flow.edited(self, Vector3i(x, y, z), _pre, id)
 	# M10: EVERY break path (hold-mine, legacy instant, creative, harness
 	# dig) funnels through here = single source of truth for drop spawn.
 	# Interactive-only: _inventory null (gates) or drops-off => no entity,
@@ -2984,7 +3020,8 @@ func _apply_ray_edit(new_id: int) -> void:
 				t.x, t.y, t.z, new_id, _inventory.count_of(new_id) if _inventory != null else -1])
 			return
 		var target := get_block_world(t.x,t.y,t.z)
-		if target != Blocks.Id.AIR and not (new_id == Blocks.Id.SAPLING and target == Blocks.Id.GRASS_TUFT):
+		var dam := target == Blocks.Id.WATER and new_id > 0 and new_id < Blocks.COUNT and Blocks.is_solid(new_id)
+		if target != Blocks.Id.AIR and not dam and not (new_id == Blocks.Id.SAPLING and target == Blocks.Id.GRASS_TUFT):
 			print("M6E_CLICK PLACE_BLOCKED occupied t=%s" % str(t))
 			return
 		if _intersects_player(t):
@@ -3000,6 +3037,7 @@ func _apply_ray_edit(new_id: int) -> void:
 			print("M10_PLACE denied id=%d (item-only / empty hand)" % new_id)
 			return
 		if new_id == Blocks.Id.SAPLING and (not _soil(t) or _torch_cells.has(t)): return
+		var prior_flow: int = _flow.levels.get(t, -1)
 		edit_block(t.x, t.y, t.z, new_id)
 		# M10: consume AFTER the edit lands (blocked paths never consume).
 		# Creative consume_place = always-true, no decrement (pinned rule).
@@ -3011,7 +3049,9 @@ func _apply_ray_edit(new_id: int) -> void:
 				# Defensive: pre-gate above makes this unreachable (pid came
 				# from selected slot). Undo the place so the world and the
 				# items never disagree — and note the ghost-drop caveat.
-				edit_block(t.x, t.y, t.z, Blocks.Id.AIR)
+				edit_block(t.x, t.y, t.z, target)
+				if prior_flow >= 0:
+					_flow.levels[t] = prior_flow
 				print("M10_PLACE denied id=%d (consume race)" % new_id)
 				return
 		if get_block_world(t.x, t.y, t.z) == new_id:

@@ -755,6 +755,7 @@ func interact(p:Vector3,use:bool) -> String:
 				if action!='': return action
 				action=preload('res://scripts/homestead.gd').hint(self,picked,use)
 				if action!='': return bind+'   '+action+'   Shift+'+bind+'   Pick up'
+			if world._inventory.kilns.has(picked): return 'Collect furnace output before pickup'
 			if preload('res://scripts/homestead.gd').has_contents(self,picked): return 'Empty storage before pickup'
 			var title := Items.item_name(int(decor.records[picked][0]))
 			if use:
@@ -1035,6 +1036,18 @@ func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 		player_hit(picked,power)
 	return true
 
+func tick_furnaces(dt:float) -> void:
+	if world._inventory.kilns.is_empty(): return
+	preload('res://scripts/kiln.gd').tick(self,dt)
+	# Streamed meshes can be replaced while the job keeps running.
+	for key in world._inventory.kilns:
+		var piece=decor.pieces.get(key)
+		if not is_instance_valid(piece): continue
+		var burning:bool=world._inventory.kilns[key].remaining>0
+		if piece.get_meta('lit_kiln',false)==burning: continue
+		preload('res://scripts/furnace_fx.gd').set_burning(piece,burning)
+		piece.set_meta('lit_kiln',burning)
+
 func _physics_process(dt:float) -> void:
 	if not world.player or world.player_held_by_stream or world.regions.is_empty(): return
 	var p:Vector3 = world.player.global_position-Vector3.UP*.84
@@ -1044,6 +1057,7 @@ func _physics_process(dt:float) -> void:
 	clock += dt
 	guarding=world.player.captured() and not world._inventory.is_creative() and world._inventory.equipped.has('shield') and Input.is_key_pressed(Bindings.key('guard')) and stamina>=18
 	recover_mana(dt)
+	tick_furnaces(dt)
 	Food.tick(self,dt)
 	if world.player.captured() and not world.player.inventory_open and Input.is_key_pressed(Bindings.key('jump')):
 		preload('res://scripts/build_mechanisms.gd').climb(self)

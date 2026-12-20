@@ -53,7 +53,7 @@ func mine(live, hit: Dictionary, delta: float) -> void:
 	# Consume this hold even on refusal: don't spam messages or mine behind it.
 	finished = true
 	if Home.has_contents(live, key):
-		live.say("Empty storage before pickup")
+		live.say("Collect furnace output before pickup" if inv.kilns.has(key) else "Empty storage before pickup")
 	elif item.has_meta("moving"):
 		live.say("Wait until it stops moving")
 	elif live.decor.take(key):

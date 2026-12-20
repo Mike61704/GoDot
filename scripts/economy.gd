@@ -29,10 +29,10 @@ func trade(live,key:String,role:String,id:int,buy:bool,lots:int) -> String:
 	var cost := lots*price(shop,id,buy)
 	if cost<=0: return "Unavailable"
 	if buy:
-		if id==0 and (lots!=1 or live.health>=20): return "No healing needed"
+		if id==0 and (lots!=1 or live.health>=live.max_health): return "No healing needed"
 		if lots>int(shop.stock[code]): return "Out of stock until tomorrow"
 		if inv.gold<cost: return "Not enough gold"
-		if id==0: live.health = 20
+		if id==0: live.health = live.max_health
 		elif not inv.fits(id,count): return "No room in your pack"
 		else: inv.add(id,count)
 		inv.gold -= cost

@@ -1758,6 +1758,8 @@ func _flush_cell(cell: Vector2i) -> bool:
 ## Flush every dirty region (interval timer, unload, and the M4 save-on-quit
 ## hook). Returns number of regions written.
 func flush_dirty() -> int:
+	if is_instance_valid(_living) and _living.mana_dirty:
+		_living.save()
 	var n := 0
 	for cell in _rmeta:
 		if _rmeta[cell]["dirty"] and _flush_cell(cell):

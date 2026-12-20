@@ -25,9 +25,46 @@ const Homes = preload("res://scripts/village_homes.gd")
 var homes := {}
 var farms := {}
 var decor := preload("res://scripts/furnishings.gd").new()
+var hud := preload("res://scripts/character_hud.gd").new()
+var mana := 100.0
+var regen_delay := 0.0
+var mana_dirty := false
 var health := 20
+var level := 1
+var xp := 0
+var max_health: int:
+	get: return 20 + 2 * (level - 1)
+var threshold: int:
+	get: return 100 + 25 * (level - 1)
+
+func gain_xp(amount:int) -> void:
+	if amount <= 0 or world._inventory.is_creative(): return
+	var before := level
+	xp += amount
+	while xp >= threshold:
+		xp -= threshold
+		level += 1
+	# Vitality raises capacity; healing still comes from the healer or respawn.
+	var note := "+%d XP" % amount
+	if level > before: note += "   Level %d   +%d max HP" % [level,2*(level-before)]
+	say((message+"   " if until > clock and not "XP" in message else "")+note)
+
 var origin := Vector3.ZERO
 var initialized := false
+
+func spend_mana(cost:int) -> bool:
+	if cost <= 0 or mana < cost: return false
+	mana -= cost
+	regen_delay = 3.0
+	mana_dirty = true
+	return true
+
+func recover_mana(dt:float) -> void:
+	if mana >= 100 or dt <= 0: return
+	var wait := minf(dt,regen_delay)
+	regen_delay -= wait
+	mana = minf(100,mana + (dt-wait)*4)
+	mana_dirty = true
 
 func _ready() -> void:
 	world = get_parent()
@@ -38,25 +75,40 @@ func _ready() -> void:
 		if saved is Dictionary: state = saved
 	add_child(decor)
 	decor.setup(world,state)
-	health = clampi(int(state.get("health",20)),1,20)
+	level = clampi(int(state.get("level",1)),1,1000000)
+	xp = clampi(int(state.get("xp",0)),0,threshold-1)
+	health = clampi(int(state.get("health",20)),1,max_health)
+	mana = clampf(float(state.get("mana",100)),0,100)
+	regen_delay = clampf(float(state.get("regen_delay",0)),0,3)
 	var canvas := CanvasLayer.new()
+	canvas.name = "Status"
+	hud.name = "CharacterHUD"
+	canvas.add_child(hud)
 	add_child(canvas)
 	label = Label.new()
 	canvas.add_child(label)
-	label.set_anchors_preset(Control.PRESET_CENTER_TOP)
-	label.offset_left = -340
-	label.offset_top = 40
-	label.custom_minimum_size.x = 680
+	label.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_WIDE)
+	label.offset_left = 8
+	label.offset_right = -8
+	label.offset_top = -114
+	label.offset_bottom = -88
+	label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size",18)
 	label.add_theme_constant_override("outline_size",5)
 
 func save() -> void:
+	state.mana = mana
+	state.regen_delay = regen_delay
+	state.level = level
+	state.xp = xp
 	state.health = health
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var file := FileAccess.open(path,FileAccess.WRITE)
 	if file:
 		file.store_string(JSON.stringify(state))
+		mana_dirty = false
 		if world.has_method("_inventory_save_if_dirty"): world._inventory_save_if_dirty()
 	else: push_error("Living world save failed")
 
@@ -459,12 +511,13 @@ func damage(amount:int,source:String) -> void:
 	if health<=0:
 		world.player.global_position = origin
 		world.player.velocity = Vector3.ZERO
-		health = 20
+		health = max_health
 		hurt_until = clock+6
 		say("Recovered at your starting point")
 	save()
 
 func hit(a:Dictionary,amount:int,by_player:=false) -> void:
+	if a.hp <= 0 or amount <= 0: return
 	a.hp -= amount
 	a.hit = clock+.17
 	if a.hp<=0:
@@ -477,6 +530,8 @@ func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 		if a.group=="boss":
 			var bounty := economy.reward(world._inventory,"crypt_bounty",a.key) if by_player else 0
 			say("Reliquary unlocked    Bounty +%d gold" % bounty)
+		if by_player and a.group in ["enemy","boss"]:
+			gain_xp(100 if a.group=="boss" else 25)
 		save()
 
 func hunt(a:Dictionary,target:Dictionary) -> void:
@@ -500,7 +555,13 @@ func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 	if picked.is_empty(): return false
 	if struck:
 		var weapon := PlayerInventory.item_name(world._inventory.selected_id()).to_lower()
-		hit(picked,7 if "sword" in weapon or "axe" in weapon else 3,true)
+		var power := 7 if "sword" in weapon or "axe" in weapon else 3
+		if world._inventory.selected_id() in [574,575,576]:
+			if not world._inventory.is_creative() and not spend_mana(25):
+				say("Need 25 mana")
+				return true
+			power = 10
+		hit(picked,power,true)
 		if picked.hp>0: say("%s   %d HP" % [picked.kind.capitalize(),picked.hp])
 	return true
 
@@ -511,6 +572,7 @@ func _physics_process(dt:float) -> void:
 		origin = world.player.global_position
 		initialized = true
 	clock += dt
+	recover_mana(dt)
 	collect(p)
 	var night:bool = world._time<.23 or world._time>.77
 	if clock>=next_scan:
@@ -542,4 +604,5 @@ func _physics_process(dt:float) -> void:
 	for village in homes.values(): village.tick(dt,world._time,p)
 	label.visible = world.player.captured()
 	var prompt := interact(p,false)
-	label.text = ("♥ %d / 20" % health if not world._inventory.is_creative() else "")+"    %d gold    " % world._inventory.gold+(message if until>clock else prompt)
+	hud.refresh(self)
+	label.text = "    %d gold    " % world._inventory.gold+(message if until>clock else prompt)

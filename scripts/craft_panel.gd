@@ -1,6 +1,7 @@
 class_name CraftPanel
 extends Control
 ## Hand crafting shares its visual language and navigation with the pack.
+const PanelScale = preload("res://scripts/panel_scale.gd")
 const PanelTheme = preload("res://scripts/panel_style.gd")
 const Groups = preload("res://scripts/craft_groups.gd")
 const PANEL_SIZE := Vector2(852, 594)
@@ -100,11 +101,8 @@ func release_typing() -> void:
 
 
 func fit() -> void:
-	var viewport := get_viewport().get_visible_rect().size
-	var factor := minf(viewport.x / 970.0, viewport.y / 700.0)
-	_veil.size = viewport
-	_panel.scale = Vector2.ONE * factor
-	_panel.position = (viewport - PANEL_SIZE * factor) * 0.5
+	_veil.size = get_viewport().get_visible_rect().size
+	PanelScale.fit(_panel, _veil.size)
 
 
 func _set_open(v: bool) -> void:

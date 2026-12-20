@@ -3,7 +3,7 @@ extends RefCounted
 const Audio = preload("res://scripts/play_audio.gd")
 const CAPACITY := 12
 
-# Each furniture key owns a stack of inventory cursor records, newest first out.
+# Loaded containers cannot be removed.
 static func has_contents(live, key: String) -> bool:
 	return live.world._inventory.kilns.has(key) or not live.world._inventory.storage.get(key, []).is_empty()
 
@@ -43,28 +43,8 @@ static func _storage(live, key: String, use: bool) -> String:
 	var inv = live.world._inventory
 	var stacks: Array = inv.storage.get(key, [])
 	var status := "  %d/%d" % [stacks.size(), CAPACITY]
-	var id: int = inv.selected_id()
-	if inv.is_creative(): return _refuse(live, use, "Switch to Survival for storage")
-	if id > 0:
-		if stacks.size() >= CAPACITY: return _refuse(live, use, "Full - empty hand to withdraw")
-		var label := "%d %s" % [inv.selected_count(), Items.item_name(id)]
-		if use:
-			stacks.append(inv.op_slot(inv.selected_index(), {}, 0))
-			inv.storage[key] = stacks
-			_done(live, key, "Stored " + label, "workshop.chest_close")
-		return "Store " + label + status
-	if stacks.is_empty(): return _refuse(live, use, "Empty - select a stack to store")
-	var top: Dictionary = stacks.back()
-	var item := int(top.id)
-	var count := int(top.count)
-	var label := "%d %s" % [count, Items.item_name(item)]
-	if use:
-		if not inv.op_slot(inv.selected_index(), {"id":item, "count":count}, 0).is_empty():
-			return _refuse(live, use, "Inventory full")
-		stacks.pop_back()
-		if stacks.is_empty(): inv.storage.erase(key)
-		_done(live, key, "Took " + label, "workshop.chest_open")
-	return "Take " + label + status
+	if use and live.world.hud != null: live.world.hud.open_chest(live, key)
+	return "Open " + Items.item_name(int(live.decor.records[key][0])) + status
 
 # Raw beef/pork and flour each cost one fuel. The last ingredient or fuel
 # may free the only output slot, so roll back rather than prechecking space.

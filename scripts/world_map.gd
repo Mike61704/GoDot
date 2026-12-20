@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const PanelScale = preload("res://scripts/panel_scale.gd")
 const PanelTheme = preload("res://scripts/panel_style.gd")
 var close_button: Button
 var card := Control.new()
@@ -47,10 +48,7 @@ func _label(text: String, x: int, y: int, font_size: int, tint: Color) -> void:
 	card.add_child(label)
 
 func _fit() -> void:
-	var v := get_viewport().get_visible_rect().size
-	var k := minf(1.4,minf(v.x/1080,v.y/650))
-	card.scale = Vector2.ONE*k
-	card.position = (v-card.size*k)/2
+	PanelScale.fit(card, get_viewport().get_visible_rect().size)
 
 func open(host: WorldRoot) -> void:
 	world = host

@@ -127,6 +127,7 @@ const PINK = "ec8ed5"
 const BLUE = "395595"
 const SIDES = [-1,1]
 var parts := []
+var static_fire := true
 
 func b(x,y,z,w,h,d,color,rot := Basis.IDENTITY) -> void:
 	parts.append([Transform3D(rot*Basis.from_scale(Vector3(w,h,d)),Vector3(x,y,z)),color])
@@ -250,7 +251,7 @@ func arch(x,h,r,shared_pier := false) -> void:
 func fire() -> void:
 	ring(0,1,0,6,2,ROCK,Vector3.UP,10)
 	for s in SIDES: b(0,2,0,12,2,2,BARK,Basis(Vector3.UP,s*0.65))
-	plume(0,3,0,6,"ec5726",GOLD)
+	if static_fire: plume(0,3,0,6,"ec5726",GOLD)
 
 func tripod(h,r) -> void:
 	for i in 3:
@@ -862,7 +863,7 @@ func outfitters_and_dock(id: int) -> void:
 				for j in SIDES: beam(s*8,0,j*8,s*4,24,j*4,2,BARK)
 				beam(-7,4,s*7,5,19,s*5,1.5,OAK)
 			for i in 3: b(0,21+i*2,0,11+3*i,2,11+3*i,IRON if i%2 else SLATE)
-			plume(0,25,0,14,"ee6022",GOLD)
+			if static_fire: plume(0,25,0,14,"ee6022",GOLD)
 		1162: # Camp Wash Line
 			posts(16,23)
 			for i in range(-3,4):
@@ -1110,4 +1111,4 @@ func transport(id: int) -> void:
 					b(h*sin(a),22+i*4,h*cos(a),4,4,0.7,IVORY,Basis(Vector3.UP,a))
 			for s in SIDES: beam(6*s,8,0,3*s,17,0,0.8,BRONZE)
 			drum(0,17,0,4,3,IRON)
-			plume(0,18,0,5,GOLD,RED)
+			if static_fire: plume(0,18,0,5,GOLD,RED)

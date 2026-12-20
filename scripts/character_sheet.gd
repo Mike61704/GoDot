@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const PanelScale = preload("res://scripts/panel_scale.gd")
 const P = preload('res://scripts/player_inventory.gd')
 const PanelTheme = preload("res://scripts/panel_style.gd")
 const GOLD := PanelTheme.GOLD
@@ -37,10 +38,7 @@ func open(host) -> void:
 	paint()
 
 func fit() -> void:
-	var v := get_viewport().get_visible_rect().size
-	var k := minf(1.4,minf(v.x/1080,v.y/650))
-	card.scale = Vector2.ONE*k
-	card.position = (v-card.size*k)/2
+	PanelScale.fit(card, get_viewport().get_visible_rect().size)
 
 func close() -> void:
 	get_tree().paused = false

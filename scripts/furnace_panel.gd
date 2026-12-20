@@ -3,6 +3,7 @@ extends CanvasLayer
 
 signal closed
 
+const PanelScale = preload("res://scripts/panel_scale.gd")
 const PanelTheme = preload("res://scripts/panel_style.gd")
 const GOLD := PanelTheme.GOLD
 const IVORY := PanelTheme.IVORY
@@ -211,7 +212,4 @@ func _refresh() -> void:
 	elif not inv.has(fuel): feedback.text = "You need fuel. Choose a plank, an extra log, coal or charcoal."
 
 func _fit() -> void:
-	var v := get_viewport().get_visible_rect().size
-	var k := minf(1.4,minf(v.x/(card.size.x+20),v.y/(card.size.y+20)))
-	card.scale = Vector2.ONE*k
-	card.position = ((v-card.size*k)/2).round()
+	PanelScale.fit(card, get_viewport().get_visible_rect().size)

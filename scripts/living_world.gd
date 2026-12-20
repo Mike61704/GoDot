@@ -10,6 +10,7 @@ const WILDLIFE = [[],["robin"],["robin"],["cow","horse","sheep","pig","rabbit","
 	["deer","wolf","robin"],["wolf","deer"],["robin","pig"],["rabbit"],["rabbit"],["sheep","deer"],["wolf"]]
 const NIGHT = ["ghost","skeleton","slime","zombie","goblin","troll","giant_spider","bandit","orc","dark_knight","necromancer"]
 var world
+var door_siege = preload("res://scripts/door_siege.gd").new()
 var gen := WorldGen.new()
 var actors := {}
 var sites := {}
@@ -139,6 +140,9 @@ const CONCERT={"bard":Vector3(3,0,2),"merchant":Vector3(1,0,2),"innkeeper":Vecto
 func _ready() -> void:
 	preload('res://scripts/audio_mixer.gd').setup()
 	add_child(field)
+	var fire_mix=preload('res://scripts/fire_sound.gd').new()
+	fire_mix.name='FireMix'
+	field.add_child(fire_mix)
 	add_child(score)
 	if DisplayServer.get_name()!='headless' and AudioServer.get_driver_name()!='Dummy':score.start(false)
 	world = get_parent()
@@ -862,6 +866,8 @@ func damage(amount:int,source:String,attacker_pos:=Vector3.INF) -> void:
 	Audio.emit(field,'combat.down' if health<=0 else 'combat.hurt')
 	say("%s   −%d HP" % [source,amount])
 	if health<=0:
+		if world is WorldRoot and world.hud is GameHUD and world.hud._station!=null:
+			world.hud._close_station()
 		var lost_at:Vector3=world.player.global_position-Vector3.UP*.84
 		Packs.defeat(world._inventory,lost_at)
 		state.hunger=75.0
@@ -1111,6 +1117,7 @@ func _physics_process(dt:float) -> void:
 				a.goal = p if active else a.home
 				var heavy:bool=boss or a.kind in ['troll','orc','dark_knight','dragon']
 				var can_reach:bool=d<(1.95 if heavy else 1.65) and p.y-a.node.position.y<.85 and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP)
+				if active and not can_reach and door_siege.press(self,a,p): continue
 				if not can_reach:
 					a.erase("aim")
 					walk(a,dt,1.85 if heavy else 2.25)
@@ -1120,6 +1127,7 @@ func _physics_process(dt:float) -> void:
 					damage(4 if boss else (3 if heavy else 2),a.kind.capitalize(),a.node.position)
 					a.attack = clock+(2.1 if heavy else 1.6)
 
+	door_siege.finish_tick(self)
 	if score.road:
 		score.mix(dt,threat,night,musician)
 		if world is WorldRoot:field.listen(self,p,night)

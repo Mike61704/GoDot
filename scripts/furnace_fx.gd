@@ -45,6 +45,7 @@ func _build(chimney_y: float) -> void:
 	_time = float(get_instance_id() % 997) * 0.01
 	_process(0.0)
 	_add_smoke(chimney_y)
+	preload('res://scripts/fire_sound.gd').attach(self,_glow.position,5.5)
 
 
 func _process(delta: float) -> void:

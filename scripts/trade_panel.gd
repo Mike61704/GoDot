@@ -1,6 +1,7 @@
 extends CanvasLayer
 
 
+const PanelScale = preload("res://scripts/panel_scale.gd")
 const GOLD := Color("f4ce80")
 const PAPER := Color("f1e9d7")
 const MUTED := Color("aac2cc")
@@ -70,10 +71,7 @@ func show_shop(host,a:Dictionary) -> void:
 	draw_shop()
 
 func fit() -> void:
-	var viewport := get_viewport().get_visible_rect().size
-	var factor := minf(1.25,minf(viewport.x/980,viewport.y/660))
-	card.scale = Vector2.ONE*factor
-	card.position = (viewport-card.size*factor)*.5
+	PanelScale.fit(card, get_viewport().get_visible_rect().size)
 
 func close() -> void:
 	get_tree().paused = false

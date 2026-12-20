@@ -40,7 +40,11 @@ func run():
 		print('CAPTURE_OK res://artifacts/bastion.png')
 	for id in [734,735]:
 		var item:MeshInstance3D=d.pieces[str(points[ids.find(id)])]
-		assert(item.mesh.get_surface_count()==2 and item.mesh.surface_get_material(1).emission_enabled,'Dark lamp glass or fire')
+		if id==735:
+			assert(item.mesh.get_surface_count()==2 and item.mesh.surface_get_material(1).emission_enabled,'Dark lamp glass')
+		else:
+			var flame=item.get_node('OpenFlames')
+			assert(flame.visible and flame.mesh.surface_get_material(0).shader==preload('res://scripts/open_flames.gdshader'),'Missing animated fireplace')
 		if id==734:
 			var light:=item.find_children('*','OmniLight3D',true,false)[0] as OmniLight3D
 			var initial:=light.light_energy

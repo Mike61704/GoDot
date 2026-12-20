@@ -47,6 +47,13 @@ static func _blocked(live,item:MeshInstance3D,data:Array) -> bool:
 	var box := item.mesh.get_aabb()
 	var feet:Vector3 = live.world.player.global_position-Vector3.UP*.84
 	var player := AABB(feet-Vector3(.34,0,.34),Vector3(.68,1.8,.68))
+	# A crowd cannot lock the player in. Only reject a final pose that
+	# would embed the player in the leaf; gates and bridges still sweep.
+	if int(data[0]) in [500,501,595]:
+		var size:=box.size*.98
+		if int(data[0])!=595: size.z=.09
+		var panel:=AABB(box.get_center()-size*.5,size)
+		return (_pose(data,float(not _open(data)))*panel).intersects(player)
 	var probe:=PhysicsShapeQueryParameters3D.new()
 	probe.shape=BoxShape3D.new()
 	probe.shape.size=box.size*.95

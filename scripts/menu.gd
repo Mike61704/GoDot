@@ -1,6 +1,7 @@
 class_name GameMenu
 extends Control
 ## Live valley and responsive title, world picker and settings.
+const PanelScale = preload("res://scripts/panel_scale.gd")
 const WORLD_SCENE := "res://scenes/world.tscn"
 const VERSION_STRING := "VoxelCraft   /   Development build"
 
@@ -279,6 +280,10 @@ func _build_layout() -> void:
 	_fit()
 
 func _fit() -> void:
+	if card.visible:
+		# The settings and world cards are centered inside the wider title stage.
+		PanelScale.fit(stage, size, card.size)
+		return
 	var factor := minf(size.x / stage.size.x, size.y / stage.size.y)
 	stage.scale = Vector2.ONE * factor
 	stage.position = (size-stage.size*factor)*.5
@@ -511,6 +516,7 @@ func _view(home: bool, worlds: bool) -> void:
 	stage.get_node("VersionLabel").visible = home
 	main_box.visible = home
 	card.visible = not home
+	_fit()
 	for child in pages.get_children():
 		child.visible = (child == single_panel) == worlds
 	_switch(false)

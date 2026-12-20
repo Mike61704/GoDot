@@ -21,6 +21,8 @@ func prop(id:int,p:Vector3,yaw:=0.0,solid:=false) -> MeshInstance3D:
 	add_child(item)
 	item.position = p
 	item.rotation.y = yaw
+	preload('res://scripts/open_flames.gd').mount(item,id)
+	preload('res://scripts/candle_fx.gd').mount(item,id)
 	if solid:
 		var box := item.mesh.get_aabb()
 		collider(item,box.get_center(),box.size*.96)

@@ -1,0 +1,142 @@
+extends CanvasLayer
+
+signal closed
+
+const PanelTheme = preload("res://scripts/panel_style.gd")
+
+const Store = preload("res://scripts/chest_store.gd")
+const GOLD := PanelTheme.GOLD
+const SOFT := PanelTheme.SOFT
+
+var live
+var key: String
+var hud
+var inv: PlayerInventory
+var cells: Array[Dictionary] = []
+var source: Dictionary = {}
+var preview: Dictionary
+var status: Label
+var hover: Label
+var usage: Label
+var card := Control.new()
+
+func open(host, storage_key: String) -> void:
+	live = host
+	key = storage_key
+	hud = get_parent()
+	inv = live.world._inventory
+	layer = 85
+	var veil := ColorRect.new()
+	veil.color = PanelTheme.VEIL
+	veil.mouse_force_pass_scroll_events = false
+	add_child(veil)
+	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(card)
+	card.size = Vector2(852,594)
+	card.mouse_force_pass_scroll_events = false
+	get_viewport().size_changed.connect(_fit)
+	get_window().focus_exited.connect(_cancel)
+	_fit()
+	PanelTheme.frame(card)
+	PanelTheme.nav(card,"Esc   Close",closed.emit,719,106,"Close")
+
+	_label("Storage",28,12,31,PanelTheme.IVORY)
+	_label("CHEST",30,98,18,GOLD)
+	usage = _label("",138,98,17,SOFT)
+	PanelTheme.strip(card,232,88,1,414,PanelTheme.LINE)
+	_label("BACKPACK",254,98,18,GOLD)
+	_label("HOTBAR",254,372,18,GOLD)
+	_label("1 - 9",780,372,17,SOFT)
+	for i in Store.CAPACITY:
+		_slot(true,i,Vector2(30+64*(i%3),141+70*floori(i/3.0)))
+	for i in Store.CARRY:
+		var y := 412 if i < 9 else 141+70*floori((i-9)/9.0)
+		_slot(false,i,Vector2(254+64*(i%9),y))
+	hover = _label("",254,490,18,PanelTheme.IVORY)
+	status = _label("",30,550,18,SOFT)
+	preview = hud._slot_widget(card,Vector2.ZERO,54)
+	preview.bg.hide()
+	preview.lbl.add_theme_font_size_override("font_size",17)
+	_refresh()
+
+func _fit() -> void:
+	var viewport := get_viewport().get_visible_rect().size
+	var factor := minf(viewport.x/970, viewport.y/700)
+	card.scale = Vector2.ONE * factor
+	card.position = (viewport - card.size * factor) * .5
+
+func _label(text: String, x: int, y: int, font_size: int, tint: Color) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.position = Vector2(x,y)
+	label.add_theme_font_size_override("font_size",font_size)
+	label.add_theme_color_override("font_color",tint)
+	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(label)
+	return label
+
+func _slot(chest: bool, index: int, pos: Vector2) -> void:
+	var cell: Dictionary = hud._slot_widget(card,pos,58)
+	cell.chest = chest
+	cell.index = index
+	cell.bg.name = ("Chest" if chest else "Bag") + str(index)
+	cell.bg.color = Color("28474d") if not chest and index < 9 else Color("1b3039")
+	cell.lbl.add_theme_font_size_override("font_size",18)
+	cell.sel.get_theme_stylebox("panel").border_color = GOLD
+	cells.append(cell)
+
+func _refresh() -> void:
+	var chest := Store.slots(live,key)
+	var bag := inv.snapshot_slots()
+	usage.text = "%d / %d" % [chest.size()-chest.count({}), chest.size()]
+	for cell in cells:
+		cell.stack = chest[cell.index] if cell.chest else bag[cell.index]
+		hud._inv_paint_slot(cell,cell.stack,false)
+	if inv.is_creative():
+		status.text = "Creative: read-only. Switch to Survival to move items."
+	else:
+		status.text = "Drag a stack to move or swap it.     Shift + click to move it across."
+
+func _at(point: Vector2) -> Dictionary:
+	for cell in cells:
+		if cell.bg.get_rect().has_point(point): return cell
+	return {}
+
+# A drag is only a preview. Never remove an item from its owner on press.
+func _cancel() -> void:
+	source = {}
+	hud._inv_paint_slot(preview,{},false)
+
+func _move(to_chest: bool, dest: int) -> void:
+	var moved := Store.transfer(live,key,source.chest,source.index,to_chest,dest)
+	_cancel()
+	_refresh()
+	if not moved:
+		status.text = "No room in that slot." if dest >= 0 else "Not enough room for this stack."
+
+func _input(event: InputEvent) -> void:
+	if not visible or not event is InputEventMouse: return
+	var point: Vector2 = card.get_global_transform_with_canvas().affine_inverse() * event.position
+	var cell := _at(point)
+	if event is InputEventMouseButton and event.button_index == MOUSE_BUTTON_LEFT:
+		if not inv.is_creative(): _click(event,cell)
+	preview.sw.position = point + Vector2(8,8)
+	preview.lbl.position = point + Vector2(0,26)
+	for w in cells:
+		w.sel.visible = is_same(w,cell) or is_same(w,source)
+	var id := int(cell.get("stack",{}).get("id",0))
+	hover.text = PlayerInventory.item_name(id).capitalize() if id else ""
+
+func _click(event: InputEventMouseButton, cell: Dictionary) -> void:
+	if event.pressed:
+		if cell.is_empty() or cell.stack.is_empty(): return
+		source = cell
+		if event.shift_pressed:
+			_move(not cell.chest,-1)
+		else:
+			hud._inv_paint_slot(preview,cell.stack,false)
+	elif not source.is_empty():
+		if cell.is_empty() or is_same(cell,source):
+			_cancel()
+		else:
+			_move(cell.chest,cell.index)

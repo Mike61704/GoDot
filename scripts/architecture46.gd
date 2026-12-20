@@ -125,7 +125,11 @@ static func catalog() -> Dictionary:
 	}
 
 static func model(id:int) -> Mesh:
-	if id in cache: return cache[id]
+	if not cache.has(id) and id >= 800 and id <= 899:
+		cache[id] = bake(id)
+	return cache.get(id)
+
+static func bake(id:int, static_fire := true) -> Mesh:
 	if id < 800 or id > 899: return null
 	var m := new()
 	m.build.surface.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -139,14 +143,13 @@ static func model(id:int) -> Mesh:
 	elif id < 876: m.window(id-866)
 	elif id < 884: m.truss(id-876)
 	elif id < 892: m.rail(id-884)
-	else: m.crown(id-892)
+	else: m.crown(id-892, static_fire)
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = .88
 	m.build.surface.set_material(mat)
 	m.build.surface.index()
-	cache[id] = m.build.surface.commit()
-	return cache[id]
+	return m.build.surface.commit()
 
 func box(x:float,y:float,z:float,w:float,h:float,d:float,color:String) -> void:
 	build.box(Vector3(x,y+h*.5,z)/24,Vector3(w,h,d)/24,color)
@@ -508,7 +511,7 @@ func rail(k:int) -> void:
 				for j in 6: box(j*3-7.5,1+i*2,1 if (i+j)%2 else -1,3,1.8,2,STOCK[0][(i+j)%3])
 			for j in 5: box(j*3-6,0,0,1,19,2,BEAM)
 
-func crown(k:int) -> void:
+func crown(k:int, static_fire := true) -> void:
 	if k==7:
 		for i in 6:
 			box(0,4*i,0,23-4*i,3,6,STOCK[4][i%3])
@@ -553,7 +556,8 @@ func crown(k:int) -> void:
 					box(i,13,6*side,1,7,1,IRON)
 					box(6*side,13,i,1,7,1,IRON)
 			box(0,19,0,14,1,14,IRON)
-			for i in 5: box(0,18+i,0,10-i*2,1,10-i*2,"eb652b" if i%2 else GOLD)
+			if static_fire:
+				for i in 5: box(0,18+i,0,10-i*2,1,10-i*2,"eb652b" if i%2 else GOLD)
 		6:
 			box(0,4,0,4,17,4,IRON)
 			for side in SIDES:

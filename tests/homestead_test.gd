@@ -3,6 +3,8 @@ extends SceneTree
 
 class BenchHUD:
 	var opens := 0
+	var chest_key := ''
+	func open_chest(_live,key): chest_key=key
 	var furnace_key := ''
 	func open_furnace(_live,key): furnace_key=key
 	func _toggle_craft(): opens += 1
@@ -30,9 +32,12 @@ func _initialize():
 	inv.add(2, 6)
 	inv.select_slot(1)
 	inv.op_slot(1, {"id":2, "count":3}, 0)
-	assert("Store" in home.hint(live, "a", false))
+	var store=preload("res://scripts/chest_store.gd")
+	assert("Open" in home.hint(live, "a", false))
 	assert(live.saves == 0 and inv.count_of(2) == 9)
 	home.hint(live, "a", true)
+	assert(live.world.hud.chest_key=='a' and inv.count_of(2)==9)
+	assert(store.transfer(live,'a',false,1,true,0))
 	assert(inv.selected_id() == 0 and inv.count_of(2) == 6)
 	assert(home.has_contents(live, "a") and not home.has_contents(live, "b"))
 	var data: Dictionary = JSON.parse_string(JSON.stringify(inv.save_data()))
@@ -43,6 +48,7 @@ func _initialize():
 	home.hint(live, "b", true)
 	assert(live.saves == 1 and inv.count_of(2) == 6)
 	home.hint(live, "a", true)
+	assert(store.transfer(live,'a',true,0,false,1))
 	assert(inv.selected_count() == 3) # Returned to the empty hand, not another stack.
 	assert(inv.count_of(2) == 9 and not home.has_contents(live, "a"))
 	assert(live.saves == 2)
@@ -86,6 +92,10 @@ func _initialize():
 		home.hint(live, "a", true)
 		assert(live.world.hud.opens == opens + 1)
 	assert(home.hint(live, "gone", true) == "" and live.saves == 5)
+	inv.set_creative(true)
+	live.world.hud.chest_key = ''
+	home.hint(live,'b',true)
+	assert(live.world.hud.chest_key=='b' and live.saves==5,'Creative opens read-only storage')
 	inv.free()
 	print("HOMESTEAD_OK")
 	quit()

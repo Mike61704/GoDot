@@ -49,7 +49,11 @@ func run() -> void:
 	for node in village.get_children():
 		if node is MeshInstance3D: counts[node.mesh] = counts.get(node.mesh,0)+1
 	for id in [628,506,532,629,630,516,940,933,910,911,934,935,609]:
-		assert(counts.has(gear.model(id)),"Missing fitting %s" % id)
+		if id==628:
+			var forge=preload('res://scripts/open_flames.gd')._bases.get(id)
+			assert(forge!=null and counts.has(forge),'Missing animated smithy hearth')
+		else:
+			assert(counts.has(gear.model(id)),"Missing fitting %s" % id)
 	await physics_frame
 	var query := PhysicsShapeQueryParameters3D.new()
 	query.shape = CapsuleShape3D.new()

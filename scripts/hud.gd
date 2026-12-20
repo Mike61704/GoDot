@@ -51,6 +51,7 @@ var _hot_slots: Array[Dictionary] = []     # {bg:ColorRect, sw:ColorRect, lbl:La
 var _panel: ColorRect = null
 var _panel_slots: Array[Dictionary] = []   # same shape, indices 0..35 (0..8 hotbar mirror)
 var _furnace: CanvasLayer
+var _station: CanvasLayer
 var _inv_open := false
 var _held_stack: Dictionary = {}  # the "cursor stack" while panel is open
 
@@ -212,7 +213,7 @@ func _on_vp_resized() -> void:
 	if _craft != null:
 		_craft.fit()
 	_build_hotbar()
-	_hot_root.visible = _furnace == null and not _inv_open and not (_craft and _craft.is_open())
+	_hot_root.visible = _station == null and not _inv_open and not (_craft and _craft.is_open())
 	_refresh_hotbar()
 
 
@@ -613,10 +614,10 @@ func _unhandled_input(ev: InputEvent) -> void:
 	get_viewport().set_input_as_handled()
 
 func _input(ev: InputEvent) -> void:
-	if _furnace != null:
+	if _station != null:
 		if ev is InputEventKey:
 			if ev.pressed and not ev.echo and ev.keycode == KEY_ESCAPE:
-				_close_furnace()
+				_close_station()
 			get_viewport().set_input_as_handled()
 		return
 	if _craft != null and _craft.is_open():
@@ -709,7 +710,7 @@ func _to_character() -> void:
 	world._living.open_character()
 
 func _toggle_inv() -> void:
-	if _furnace != null: return
+	if _station != null: return
 	if _inv_open:
 		_close_inv()
 		return
@@ -764,7 +765,7 @@ func _close_inv() -> void:
 # refuses to close (held stack, no space) is refused too — the player
 # always lands on a defined state (Codex fix 5).
 func _toggle_craft() -> void:
-	if _craft == null or _furnace != null:
+	if _craft == null or _station != null:
 		return
 	if _craft.is_open():
 		_close_craft()
@@ -778,18 +779,33 @@ func _toggle_craft() -> void:
 
 
 func open_furnace(live, key: String) -> void:
-	if _inv == null or _furnace != null or _inv_open or _craft.is_open(): return
-	if player != null and player.inventory_open: return
+	if not _can_open_station(): return
 	_furnace = preload("res://scripts/furnace_panel.gd").new()
-	add_child(_furnace)
-	_furnace.closed.connect(_close_furnace)
-	_furnace.open(live,key)
+	_open_station(_furnace,live,key)
+
+
+func open_chest(live, key: String) -> void:
+	if not _can_open_station(): return
+	_open_station(preload("res://scripts/chest_panel.gd").new(),live,key)
+
+
+func _can_open_station() -> bool:
+	if _inv == null or _station != null or _inv_open or _craft.is_open(): return false
+	return player == null or not player.inventory_open
+
+
+func _open_station(panel, live, key: String) -> void:
+	_station = panel
+	add_child(panel)
+	panel.closed.connect(_close_station)
+	panel.open(live,key)
 	_enter_workshop()
 
 
-func _close_furnace() -> void:
-	_furnace.hide()
-	_furnace.queue_free()
+func _close_station() -> void:
+	_station.hide()
+	_station.queue_free()
+	_station = null
 	_furnace = null
 	_leave_workshop()
 

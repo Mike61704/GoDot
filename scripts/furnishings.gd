@@ -92,6 +92,8 @@ func mount(key:String) -> void:
 		smoke.color_ramp.colors=PackedColorArray([Color(.42,.4,.39,.56),Color(.8,.8,.8,0)])
 		item.add_child(smoke)
 	for body in item.find_children('*','StaticBody3D',true,false): body.set_collision_layer_value(19,true)
+	preload('res://scripts/open_flames.gd').mount(item,id)
+	preload('res://scripts/candle_fx.gd').mount(item,id)
 	pieces[key] = item
 
 func stream(p:Vector3) -> void:

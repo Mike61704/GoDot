@@ -50,7 +50,7 @@ class Model:
         for i in range(len(lo)):
             self.face([lo[i-1], hi[i-1], hi[i], lo[i]], color)
 
-    def export(self, name, parts=None):
+    def export(self, name, parts=None, material_names=None):
         data = bytearray()
         doc = dict(asset={"version":"2.0"}, scene=0, scenes=[{"nodes":[0]}],
                    nodes=[{"mesh":0, "name":name}], meshes=[{"primitives":[]}],
@@ -89,6 +89,8 @@ class Model:
                 mat = dict(baseColorFactor=rgba, metallicFactor=.45 if gleam else 0,
                            roughnessFactor=.16 if glass else .37 if gleam else .78)
                 doc["materials"].append(dict(pbrMetallicRoughness=mat, alphaMode="BLEND" if glass else "OPAQUE"))
+                if material_names and color in material_names:
+                    doc["materials"][-1]["name"] = material_names[color]
                 if color in ("fff2ac", "f78427", "ffd778"):
                     doc["materials"][-1]["emissiveFactor"] = [.68, .24, .045]
                 if color in ("ff632d", "42dbff", "65df94", "c485ff"):

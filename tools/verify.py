@@ -13,6 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "work" / "quality"
 ROUTES = {
+    "townsfolk": ("townsfolk_test:TOWNSFOLK_OK", "townsfolk_review townsfolk_variants townsfolk_market"),
     "fauna": ("fauna_test:FAUNA_OK", "fauna_review fauna_pasture"),
     # Script names and the actual success markers printed by each harness.
     "blocks": ("texture_test:TEXTURE_OK tile_edges:TILES_OK mesher_test:MESHER_OK frontier_test:FRONTIER_OK", "block_review frontier_review frontier_house fittings_review fittings_inn trades_review trades_mill trades_crops adventure_review adventure_hall adventure_grip castle_review castle_keep village_review village_square"),
@@ -24,6 +25,7 @@ ROUTES = {
     "input": ("mouse_look_test:LOOK_OK water_test:WATER_OK ui_test:UI_OK", ""),
 }
 CAPTURES = {
+    "townsfolk_review": "townsfolk", "townsfolk_variants": "townsfolk_variants", "townsfolk_market": "townsfolk_market",
     "fauna_review": "fauna", "fauna_pasture": "fauna_pasture",
     "village_review": "village", "village_square": "village_square",
     "castle_review": "castle", "castle_keep": "castle_keep",

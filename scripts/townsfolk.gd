@@ -1,0 +1,81 @@
+extends Node3D
+## Spawn with create(role, world_seed, persistent_resident_id). +Z forward.
+const ROLES := ["villager","farmer","blacksmith","merchant","guard","hunter",
+	"innkeeper","knight","healer","witch","sorcerer","bard"]
+const STYLES := ["Crop","Braid","Part","Bob","Knot"]
+const HABITS := ["watchful","nodding","foot_tap","sway","curious"]
+const SKINS := ["643928","90563e","b6724d","ce8f68","e8ad80","f4c39e"]
+const HAIRS := ["231d26","513225","924229","ce9040","e0c9a5","75727a"]
+const EYES := ["42718d","508265","73432d","433343","a57434"]
+const FABRICS := ["833745","305887","336451","693e73","99512b","306b74","4f5279","8f6a32"]
+const EDGES := ["f1ce78","f4dfc4","98cbbc","ed9672"]
+var profile: Dictionary
+var elapsed := 0.0
+var torso: Node3D
+
+
+static func create(role: String, world_seed: int, resident_id: int) -> Node3D:
+	if role not in ROLES:
+		return null
+	var actor = new()
+	var rng := RandomNumberGenerator.new()
+	rng.seed = ("%d/%d/%d" % [world_seed,resident_id,1]).hash()
+	var colors := {}
+	for key in ["Skin","Hair","Iris","Dye","Edging"]:
+		var options: Array = {"Skin":SKINS,"Hair":HAIRS,"Iris":EYES,"Dye":FABRICS,"Edging":EDGES}[key]
+		colors[key] = options[rng.randi_range(0,options.size()-1)]
+	actor.profile = {"role":role,"colors":colors,"style":STYLES[rng.randi_range(0,STYLES.size()-1)],
+		"beard":rng.randf()<.32,"habit":HABITS[rng.randi_range(0,HABITS.size()-1)],
+		"height":rng.randf_range(.93,1.07),"tempo":rng.randf_range(.75,1.25),
+		"phase":rng.randf_range(0,TAU),
+		"scarf":rng.randf()<.4,"pouch":rng.randf()<.55,"freckles":rng.randf()<.33}
+	var scene := load("res://assets/models/folk_"+role+".glb") as PackedScene
+	var model := scene.instantiate()
+	actor.add_child(model)
+	actor.torso = model.find_child("Torso",true,false)
+	var head: Node3D = actor.torso.get_node("Head")
+	for style in STYLES:
+		if style != actor.profile.style:
+			head.get_node(style).free()
+	if not actor.profile.beard:
+		head.get_node("Beard").free()
+	if not actor.profile.freckles:
+		head.get_node("Freckles").free()
+	for accessory in ["Scarf","Pouch"]:
+		if not actor.profile[accessory.to_lower()]:
+			actor.torso.get_node(accessory).free()
+	actor.scale = Vector3.ONE * float(actor.profile.height)
+	var dyed := {}
+	for part in model.find_children("*","MeshInstance3D",true,false):
+		for i in part.mesh.get_surface_count():
+			var mat: StandardMaterial3D = part.mesh.surface_get_material(i)
+			var key := mat.resource_name
+			if colors.has(key):
+				if not dyed.has(key):
+					var copy := mat.duplicate() as StandardMaterial3D
+					copy.albedo_color = Color(colors[key])
+					dyed[key] = copy
+				part.set_surface_override_material(i,dyed[key])
+	actor.pose(0)
+	return actor
+
+
+func pose(seconds: float) -> void:
+	var t: float = seconds*profile.tempo + profile.phase
+	var beat := pow(maxf(0,sin(t)),3)
+	var head := torso.get_node("Head") as Node3D
+	head.rotation = Vector3.ZERO
+	torso.rotation.y = 0
+	torso.get_node("LeftLeg/LeftShin").rotation.x = 0
+	torso.get_node("LeftArm").rotation.x = .05*sin(t*2)
+	match profile.habit:
+		"watchful": head.rotation.y = .43*sin(t)
+		"nodding": head.rotation.x = .25*beat*sin(5*t)
+		"foot_tap": torso.get_node("LeftLeg/LeftShin").rotation.x = -.18*beat*absf(sin(6*t))
+		"sway": torso.rotation.y = .12*sin(t)
+		"curious": head.rotation.z = .22*beat
+
+
+func _process(delta: float) -> void:
+	elapsed += delta
+	pose(elapsed)

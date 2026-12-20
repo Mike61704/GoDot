@@ -67,10 +67,16 @@ static func build_image() -> Image:
 	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	for id in range(1, Blocks.COUNT):
-		# Decode source PNG directly: independent of importer compression/filters.
+		# Exports remap PNGs to imported textures; source runs can decode the original.
 		var tile := Image.new()
-		var err := tile.load_png_from_buffer(FileAccess.get_file_as_bytes(SOURCES[id]))
-		assert(err == OK, "Cannot decode atlas source: %s" % SOURCES[id])
+		if FileAccess.file_exists(SOURCES[id]):
+			var err := tile.load_png_from_buffer(FileAccess.get_file_as_bytes(SOURCES[id]))
+			assert(err == OK, "Cannot decode atlas source: %s" % SOURCES[id])
+		else:
+			var texture := load(SOURCES[id]) as Texture2D
+			tile = texture.get_image()
+			if tile.is_compressed():
+				tile.decompress()
 		assert(tile.get_size() == Vector2i(TILE, TILE), "Atlas source must be 16x16")
 		tile.convert(Image.FORMAT_RGBA8)
 		img.blit_rect(tile, Rect2i(0, 0, TILE, TILE), Vector2i(id * TILE, 0))

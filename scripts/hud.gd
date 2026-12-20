@@ -337,7 +337,7 @@ func _build_panel() -> void:
 		_panel_slots.append(w)
 	_caption("Backpack",34,81,22,Color("b4ccde")).name = "Bag"
 	_caption("Reserve",520,83,18,Color("b4ccde")).name = "Reserve"
-	_groups = {"Terrain": [],"Building": [],"Fittings": [],"Trades": [],"Gear": [],"Castle": [],"Plants": [],"Tools": [],"Armor": [],"Supplies": [],"Food": []}
+	_groups = {"Terrain": [],"Building": [],"Fittings": [],"Trades": [],"Gear": [],"Castle": [],"Village": [],"Plants": [],"Tools": [],"Armor": [],"Supplies": [],"Food": []}
 	for id in range(1, Blocks.COUNT):
 		var group := "Terrain"
 		if (id >= Blocks.Id.PLANKS and id < Blocks.Id.COAL_ORE) or id >= Blocks.Id.LOG_WALL: group = "Building"
@@ -353,12 +353,13 @@ func _build_panel() -> void:
 			"trade": _groups.Trades.append(id)
 			"gear": _groups.Gear.append(id)
 			"castle": _groups.Castle.append(id)
+			"village": _groups.Village.append(id)
 			"food": _groups.Food.append(id)
 			_: _groups.Supplies.append(id)
 	for group in _groups:
 		var b := Button.new()
-		b.position = Vector2(34 + _tabs.size()*72,76)
-		b.size = Vector2(69,42)
+		b.position = Vector2(34 + _tabs.size()*66,76)
+		b.size = Vector2(64,42)
 		b.text = group
 		b.focus_mode = Control.FOCUS_NONE
 		b.add_theme_font_size_override("font_size",13)

@@ -35,6 +35,10 @@ func castle() -> bool:
 	return false
 
 
+func village() -> bool:
+	return false
+
+
 func run() -> void:
 	var icons := "--icons" in OS.get_cmdline_user_args()
 	var ids := range(250,266) + [302,303,309,310,500,501,502,503,504,505,506,507]
@@ -44,6 +48,8 @@ func run() -> void:
 		ids = range(562,586)
 	if castle():
 		ids = range(586,610)
+	if village():
+		ids = range(610,634)
 	root.size = Vector2i(256,256) if icons else Vector2i(1260,990)
 	root.transparent_bg = icons
 	root.msaa_3d = Viewport.MSAA_4X
@@ -76,6 +82,8 @@ func run() -> void:
 			title = "ARMS & ARCANA"
 		if castle():
 			title = "CASTLE & KEEP"
+		if village():
+			title = "VILLAGE & MARKET"
 		label_at("THE FRONTIER   /   "+title, Vector2(630,19),24,Color("eec588"))
 	for i in ids.size():
 		var id: int = ids[i]
@@ -86,7 +94,13 @@ func run() -> void:
 			quit(1)
 			return
 		part.rotation_degrees = Vector3(14,-24,0)
-		if castle():
+		if village():
+			part.rotation_degrees = Vector3(16,-24,0)
+			if id in [612,613,620,621,625,633]:
+				part.rotation_degrees = Vector3(35,-32,0)
+			elif id in [618,619,631]:
+				part.rotation_degrees = Vector3(6,-12,0)
+		elif castle():
 			part.rotation_degrees = Vector3(20,-28,0)
 			if id in [592,593,595,596,597,601,609]:
 				part.rotation_degrees = Vector3(8,-15,0)
@@ -156,6 +170,8 @@ func run() -> void:
 		path = "res://artifacts/adventure.png"
 	if castle():
 		path = "res://artifacts/castle.png"
+	if village():
+		path = "res://artifacts/village.png"
 	if root.get_texture().get_image().save_png(path) != OK:
 		quit(1)
 		return

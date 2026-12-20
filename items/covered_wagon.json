@@ -1,0 +1,10 @@
+{
+  "id": 622,
+  "name": "Covered Wagon",
+  "category": "village",
+  "stack": 64,
+  "icon": "res://assets/icons/covered_wagon.png",
+  "props": {
+    "display_mesh": true
+  }
+}

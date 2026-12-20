@@ -1,0 +1,10 @@
+{
+  "id": 626,
+  "name": "Hay Rack",
+  "category": "village",
+  "stack": 64,
+  "icon": "res://assets/icons/hay_rack.png",
+  "props": {
+    "display_mesh": true
+  }
+}

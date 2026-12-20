@@ -1,0 +1,10 @@
+{
+  "id": 633,
+  "name": "Mill Sluice",
+  "category": "village",
+  "stack": 64,
+  "icon": "res://assets/icons/mill_sluice.png",
+  "props": {
+    "display_mesh": true
+  }
+}

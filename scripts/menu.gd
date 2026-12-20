@@ -61,6 +61,10 @@ func _ready() -> void:
 	_build_single_player()
 	_build_settings()
 	_build_sfx()
+	if DisplayServer.get_name()!='headless' and AudioServer.get_driver_name()!='Dummy':
+		var score:=preload('res://scripts/frontier_score.gd').new()
+		add_child(score)
+		score.start(true)
 	show_main()
 	ready_built = true
 

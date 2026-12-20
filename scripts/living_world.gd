@@ -119,7 +119,11 @@ func recover_mana(dt:float) -> void:
 	mana = minf(max_mana,mana + (dt-wait)*4)
 	mana_dirty = true
 
+var score:=preload('res://scripts/frontier_score.gd').new()
+const CONCERT={"bard":Vector3(3,0,2),"merchant":Vector3(1,0,2),"innkeeper":Vector3(5,0,2),"farmer":Vector3(2,0,3)}
 func _ready() -> void:
+	add_child(score)
+	if DisplayServer.get_name()!='headless' and AudioServer.get_driver_name()!='Dummy':score.start(false)
 	world = get_parent()
 	gen._setup(world._cfg_seed)
 	path = world._seed_save_dir().path_join("living.json")
@@ -594,13 +598,20 @@ func resident(a:Dictionary,dt:float) -> void:
 					walk(a,dt,4)
 					return
 				target = a.square+Vector3(18*sin(t*TAU*5),0,0)
+			elif t>.59 and t<.76 and a.kind in CONCERT:
+				target=a.square+CONCERT[a.kind]
+				if pos.distance_to(target)<.46:
+					var facing:Vector3=a.square+CONCERT.bard-pos
+					node.rotation.y=PI if a.kind=="bard" else atan2(facing.x,facing.z)
+					node.rotation.z=0
+					return
 			elif t>.56:
 				target = a.square+Vector3(JOBS.find(a.kind)-4,0,1)
 			elif a.kind=="farmer":
 				target.z += 4+3*sin(t*TAU*10)
 			# Between shifts, visit the street and return to the stall. Offset
 			# departures by identity so the square never moves in lockstep.
-			if not guard and a.kind!="farmer" and clock>0:
+			if not guard and a.kind!="farmer" and clock>0 and not (t>.59 and t<.76 and a.kind in CONCERT):
 				var beat := fposmod(clock+posmod(a.key.hash(),14),14.0)
 				if beat<7:
 					target.x += 2.5 if target.x<=a.square.x else -2.5
@@ -788,9 +799,16 @@ func _physics_process(dt:float) -> void:
 		populate(p)
 		wilderness(p,night)
 
+	var musician:Node3D=null
+	var threat:=false
 	for a in actors.values():
 		if not actors.has(a.key): continue
 		var d:float = a.node.position.distance_to(p)
+		if a.kind=="bard" and d<24 and not a.sleeping and a.node.task<0 and a.routine=="work" and a.node.position.distance_to(a.goal)<.55:
+			musician=a.node
+		if a.kind=="guard" and d<20 and alarms.get(a.village,0)>clock:threat=true
+		if a.group in ["enemy","boss"] and d<(9 if a.group=="boss" else 16) and absf(a.node.position.y-p.y)<4:
+			if unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):threat=true
 		if d>60 and a.group!="town": continue
 		if a.group in ["animal","town"]:
 			var linger:bool = d<=HeadGlance.RANGE and Vector2(world.player.velocity.x,world.player.velocity.z).length()<1.2
@@ -809,6 +827,7 @@ func _physics_process(dt:float) -> void:
 					damage(4 if boss else 2,a.kind.capitalize())
 					a.attack = clock+1.6
 				elif d>=1.65: walk(a,dt,2.25)
+	if score.road:score.mix(dt,threat,night,musician)
 	for village in homes.values(): village.tick(dt,world._time,p)
 	label.visible = world.player.captured()
 	var prompt := interact(p,false)

@@ -9,9 +9,9 @@ func merchant(inv:PlayerInventory,key:String,role:String,day:int) -> Dictionary:
 	if int(shop.day)!=day:
 		shop.day = day
 		shop.stock = {}
-		for id in data.shops[role]:
-			var code := str(int(id))
-			shop.stock[code] = int(data.goods[code].stock)
+	for id in data.shops[role]:
+		var code := str(int(id))
+		if not shop.stock.has(code): shop.stock[code] = int(data.goods[code].stock)
 	return shop
 
 func price(shop:Dictionary,id:int,buy:bool) -> int:

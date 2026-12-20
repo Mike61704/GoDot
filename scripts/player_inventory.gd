@@ -56,6 +56,48 @@ func _path() -> String:
 var _slots: Array[Dictionary] = []
 var _selected := 0
 var _creative := false
+var equipped := {}
+const SLOTS := ["head","chest","legs","feet","weapon","shield","neck","ring1","ring2","cloak"]
+const TIERS := ["Common","Uncommon","Rare","Epic","Legendary","Mythic"]
+const TINT := ["f5eedb","83d798","85bfff","d39cfa","ffb45f","ff7570"]
+
+static func tier(id:int) -> int:
+	if id==582: return 5
+	if id in [583,584,585,204,110] or id in range(262,266): return 4
+	if id in [574,575,576,203,109,635] or id in range(258,262): return 3
+	if id in [202,108,570,571,634,636] or id in range(254,258): return 2
+	return 1 if id>=250 or id in [201,205,107] else 0
+
+func gear_slot(id:int) -> String:
+	if id in range(250,266): return Items.prop(id,"armor",{}).get("slot","")
+	if id in [568,569,570,583]: return "shield"
+	if id in [634,635]: return "ring2" if equipped.has("ring1") else "ring1"
+	if id==636: return "cloak"
+	if id==585: return "neck"
+	if id in range(200,206) or id in range(106,111) or id in range(562,568) or id in [571,574,575,576,582,584]: return "weapon"
+	return ""
+
+func compatible(slot:String,id:int) -> bool:
+	return slot in SLOTS and (slot==gear_slot(id) or (slot in ["ring1","ring2"] and id in [634,635]))
+
+func wear(slot:String,id:int) -> bool:
+	var old := int(equipped.get(slot,0))
+	if _creative or old==id or slot not in SLOTS: return false
+	var before := _slots.duplicate(true)
+	if id!=0 and (not compatible(slot,id) or not remove(id)): return false
+	if old and add(old)!=1:
+		_slots.assign(before)
+		return false
+	if id: equipped[slot] = id
+	else: equipped.erase(slot)
+	_dirty = true
+	return true
+
+func active_item() -> int:
+	var hand := selected_id()
+	return int(equipped.get("weapon",0)) if hand==0 and not _creative else hand
+
+
 # Unassigned Creative slots mirror the player's normal hotbar until customized.
 var _picks := {}
 var garden := {}
@@ -393,12 +435,17 @@ func save_data() -> Dictionary:
 			slots_out.append({"i": i, "id": int(s["id"]), "n": int(s["count"])})
 	# M13l-F (t_0bc69b33): payload v2 -- slot id 15 is PLANKS now. v1 payloads
 	# (torch era) stored the torch as block id 15; load_data remaps ONLY v1.
-	return {"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(),"coins":coins.duplicate(true),
+	return {"equipped":equipped.duplicate(),"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(),"coins":coins.duplicate(true),
 		"v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate(), "garden": garden.duplicate(true)}
 
 
 func load_data(d: Dictionary) -> void:
 	_reset_slots()
+	equipped.clear()
+	if d.get("equipped") is Dictionary:
+		for slot in SLOTS:
+			var gear_id := int(d.equipped.get(slot,0))
+			if compatible(slot,gear_id): equipped[slot] = gear_id
 	gold = maxi(0,int(d.get("gold",0)))
 	shops = d.shops.duplicate(true) if d.get("shops") is Dictionary else {}
 	rewards = d.rewards.duplicate() if d.get("rewards") is Dictionary else {}

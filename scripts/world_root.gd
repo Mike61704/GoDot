@@ -784,7 +784,7 @@ func _m9_tick(delta: float) -> void:
 		_arm_view.tick_swing(delta, hspeed, _swing.is_swinging())
 		# M13l: show the held torch (+ warm light) iff the selected item is a torch.
 		if _inventory != null and _arm_view.has_method("set_held_item"):
-			_arm_view.set_held_item(_inventory.selected_id())
+			_arm_view.set_held_item(_inventory.active_item())
 	# 2) Hold-to-mine: accumulate while LMB is held and a block is aimed.
 	var held: bool = _lmb_held and player.captured()
 	# M10: creative = NO hold-timer; every physics frame with LMB held

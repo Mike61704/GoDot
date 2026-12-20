@@ -326,7 +326,11 @@ func _physics_process(delta: float) -> void:
 		view_yaw -= lx * LOOK_KEY_RATE * delta
 		view_pitch = clampf(view_pitch + ly * LOOK_KEY_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
 	_poll_pointer()
-	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"), Input.is_key_pressed(Bindings.key("dive")))
+	var running := Input.is_action_pressed("sprint") and (s!=0 or f!=0)
+	var host := get_parent()
+	if host is WorldRoot and is_instance_valid(host._living):
+		running = host._living.can_sprint(running,delta)
+	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), running, Input.is_key_pressed(Bindings.key("dive")))
 
 
 func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump: bool = false, sprint: bool = false, dive: bool = false) -> void:

@@ -33,9 +33,62 @@ var health := 20
 var level := 1
 var xp := 0
 var max_health: int:
-	get: return 20 + 2 * (level - 1)
+	get: return 20 + 2 * (level - 1) + 3*int(stats.Vitality)
 var threshold: int:
 	get: return 100 + 25 * (level - 1)
+
+var stats := {"Strength":0,"Vitality":0,"Intelligence":0,"Dexterity":0,"Endurance":0}
+var stamina := 100.0
+var winded := false
+var max_stamina:int:
+	get: return 100 + 10*int(stats.Endurance)
+
+func can_sprint(request:bool,dt:float) -> bool:
+	if world._inventory.is_creative(): return request
+	if request and not winded:
+		stamina = maxf(0,stamina - 12*dt)
+		winded = stamina<=0
+		return not winded
+	stamina = minf(max_stamina,stamina+16*dt)
+	if stamina>=25: winded = false
+	return false
+
+var max_mana:int:
+	get: return 100 + 10*int(stats.Intelligence) + 15*bonus(635) + 10*bonus(585)
+
+func bonus(id:int) -> int:
+	return world._inventory.equipped.values().count(id)
+
+func points() -> int:
+	var left := (level-1)*3
+	for value in stats.values(): left -= int(value)
+	return left
+
+func allocate(key:String) -> bool:
+	if world._inventory.is_creative() or not stats.has(key) or points()<=0: return false
+	stats[key] += 1
+	save()
+	return true
+
+func armor_rating() -> int:
+	var rating := 0
+	var worn:Dictionary = world._inventory.equipped
+	for slot in ["head","chest","legs","feet"]:
+		rating += int(Items.prop(int(worn.get(slot,0)),"armor",{}).get("points",0))
+	if worn.has("shield"): rating += 3
+	return rating + 2*bonus(636)
+
+func resist(magic:=false) -> int:
+	if magic: return mini(75,stats.Intelligence*2+bonus(585)*12+bonus(583)*15)
+	return mini(75,armor_rating()*3+stats.Endurance*3)
+
+func attack_power(id:int) -> int:
+	if id in [574,575,576,584]: return 10+stats.Intelligence
+	if id in [205,571]: return 6+stats.Dexterity+int(id==571)*2
+	var base := 3
+	if world._inventory.gear_slot(id)=="weapon": base = 5 + PlayerInventory.tier(id)
+	elif "pickaxe" in PlayerInventory.item_name(id).to_lower(): base = 7
+	return base+stats.Strength+2*bonus(634)
 
 func gain_xp(amount:int) -> void:
 	if amount <= 0 or world._inventory.is_creative(): return
@@ -60,10 +113,10 @@ func spend_mana(cost:int) -> bool:
 	return true
 
 func recover_mana(dt:float) -> void:
-	if mana >= 100 or dt <= 0: return
+	if mana >= max_mana or dt <= 0: return
 	var wait := minf(dt,regen_delay)
 	regen_delay -= wait
-	mana = minf(100,mana + (dt-wait)*4)
+	mana = minf(max_mana,mana + (dt-wait)*4)
 	mana_dirty = true
 
 func _ready() -> void:
@@ -77,8 +130,10 @@ func _ready() -> void:
 	decor.setup(world,state)
 	level = clampi(int(state.get("level",1)),1,1000000)
 	xp = clampi(int(state.get("xp",0)),0,threshold-1)
+	if state.get("stats") is Dictionary:
+		for key in stats: stats[key] = clampi(int(state.stats.get(key,0)),0,points())
 	health = clampi(int(state.get("health",20)),1,max_health)
-	mana = clampf(float(state.get("mana",100)),0,100)
+	mana = clampf(float(state.get("mana",100)),0,max_mana)
 	regen_delay = clampf(float(state.get("regen_delay",0)),0,3)
 	var canvas := CanvasLayer.new()
 	canvas.name = "Status"
@@ -99,6 +154,7 @@ func _ready() -> void:
 	label.add_theme_constant_override("outline_size",5)
 
 func save() -> void:
+	state.stats = stats.duplicate()
 	state.mana = mana
 	state.regen_delay = regen_delay
 	state.level = level
@@ -500,12 +556,20 @@ func interact(p:Vector3,use:bool) -> String:
 	return bind+"   Trade with "+title
 
 func _unhandled_key_input(event:InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key("character") and world.player.captured():
+		get_viewport().set_input_as_handled()
+		var panel = preload("res://scripts/character_sheet.gd").new()
+		panel.name = "CharacterSheet"
+		add_child(panel)
+		panel.open(self)
+		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key("interact") and world.player.captured():
 		interact(world.player.global_position-Vector3.UP*.85,true)
 
 func damage(amount:int,source:String) -> void:
 	if clock<hurt_until or world._inventory.is_creative(): return
 	hurt_until = clock+1.3
+	amount = maxi(1,roundi(amount*(100-resist(source.to_lower() in ["ghost","necromancer","dragon"]))/100.0))
 	health -= amount
 	say("%s   −%d HP" % [source,amount])
 	if health<=0:
@@ -541,7 +605,8 @@ func hunt(a:Dictionary,target:Dictionary) -> void:
 		a.attack = clock+1
 
 func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
-	var best := minf(4,reach)
+	var id:int = world._inventory.active_item()
+	var best := minf(16 if id in [205,571] else 4,reach)
 	var picked := {}
 	var eye := cam.global_position
 	var dir := -cam.global_basis.z
@@ -554,13 +619,14 @@ func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 			picked = a
 	if picked.is_empty(): return false
 	if struck:
-		var weapon := PlayerInventory.item_name(world._inventory.selected_id()).to_lower()
-		var power := 7 if "sword" in weapon or "axe" in weapon else 3
-		if world._inventory.selected_id() in [574,575,576]:
+		var power := attack_power(id)
+		if id in [205,571] and not world._inventory.is_creative() and not world._inventory.remove(206):
+			say("Need an arrow")
+			return true
+		if id in [574,575,576,584]:
 			if not world._inventory.is_creative() and not spend_mana(25):
 				say("Need 25 mana")
 				return true
-			power = 10
 		hit(picked,power,true)
 		if picked.hp>0: say("%s   %d HP" % [picked.kind.capitalize(),picked.hp])
 	return true

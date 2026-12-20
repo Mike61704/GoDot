@@ -18,7 +18,7 @@ func layout() -> void:
 
 func refresh(live) -> void:
 	visible = live.label.visible and not live.world._inventory.is_creative()
-	var values := [live.level,live.health,live.max_health,int(live.mana),live.xp,live.threshold]
+	var values := [live.level,live.health,live.max_health,int(live.mana),live.xp,live.threshold,live.max_mana,int(live.stamina),live.max_stamina]
 	if values != last:
 		last = values
 		queue_redraw()
@@ -36,11 +36,14 @@ func _draw() -> void:
 	draw_polyline(crest,GOLD,2)
 	text(22,31,"LV",12,GOLD)
 	draw_string(ThemeDB.fallback_font,Vector2(11,54),str(last[0]),HORIZONTAL_ALIGNMENT_CENTER,42,19,Color.WHITE)
+	if last[7]<last[8]:
+		draw_rect(Rect2(0,88,254,8),INK)
+		draw_rect(Rect2(2,90,250.0*last[7]/last[8],4),Color('80cd98'))
 	for i in 3:
 		var y := 10+i*23
 		var tint:Color = [Color("c94848"),Color("418fce"),GOLD][i]
 		var n:int = [last[1],last[3],last[4]][i]
-		var cap:int = [last[2],100,last[5]][i]
+		var cap:int = [last[2],last[6],last[5]][i]
 		text(64,y+14,["HP","MP","XP"][i],12,tint.lightened(.4))
 		draw_rect(Rect2(89,y+5,87,9),INK)
 		var fill := 87.0*n/cap

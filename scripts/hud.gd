@@ -392,6 +392,12 @@ func _hover_item() -> void:
 		elif idx < 36: id = _inv.grid_display()[idx-9].id
 		else: id = _inv.armor_display()[idx-36].id
 	_hover.text = PlayerInventory.item_name(id).capitalize() if id > 0 else ""
+	if id > 0 and _inv.gear_slot(id) != "":
+		var rank := PlayerInventory.tier(id)
+		_hover.text += "  /  "+PlayerInventory.TIERS[rank]
+		_hover.add_theme_color_override("font_color",Color(PlayerInventory.TINT[rank]))
+	else:
+		_hover.remove_theme_color_override("font_color")
 
 
 

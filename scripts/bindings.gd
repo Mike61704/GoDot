@@ -8,7 +8,7 @@ const ACTIONS := {
 	"jump": ["Jump / swim up", KEY_SPACE], "sprint": ["Sprint", KEY_SHIFT],
 	"dive": ["Dive", KEY_CTRL], "inventory": ["Inventory / catalog", KEY_E],
 	"creative": ["Toggle Creative", KEY_G], "torch": ["Toggle torch", KEY_T],
-	"interact": ["Trade / open chest", KEY_F],
+	"interact": ["Trade / open chest", KEY_F], "character": ["Character", KEY_C],
 	"debug": ["Debug overlay", KEY_F3], "pointer": ["Mouse look mode", KEY_F8],
 }
 const RESERVED := [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN,

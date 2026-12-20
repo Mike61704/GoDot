@@ -20,6 +20,7 @@ ROUTES = {
     "blocks": ("texture_test:TEXTURE_OK tile_edges:TILES_OK mesher_test:MESHER_OK frontier_test:FRONTIER_OK", "block_review frontier_review frontier_house fittings_review fittings_inn trades_review trades_mill trades_crops adventure_review adventure_hall adventure_grip castle_review castle_keep village_review village_square"),
     "tools": ("arm_test:ARM_OK grip_test:GRIP_OK torch_probe:TORCH_PROBE_OK inventory_test:INV_OK", "tool_catalog grip_capture"),
     "mining": ("mining_probe:MINING_PROBE_RESULT mining_clock_test:HOLD_OK inventory_test:INV_OK", "mining_capture"),
+    "character": ("character_test:CHARACTER_OK gear_test:GEAR_OK", "gear_review"),
     "economy": ("economy_test:ECONOMY_OK", "economy_review"),
     "realms": ("guild_test:GUILD_OK hearth_test:HEARTH_OK realms_test:REALMS_OK realms_boot:REALMBOOT_OK", "realms_review hearth_review guild_review"),
     "world": ("worldgen_test:WORLDGEN_OK landscape_test:LANDSCAPE_OK landscape_stream:LANDSTREAM_OK ore_test:ORE_OK garden_test:GARDEN_OK mesher_test:MESHER_OK leaf_probe:LEAFSOLID_OK", "grove_capture landscape_map landscape_views"),
@@ -28,6 +29,7 @@ ROUTES = {
     "input": ("mouse_look_test:LOOK_OK water_test:WATER_OK ui_test:UI_OK", ""),
 }
 CAPTURES = {
+    "gear_review": "gear_577 gear_1280 gear_1920",
     "economy_review": "economy",
     "guild_review": "guild",
     "hearth_review": "hearth",
@@ -89,7 +91,7 @@ def inspect_log(text, marker, importing=False):
     return success
 
 
-def run(exe, project, report, name, marker="", visual=False):
+def run(exe, project, report, name, marker="", visual=False, silent=False):
     log = report / (name + ".log")
     cmd = [str(exe), "--path", str(project), "--log-file", str(report / (name + ".engine.log"))]
     if not visual:
@@ -100,6 +102,8 @@ def run(exe, project, report, name, marker="", visual=False):
         cmd += ["--fixed-fps", "60", "--script", "res://tests/" + name + ".gd"]
         if visual:
             cmd += ["--windowed", "--resolution", "1280x720"]
+            if silent:
+                cmd += ["--audio-driver", "Dummy"]
     print("RUN", name, flush=True)
     with log.open("wb") as f:
         result = subprocess.run(cmd, cwd=project, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
@@ -127,6 +131,7 @@ def main():
     parser.add_argument("routes", nargs="+", choices=[*ROUTES, "all"])
     parser.add_argument("--visual", action="store_true", help="Render fresh PNGs for human or vision review")
     parser.add_argument("--check", action="store_true", help="Check that the same staged files passed this exact run")
+    parser.add_argument("--silent-captures", action="store_true", help="Visual checks without an audio output device; not listening QA")
     args = parser.parse_args()
     routes = sorted(ROUTES if "all" in args.routes else set(args.routes))
     tests = dict.fromkeys(t for r in routes for t in ROUTES[r][0].split())
@@ -137,7 +142,7 @@ def main():
     subprocess.run(["git","diff","--cached","--check"], cwd=ROOT, check=True)
     tree = git("write-tree")
     key = {"branch": branch, "tree": tree, "routes": routes, "visual": args.visual,
-           "runner": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
+           "silent_captures": args.silent_captures, "runner": hashlib.sha256(Path(__file__).read_bytes()).hexdigest()}
     receipt = OUT / "last-pass.json"
     if args.check:
         if not receipt.exists() or json.loads(receipt.read_text())["key"] != key:
@@ -171,7 +176,7 @@ def main():
         for name in captures:
             for stem in CAPTURES[name].split():
                 (project / "artifacts" / (stem + ".png")).unlink(missing_ok=True)
-            run(exe, project, report, name, visual=True)
+            run(exe, project, report, name, visual=True, silent=args.silent_captures)
     if git("write-tree") != tree:
         raise RuntimeError("Index changed during verification")
     receipt.write_text(json.dumps({"key":key, "logs":str(report)}, indent=2))

@@ -1,0 +1,21 @@
+{
+ "recipe": "wooden_sword",
+ "station": "hand",
+ "output": {
+  "id": 200,
+  "label": "Wooden Sword",
+  "count": 1
+ },
+ "inputs": [
+  {
+   "id": 15,
+   "label": "planks",
+   "count": 2
+  },
+  {
+   "id": 100,
+   "label": "Stick",
+   "count": 1
+  }
+ ]
+}

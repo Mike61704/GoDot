@@ -41,6 +41,7 @@ var _load_pct := 0
 # ---- M10 (t_3fe67ef6): hotbar + inventory panel (built in code, house
 # style; panel hidden at boot => pinned captures structurally untouched).
 var _inv: PlayerInventory = null
+var _craft: CraftPanel = null   # issue #31 hand-crafting browser (modal, exclusive with inventory)
 var _hot_root: Control = null
 var _hot_slots: Array[Dictionary] = []     # {bg:ColorRect, sw:ColorRect, lbl:Label, sel:ColorRect}
 var _panel: ColorRect = null
@@ -189,6 +190,11 @@ func attach_inventory(inv: PlayerInventory) -> void:
 	var vp := get_viewport()
 	if vp != null and not vp.is_connected("size_changed", _on_vp_resized):
 		vp.connect("size_changed", _on_vp_resized)
+	# Issue #31: crafting browser lives on the same inventory handle.
+	if _craft == null:
+		_craft = CraftPanel.new()
+		add_child(_craft)
+	_craft.attach(self, inv)
 
 
 func _on_vp_resized() -> void:
@@ -198,8 +204,10 @@ func _on_vp_resized() -> void:
 	_hot_root = null
 	_hot_slots.clear()
 	_fit_panel()
+	if _craft != null:
+		_craft.fit()
 	_build_hotbar()
-	_hot_root.visible = not _inv_open
+	_hot_root.visible = not _inv_open and not (_craft and _craft.is_open())
 	_refresh_hotbar()
 
 
@@ -281,7 +289,8 @@ var _groups := {}
 var _tabs := {}
 var _category := "Terrain"
 var _was_captured := false
-const GOLD := Color("ffc15a")
+const PanelTheme = preload("res://scripts/panel_style.gd")
+const GOLD := PanelTheme.GOLD
 
 func _caption(text: String, x: int, y: int, font_size: int, tint := Color.WHITE) -> Label:
 	var label := Label.new()
@@ -302,30 +311,38 @@ func _fit_panel() -> void:
 
 func _build_panel() -> void:
 	_veil = ColorRect.new()
-	_veil.color = Color("040e1e99")
+	_veil.color = PanelTheme.VEIL
 	_veil.z_index = 4
 	_veil.hide()
 	add_child(_veil)
 	_panel = ColorRect.new()
 	_panel.name = "InvPanel"
-	_panel.color = Color("102232")
+	_panel.color = PanelTheme.BASE
 	_panel.size = Vector2(852,594)
 	_panel.hide()
 	_panel.z_index = 5
 	add_child(_panel)
 	_fit_panel()
-	_heading = _caption("Inventory",32,17,34,GOLD)
-	_hover = _caption("",347,24,21)
-	_hover.size.x = 470
+	PanelTheme.frame(_panel)
+	_heading = _caption("Inventory",28,13,31,PanelTheme.IVORY)
+	var craft := PanelTheme.nav(_panel,"",_toggle_craft,410,146,"CraftButton")
+	var key_label := _caption(PanelTheme.shortcut("craft","Crafting"),410,23,16,PanelTheme.IVORY)
+	key_label.name = "CraftHint"
+	key_label.size.x = craft.size.x
+	key_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	PanelTheme.nav(_panel,PanelTheme.shortcut("character","Character"),_to_character,565,145,"CharacterButton")
+	PanelTheme.nav(_panel,"Esc   Close",_close_inv,719,106,"CloseButton")
+	_hover = _caption("",162,400,17,PanelTheme.IVORY)
+	_hover.size.x = 550
 	_hover.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hint = _caption("",32,542,19,Color("c2d5e6"))
+	_hint = _caption("",32,552,16,PanelTheme.SOFT)
 	_caption("HOTBAR",32,400,17,GOLD)
 	_caption("1 - 9",768,400,17,Color("a4bcd1"))
 	for r in 4:
 		for c in 9:
 			var idx := r*9+c+9 if r < 3 else c
 			var w := _slot_widget(_panel,Vector2(34+c*88,133+r*88 if r < 3 else 435),80)
-			w.bg.color = Color("20384c") if r < 3 else Color("2a455a")
+			w.bg.color = Color("1b3039") if r < 3 else Color("28474d")
 			w.lbl.add_theme_font_size_override("font_size",19)
 			w.sel.get_theme_stylebox("panel").border_color = GOLD
 			w.map = idx
@@ -335,9 +352,9 @@ func _build_panel() -> void:
 		var w := _slot_widget(_panel,Vector2(608+a*53,74),46)
 		w.map = 36+a
 		_panel_slots.append(w)
-	_caption("",221,81,21,GOLD).name = "Wallet"
-	_caption("Backpack",34,81,22,Color("b4ccde")).name = "Bag"
-	_caption("Reserve",520,83,18,Color("b4ccde")).name = "Reserve"
+	_caption("",235,21,19,GOLD).name = "Wallet"
+	_caption("BACKPACK",34,86,16,GOLD).name = "Bag"
+	_caption("RESERVE",520,86,16,PanelTheme.SOFT).name = "Reserve"
 	_groups = {"Terrain": [],"Building": [],"Fittings": [],"Trades": [],"Gear": [],"Castle": [],"Village": [],"Plants": [],"Tools": [],"Armor": [],"Supplies": [],"Food": []}
 	for id in range(1, Blocks.COUNT):
 		var group := "Terrain"
@@ -376,7 +393,7 @@ func _build_panel() -> void:
 func _choose_group(group: String) -> void:
 	_category = group
 	for key in _tabs:
-		_tabs[key].modulate = GOLD if key == group else Color.WHITE
+		PanelTheme.skin(_tabs[key],key == group)
 	_refresh_panel()
 
 func _hover_item() -> void:
@@ -459,6 +476,12 @@ func _tile_tex(id: int) -> Texture2D:
 	return _tile_tex_cache[id]
 
 
+## Public icon accessor for the craft panel (same atlas/item-icon path
+## as the inventory — one art pipeline, no parallel render).
+func icon_for(id: int) -> Texture2D:
+	return _tile_tex(id)
+
+
 func _refresh_hotbar() -> void:
 	if _inv == null or _hot_slots.is_empty():
 		return
@@ -500,19 +523,63 @@ func _unhandled_input(ev: InputEvent) -> void:
 		toggle_debug()
 	elif _inv != null and ev.keycode == Bindings.key("inventory"):
 		_toggle_inv()
+	elif _inv != null and ev.keycode == Bindings.key("craft"):
+		_toggle_craft()
 	else:
 		return
 	get_viewport().set_input_as_handled()
 
 func _input(ev: InputEvent) -> void:
+	if _craft != null and _craft.is_open():
+		# Codex QA 12-19 bugs 1+2: _input runs BEFORE the GUI pass, and
+		# this branch used to claim every keystroke and wheel notch in
+		# the session — the filter LineEdit never saw "pick" (typing a
+		# 'c' closed the panel instead), and the recipe ScrollContainer
+		# could never scroll (scroll_vertical pinned at 0). Ownership is
+		# now explicit:
+		#   typing in the filter  -> LineEdit owns the keys; we take only
+		#       Esc/Enter to drop focus (a second Esc then closes panel)
+		#   not typing            -> we take only the toggle keys
+		#   wheel                 -> not claimed here at all: the
+		#       ScrollContainer consumes it in the GUI pass when the
+		#       cursor is over the list, and the modal veil eats it
+		#       everywhere else, so it can never leak into the hotbar
+		if ev is InputEventKey:
+			if _craft.is_typing():
+				if ev.pressed and not ev.echo \
+						and ev.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
+					_craft.release_typing()
+					get_viewport().set_input_as_handled()
+				return
+			if ev.pressed and not ev.echo:
+				if ev.keycode in [KEY_ESCAPE,Bindings.key("craft")]:
+					_close_craft()
+				elif ev.keycode == Bindings.key("character"):
+					_to_character()
+				elif ev.keycode == Bindings.key("inventory"):
+					_close_craft()
+					_toggle_inv()
+			get_viewport().set_input_as_handled()
+			return
+		# Clicks flow through to the panel's own controls (cards + button).
+		return
 	if not _inv_open: return
 	if ev is InputEventKey:
 		if ev.pressed and not ev.echo:
 			if ev.keycode in [KEY_ESCAPE,Bindings.key("inventory")]:
 				_close_inv()
+			elif ev.keycode == Bindings.key("craft"):
+				_toggle_craft()
+			elif ev.keycode == Bindings.key("character"):
+				_to_character()
 			elif ev.keycode >= KEY_1 and ev.keycode <= KEY_9:
 				_inv.select_slot(ev.keycode-KEY_1)
 				_refresh_panel()
+			else:
+				# WASD etc. fall through untouched; gameplay movement is
+				# gated by the inventory_open flag, not by swallowing
+				# every key here (that only starves the GUI).
+				return
 		get_viewport().set_input_as_handled()
 		return
 	if not ev is InputEventMouseButton or not ev.pressed: return
@@ -539,6 +606,13 @@ func _input(ev: InputEvent) -> void:
 
 func held_total() -> int:
 	return int(_held_stack.get("count",0))
+
+func _to_character() -> void:
+	if world == null or not is_instance_valid(world._living): return
+	if _inv_open: _close_inv()
+	if _inv_open: return
+	if _craft.is_open(): _close_craft()
+	world._living.open_character()
 
 func _toggle_inv() -> void:
 	if _inv_open:
@@ -583,6 +657,45 @@ func _close_inv() -> void:
 	if player != null: player.inventory_open = false
 	if _was_captured and player != null:
 		player.resume_capture()
+
+
+# Issue #31: crafting modal. Same capture/visibility discipline as the
+# inventory; modals are EXCLUSIVE, and opening craft when the inventory
+# refuses to close (held stack, no space) is refused too — the player
+# always lands on a defined state (Codex fix 5).
+func _toggle_craft() -> void:
+	if _craft == null:
+		return
+	if _craft.is_open():
+		_close_craft()
+		return
+	if _inv_open:
+		_close_inv()
+		if _inv_open:
+			return
+	if world:
+		world._lmb_held = false
+		world._rmb_held = false
+	_craft.open()
+	_hot_root.hide()
+	get_node("Root2D").hide()
+	if player != null:
+		player.inventory_open = true
+		_was_captured = player.captured()
+		player.release_capture()
+
+
+func _close_craft() -> void:
+	_craft.close()
+	if player != null:
+		player.inventory_open = false
+		if _was_captured:
+			player.resume_capture()
+	if not _inv_open:
+		_hot_root.show()
+		get_node("Root2D").show()
+	_inv.mark_dirty()
+	_refresh_hotbar()
 
 
 

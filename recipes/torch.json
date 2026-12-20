@@ -1,0 +1,29 @@
+{
+ "recipe": "torch",
+ "station": "hand",
+ "output": {
+  "id": 116,
+  "label": "Torch",
+  "count": 4
+ },
+ "inputs": [
+  {
+   "id": 100,
+   "label": "Stick",
+   "count": 1
+  },
+  {
+   "any_of": [
+    {
+     "id": 300,
+     "label": "Coal"
+    },
+    {
+     "id": 26,
+     "label": "coal_ore"
+    }
+   ],
+   "count": 1
+  }
+ ]
+}

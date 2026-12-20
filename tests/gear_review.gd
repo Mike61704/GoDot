@@ -40,8 +40,20 @@ func run():
 		if id not in [574,262,204]: assert(inv.wear(inv.gear_slot(id),id))
 	press(KEY_C)
 	await process_frame
+	if not w.hud.has_method('_toggle_craft') or not w.hud._craft.is_open():
+		print('FAIL C does not open crafting')
+		quit(1)
+		return
+	press(KEY_E)
+	await process_frame
+	assert(w.hud.is_inventory_open() and not w.hud._craft.is_open())
+	await click(w.hud._panel.get_node('CraftButton'))
+	assert(w.hud._craft.is_open() and not w.hud.is_inventory_open())
+	press(KEY_E)
+	await process_frame
+	await click(w.hud._panel.get_node('CharacterButton'))
 	if not live.has_node('CharacterSheet'):
-		print('FAIL C does not open character sheet')
+		print('FAIL inventory link does not open character sheet')
 		quit(1)
 		return
 	assert(paused and w.player.inventory_open)
@@ -67,10 +79,10 @@ func run():
 	press(KEY_ESCAPE)
 	await process_frame
 	assert(not paused and w.player.captured())
-	press(KEY_C)
+	press(KEY_K)
 	await process_frame
 	assert(paused)
-	press(KEY_C)
+	press(KEY_K)
 	await process_frame
 	assert(not paused and w.player.captured())
 	print('REOPEN_OK')

@@ -555,13 +555,17 @@ func interact(p:Vector3,use:bool) -> String:
 		panel.show_shop(self,chosen)
 	return bind+"   Trade with "+title
 
+func open_character() -> void:
+	if has_node("CharacterSheet") or get_tree().paused: return
+	var panel = preload("res://scripts/character_sheet.gd").new()
+	panel.name = "CharacterSheet"
+	add_child(panel)
+	panel.open(self)
+
 func _unhandled_key_input(event:InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key("character") and world.player.captured():
 		get_viewport().set_input_as_handled()
-		var panel = preload("res://scripts/character_sheet.gd").new()
-		panel.name = "CharacterSheet"
-		add_child(panel)
-		panel.open(self)
+		open_character()
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key("interact") and world.player.captured():
 		interact(world.player.global_position-Vector3.UP*.85,true)

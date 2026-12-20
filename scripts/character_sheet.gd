@@ -1,9 +1,10 @@
 extends CanvasLayer
 
 const P = preload('res://scripts/player_inventory.gd')
-const GOLD := Color('ebc582')
-const IVORY := Color('fff3d6')
-const SOFT := Color('a9c5c4')
+const PanelTheme = preload("res://scripts/panel_style.gd")
+const GOLD := PanelTheme.GOLD
+const IVORY := PanelTheme.IVORY
+const SOFT := PanelTheme.SOFT
 const LABELS := ['Head','Chest','Legs','Boots','Main hand','Off hand','Neck','Ring I','Ring II','Cloak']
 const HINTS := ['+1 melee power','+3 maximum health','+10 mana, +1 spell, +2% ward','+1 bow power','+10 stamina, +3% resistance']
 var live
@@ -20,7 +21,7 @@ func open(host) -> void:
 	layer = 85
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var veil := ColorRect.new()
-	veil.color = Color('061319d9')
+	veil.color = PanelTheme.VEIL
 	add_child(veil)
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(card)
@@ -75,13 +76,7 @@ func btn(s:String,x:int,y:int,w:int,action:Callable,on:=false) -> Button:
 	b.position = Vector2(x,y)
 	b.size = Vector2(w,37)
 	b.add_theme_font_size_override('font_size',16)
-	for mode in ['normal','hover','pressed','disabled']:
-		var style := StyleBoxFlat.new()
-		style.bg_color = Color('28474d' if on else '1b3039') if mode=='normal' else Color('37565a' if mode!='disabled' else '172932')
-		style.border_color = GOLD if on else Color('375158')
-		style.set_border_width_all(1)
-		style.set_corner_radius_all(3)
-		b.add_theme_stylebox_override(mode,style)
+	PanelTheme.skin(b,on)
 	b.pressed.connect(action)
 	card.add_child(b)
 	return b

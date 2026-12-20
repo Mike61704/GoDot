@@ -105,6 +105,11 @@ func _init() -> void:
 	var rd2 := WorldGen.generate_region(1337, 0, 0)
 	var blocks: PackedByteArray = rd2["blocks"]
 	var hm: PackedByteArray = rd2["heightmap"]
+	# Torch-era terrain predates generated plank floors. Build one isolated v1 column.
+	blocks.fill(Blocks.Id.AIR)
+	hm.fill(0)
+	hm[5+9*256] = 2
+	blocks[(5<<8)+(9<<16)+1] = Blocks.Id.STONE
 	var lx := 5
 	var lz := 9
 	var ty := int(hm[lx + lz * 256])
@@ -147,6 +152,9 @@ func _init() -> void:
 	var rd_v1 := WorldGen.generate_region(1337, 0, 0)
 	rd_v1["version"] = 1  # simulate a torch-era file loaded from disk
 	var b1: PackedByteArray = rd_v1["blocks"]
+	b1.fill(Blocks.Id.AIR)
+	rd_v1.heightmap.fill(0)
+	rd_v1.heightmap[5+9*256] = tyy
 	b1[idx2] = 15
 	# moved > 0 here: _spawn_torches_in_region marks the region dirty, so the
 	# _rmeta entry must exist (same shape _register_region writes, line 1644).

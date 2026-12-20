@@ -275,6 +275,54 @@ func settlement_candidate(x: int, z: int, radius := 32, tolerance := 3) -> bool:
 	return true
 
 
+static func pine(hv: int) -> Dictionary:
+	var tree := {}
+	var height := 8 + (hv>>14)%5
+	for y in range(2,height+1):
+		var radius := 0 if y==height else (1 if y%2 or y>=height-3 else 2)
+		for x in range(-radius,radius+1):
+			for z in range(-radius,radius+1):
+				if x*x+z*z<=radius*radius+1:
+					tree[Vector3i(x,y,z)] = Blocks.Id.LEAF
+	for y in height-1:
+		tree[Vector3i(0,y,0)] = Blocks.Id.LOG
+	return tree
+
+
+func _outcrops(blocks: PackedByteArray, heights: PackedByteArray, hm: PackedByteArray, biomes: PackedByteArray, origin: Vector2i) -> void:
+	var falls := 0
+	for z in range(6,250,5):
+		for x in range(6,250,5):
+			var roll := _hash2(_seed+918,origin.x+x,origin.y+z)
+			var i := x+z*256
+			var h := heights[i]
+			if h<93: continue
+			if falls<3 and h>112 and roll%7==0:
+				for step in [1,-1,256,-256]:
+					var end: int = i+4*step
+					if heights[end]>h-5: continue
+					# Cut a spring into the uphill side, then spill into a plunge pool.
+					for n in 5:
+						var j: int = i+n*step
+						var level := h if n<4 else heights[end]
+						for y in range(mini(heights[j],heights[end] if n==3 else level),maxi(h,heights[j])+2):
+							blocks[(j<<8)+y] = Blocks.Id.WATER if y<=h else Blocks.Id.AIR
+						hm[j] = h
+					for delta in [1,-1,256,-256]:
+						var j: int = end+delta
+						if heights[j]==heights[end]:
+							blocks[(j<<8)+heights[j]] = Blocks.Id.WATER
+					falls += 1
+					break
+			if roll%100 >= (6 if biomes[i] in [Biome.FOOTHILLS,Biome.TAIGA,Biome.MESA] else 1): continue
+			for d in [0,1,-1,256,-256]:
+				var j: int = i+d
+				if hm[j]!=heights[j] or abs(heights[j]-h)>1: continue
+				for y in range(heights[j]+1,h+(3 if d==0 else 2)):
+					blocks[(j<<8)+y] = Blocks.Id.SANDSTONE if biomes[i]==Biome.MESA else Blocks.Id.STONE
+					hm[j] = y
+
+
 func _generate(rx: int, rz: int) -> Dictionary:
 	var blocks := PackedByteArray()
 	var hm := PackedByteArray()
@@ -335,6 +383,7 @@ func _generate(rx: int, rz: int) -> Dictionary:
 					for yy in range(y,mini(y+4,ceiling)):
 						blocks[base+yy] = Blocks.Id.AIR
 	_place_ores(blocks,rx,rz)
+	_outcrops(blocks,heights,hm,biomes,origin)
 	# Also evaluate trunks outside this region so canopies cross boundaries.
 	for z in range(-3,259):
 		for x in range(-3,259):
@@ -349,7 +398,7 @@ func _generate(rx: int, rz: int) -> Dictionary:
 				continue
 			if sample.y==Biome.TAIGA:
 				hv += (4-(hv>>12)%5)<<12
-			var shape := tree_shape(hv)
+			var shape := pine(hv) if sample.y==Biome.TAIGA else tree_shape(hv)
 			for off: Vector3i in shape:
 				var px := x+off.x
 				var pz := z+off.z
@@ -388,12 +437,17 @@ func _generate(rx: int, rz: int) -> Dictionary:
 				pid = Blocks.Id.FLOWER_RED + int(((patch if roll%5 else roll)>>9)%5)
 			elif (roll>>24)%100 < 25+(patch>>18)%48:
 				pid = Blocks.Id.GRASS_TUFT
+			if pid>=Blocks.Id.FLOWER_RED:
+				if biomes[gi]==Biome.TAIGA: pid = Blocks.Id.FLOWER_PINK
+				if biomes[gi]==Biome.WOODS: pid = Blocks.Id.FLOWER_BLUE
 			if pid >= 0:
 				blocks[_idx(x, ty + 1, z)] = pid
 				# heightmap NOT bumped: plants ride on top of grass and the
 				# surface consumers (spawn/trees/raycast law) read the last
 				# SOLID cell; hm already points at the grass block itself.
 
+	var sites = preload("res://scripts/realm_sites.gd")
+	sites.new().build(sites.plan(self,rx,rz),blocks,hm)
 	# M13: skylight is computed ON-THE-FLY by the mesher from the heightmap
 	# (Lighting.column_light), so no light array is stored here — zero gen cost,
 	# and dig/place need no re-propagation because the heightmap is the only

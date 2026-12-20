@@ -1,0 +1,394 @@
+extends Node3D
+
+const Sites = preload("res://scripts/realm_sites.gd")
+const Animals = preload("res://scripts/fauna.gd")
+const People = preload("res://scripts/townsfolk.gd")
+const Foes = preload("res://scripts/monsters.gd")
+const Gear = preload("res://scripts/frontier_assets.gd")
+const B = Blocks.Id
+const WILDLIFE = [[],["robin"],["robin"],["cow","horse","sheep","pig","rabbit","chicken"],
+	["deer","wolf","robin"],["wolf","deer"],["robin","pig"],["rabbit"],["rabbit"],["sheep","deer"],["wolf"]]
+const NIGHT = ["ghost","skeleton","slime","zombie","goblin","troll","giant_spider","bandit","orc","dark_knight","necromancer"]
+var world
+var gen := WorldGen.new()
+var actors := {}
+var sites := {}
+var state := {}
+var path := ""
+var clock := 0.0
+var next_scan := 0.0
+var hurt_until := 0.0
+var message := ""
+var until := 0.0
+var label: Label
+var farms := {}
+var health := 20
+var origin := Vector3.ZERO
+var initialized := false
+
+func _ready() -> void:
+	world = get_parent()
+	gen._setup(world._cfg_seed)
+	path = world._seed_save_dir().path_join("living.json")
+	if FileAccess.file_exists(path):
+		var saved = JSON.parse_string(FileAccess.get_file_as_string(path))
+		if saved is Dictionary: state = saved
+	health = clampi(int(state.get("health",20)),1,20)
+	var canvas := CanvasLayer.new()
+	add_child(canvas)
+	label = Label.new()
+	canvas.add_child(label)
+	label.set_anchors_preset(Control.PRESET_CENTER_TOP)
+	label.offset_left = -340
+	label.offset_top = 40
+	label.custom_minimum_size.x = 680
+	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	label.add_theme_font_size_override("font_size",18)
+	label.add_theme_constant_override("outline_size",5)
+
+func save() -> void:
+	state.health = health
+	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
+	var file := FileAccess.open(path,FileAccess.WRITE)
+	if file:
+		file.store_string(JSON.stringify(state))
+		if world.has_method("_inventory_save_if_dirty"): world._inventory_save_if_dirty()
+	else: push_error("Living world save failed")
+
+func ground(x:int,z:int) -> int:
+	var rd:Dictionary = world.regions.get(Vector2i(x>>8,z>>8),{})
+	if rd.is_empty(): return -1
+	var h:int = rd.heightmap[(x&255)+(z&255)*256]
+	var id:int = world.get_block_world(x,h,z)
+	if id in [B.WATER,B.LEAF,B.LOG,B.AIR]: return -1
+	return h+1
+
+func add_actor(key:String,group:String,kind:String,p:Vector3) -> void:
+	if actors.has(key) or actors.size()>=55 or state.get("dead/"+key,-1)==world._day: return
+	if group=="boss" and state.has("dead/"+key): return
+	var body:Node3D
+	match group:
+		"animal": body = Animals.create(kind)
+		"town": body = People.create(kind,gen._seed,key.hash())
+		"loot":
+			body = MeshInstance3D.new()
+			body.set("mesh",Gear.model(615))
+		_: body = Foes.create(kind,gen._seed,key.hash())
+	add_child(body)
+	body.position = p
+	actors[key] = {"base_scale":body.scale,"key":key,"node":body,"group":group,"kind":kind,"home":p,
+		"goal":p,"phase":float(key.hash()%17),"timer":0.0,"attack":0.0,
+		"hp":36 if group=="boss" else 9,"hit":0.0}
+
+func remove_actor(key:String) -> void:
+	actors[key].node.queue_free()
+	actors.erase(key)
+
+func wilderness(p:Vector3,night:bool) -> void:
+	var count := 0
+	for dz in range(-2,3):
+		for dx in range(-2,3):
+			var cell := Vector2i(floori(p.x/28)+dx,floori(p.z/28)+dz)
+			var roll := WorldGen._hash2(gen._seed,cell.x,cell.y)
+			var x := cell.x*28+5+roll%18
+			var z := cell.y*28+5+(roll>>8)%18
+			var h := ground(x,z)
+			var point := Vector3(x+.5,h,z+.5)
+			if h<0 or point.distance_to(p)>62: continue
+			var biome := gen.landscape(x,z).y
+			var fauna:Array = WILDLIFE[biome]
+			var key := str(cell)
+			if night and roll%3==0 and point.distance_to(p)>14:
+				add_actor("night"+key,"enemy",NIGHT[biome],point)
+			if fauna.is_empty() or roll%3!=1: continue
+			var species:String = fauna[(roll>>12)%fauna.size()]
+			for n in range(1+(roll>>6)%3):
+				var y := ground(x+2*n,z+n)
+				var id := key+"/"+str(n)
+				if y<0 or actors.has(id): continue
+				add_actor(id,"animal",species,Vector3(x+2*n+.5,y,z+n+.5))
+				count += 1
+				if count>=4: return
+
+func nearest(a:Dictionary,groups:Array,limit:float) -> Dictionary:
+	var best := {}
+	for other in actors.values():
+		if other.group not in groups or other.key==a.key: continue
+		if other.kind=="wolf" and a.kind=="wolf": continue
+		var d:float = a.node.position.distance_to(other.node.position)
+		if d<limit:
+			best = other
+			limit = d
+	return best
+
+func walk(a:Dictionary,dt:float,speed:float) -> void:
+	var node:Node3D = a.node
+	var p := node.position
+	var delta:Vector3 = a.goal-p
+	delta.y = 0
+	var moving := delta.length()>.45
+	if moving:
+		var dir := delta.normalized()
+		var yaw := atan2(dir.x,dir.z) - (PI/2 if a.group=="animal" else 0.0)
+		node.rotation.y = lerp_angle(node.rotation.y,yaw,minf(1,dt*8))
+		for angle in [0.0,1.1,-1.1]:
+			var q := p+dir.rotated(Vector3.UP,angle)*speed*dt
+			var cell := Vector3i(floori(q.x),roundi(p.y),floori(q.z))
+			var found := false
+			for dy in [0,1,-1]:
+				var y:int = cell.y+dy
+				if Blocks.is_solid(world.get_block_world(cell.x,y-1,cell.z)) and not Blocks.is_solid(world.get_block_world(cell.x,y,cell.z)) and not Blocks.is_solid(world.get_block_world(cell.x,y+1,cell.z)) and world.get_block_world(cell.x,y,cell.z)!=B.WATER:
+					q.y = y
+					found = true
+					break
+			if found:
+				node.position = q
+				break
+	a.phase += dt*(speed*3 if moving else 1.5)
+	if a.group=="animal":
+		Animals.pose(node,a.phase,1.0 if moving else 0.0,0.0 if moving else .45+.4*sin(a.phase))
+	elif a.group!="loot":
+		node.rotation.z = sin(a.phase)*.04 if moving else 0.0
+	node.scale = a.base_scale*(1.12 if a.hit>clock else 1.0)
+
+func wildlife(a:Dictionary,p:Vector3,dt:float) -> void:
+	var here:Vector3 = a.node.position
+	var speed := 1.3
+	if a.kind=="wolf":
+		var prey := nearest(a,["animal"],13)
+		if not prey.is_empty():
+			hunt(a,prey)
+			walk(a,dt,3.8)
+			return
+	elif here.distance_to(p)<4 and a.kind in ["deer","rabbit","robin"]:
+		a.goal = here+(here-p).normalized()*6
+		a.timer = clock+1
+		speed = 4
+	if clock>=a.timer:
+		a.timer = clock+randf_range(3,8)
+		a.goal = a.home+Vector3(randf_range(-5,5),0,randf_range(-5,5))
+	walk(a,dt,speed)
+
+
+const JOBS = ["farmer","merchant","blacksmith","healer","guard","bard","hunter","innkeeper"]
+const POSTS = [Vector2i(-7,3),Vector2i(-4,-2),Vector2i(6,-3),Vector2i(16,-3),
+	Vector2i(11,3),Vector2i(0,0),Vector2i(-20,0),Vector2i(-16,4)]
+const OFFERS = {"farmer":[B.DIRT,B.SAPLING],"merchant":[B.LOG,B.GLASS],
+	"blacksmith":[B.COBBLESTONE,B.IRON_ORE],"healer":[B.FLOWER_RED,0],
+	"guard":[B.STONE,B.STONE_BRICKS],"bard":[B.FLOWER_BLUE,B.FLOWER_PINK],
+	"hunter":[B.GRAVEL,B.LOG],"innkeeper":[B.LOG,B.PLANKS]}
+
+func dress_square(key:String,base:Vector3) -> void:
+	if farms.has(key): return
+	var group := Node3D.new()
+	add_child(group)
+	group.position = base
+	farms[key] = group
+	for spec in [[506,7,-3],[538,-6,-2],[521,-18,4]]:
+		var prop := MeshInstance3D.new()
+		prop.mesh = Gear.model(spec[0])
+		group.add_child(prop)
+		prop.position = Vector3(spec[1],0,spec[2])
+	for x in range(-10,-2):
+		if x%4==0: continue
+		var kind:String = ["wheat","flax","carrot"][posmod(x,3)]
+		for z in range(4,14):
+			var scene := load("res://assets/models/crop_%s_%d.glb" % [kind,2+posmod(z+x,2)]) as PackedScene
+			var crop := scene.instantiate() as Node3D
+			group.add_child(crop)
+			crop.position = Vector3(x,0,z)
+			crop.rotation.y = z*1.7
+
+func populate(p:Vector3) -> void:
+	for key in farms.keys():
+		var farm:Node3D = farms[key]
+		if farm.position.distance_to(p)>96:
+			farm.queue_free()
+			farms.erase(key)
+			continue
+		for part in farm.get_children():
+			var at := Vector3i(part.global_position.floor())
+			part.visible = Blocks.is_solid(world.get_block_world(at.x,at.y-1,at.z)) and world.get_block_world(at.x,at.y,at.z)==B.AIR
+	for cell:Vector2i in world.regions:
+		if not sites.has(cell): sites[cell] = Sites.plan(gen,cell.x,cell.y)
+		var site:Dictionary = sites[cell]
+		if site.is_empty(): continue
+		var base := Vector3(site.center)+Vector3(cell.x*256+.5,1,cell.y*256+.5)
+		var key := str(cell)+"/"
+		if site.town and base.distance_to(p)<82:
+			dress_square(key,base)
+			for i in JOBS.size():
+				var id:String = key+JOBS[i]
+				if actors.has(id): continue
+				var post := base+Vector3(POSTS[i].x,0,POSTS[i].y)
+				add_actor(id,"town",JOBS[i],post)
+				if actors.has(id): actors[id].square = base
+			add_actor(key+"dog","animal","dog",base+Vector3(-11,0,2))
+			add_actor(key+"chicken","animal","chicken",base+Vector3(-12,0,4))
+		var chest := base+Vector3(54,-9,0)
+		if chest.distance_to(p)<60:
+			if not state.has(key+"loot"): add_actor(key+"loot","loot","treasure",chest)
+			add_actor(key+"warden","boss","dark_knight" if site.keep else "necromancer",chest+Vector3(-2,0,1))
+			var plate := chest+Vector3(-3,0,0)
+			var block := Vector3i(plate.floor())+Vector3i.DOWN
+			if not state.has(key+"trap") and Vector3i(p.floor())==Vector3i(plate.floor()) and world.get_block_world(block.x,block.y,block.z)==B.GRAVEL:
+				state[key+"trap"] = true
+				damage(5,"Spike trap")
+				save()
+
+func resident(a:Dictionary,dt:float) -> void:
+	var t:float = world._time
+	var target:Vector3 = a.home
+	if a.kind=="guard":
+		var threat := nearest(a,["enemy"],22)
+		if not threat.is_empty():
+			hunt(a,threat)
+			walk(a,dt,4)
+			return
+		target = a.square+Vector3(18*sin(t*TAU*5),0,0)
+	elif t<.25 or t>.78:
+		target = a.square+Vector3([-16,-6,6,16][JOBS.find(a.kind)%4],0,-7)
+	elif t>.56:
+		target = a.square+Vector3(JOBS.find(a.kind)-4,0,1)
+	elif a.kind=="farmer":
+		target.z += 4+3*sin(t*TAU*10)
+	var pos:Vector3 = a.node.position
+	if absf(pos.x-target.x)>.5 and absf(pos.z-a.square.z)>.35:
+		target = Vector3(pos.x,pos.y,a.square.z)
+	elif absf(pos.x-target.x)>.5:
+		target.z = a.square.z
+	a.goal = target
+	walk(a,dt,1.75)
+
+func say(s:String) -> void:
+	message = s
+	until = clock+2.5
+
+func interact(p:Vector3,use:bool) -> String:
+	var best := 3.3
+	var chosen := {}
+	for a in actors.values():
+		if a.group not in ["town","loot"]: continue
+		var d:float = p.distance_to(a.node.position)
+		if d<best:
+			best = d
+			chosen = a
+	if chosen.is_empty(): return ""
+	var key:String = chosen.key
+	var bind := OS.get_keycode_string(Bindings.key("interact"))
+	var inv:PlayerInventory = world._inventory
+	if chosen.group=="loot":
+		if actors.has(key.trim_suffix("loot")+"warden"): return "Defeat the crypt warden"
+		if use:
+			if inv.add(B.DIAMOND_ORE)==1:
+				state[key] = true
+				remove_actor(key)
+				say("Recovered diamond ore")
+				save()
+			else: say("Inventory full")
+		return bind+"   Open the reliquary"
+	var role:String = chosen.kind
+	var offer:Array = OFFERS[role]
+	var trust := int(state.get(key,0))
+	var price := 1 if trust>=3 else 2
+	var reward := PlayerInventory.item_name(offer[1]) if offer[1] else "Full health"
+	if use:
+		if not inv.remove(offer[0],price): say("You need more "+PlayerInventory.item_name(offer[0]))
+		elif offer[1] and inv.add(offer[1])!=1:
+			inv.add(offer[0],price)
+			say("Inventory full")
+		else:
+			if not offer[1]: health = 20
+			state[key] = trust+1
+			say(role.capitalize()+"  •  "+reward+"    Trust +1")
+			save()
+	return "%s  •  Trust %d    %s   %d %s for %s" % [role.capitalize(),trust,bind,price,PlayerInventory.item_name(offer[0]),reward]
+
+func _unhandled_key_input(event:InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key("interact") and world.player.captured():
+		interact(world.player.global_position-Vector3.UP*.85,true)
+
+func damage(amount:int,source:String) -> void:
+	if clock<hurt_until or world._inventory.is_creative(): return
+	hurt_until = clock+1.3
+	health -= amount
+	say("%s   −%d HP" % [source,amount])
+	if health<=0:
+		world.player.global_position = origin
+		world.player.velocity = Vector3.ZERO
+		health = 20
+		hurt_until = clock+6
+		say("Recovered at your starting point")
+	save()
+
+func hit(a:Dictionary,amount:int) -> void:
+	a.hp -= amount
+	a.hit = clock+.17
+	if a.hp<=0:
+		state["dead/"+a.key] = world._day
+		remove_actor(a.key)
+		if a.group=="boss": say("The reliquary is unlocked")
+		save()
+
+func hunt(a:Dictionary,target:Dictionary) -> void:
+	a.goal = target.node.position
+	if a.node.position.distance_to(a.goal)<1.6 and clock>=a.attack:
+		hit(target,4)
+		a.attack = clock+1
+
+func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
+	var best := minf(4,reach)
+	var picked := {}
+	var eye := cam.global_position
+	var dir := -cam.global_basis.z
+	for a in actors.values():
+		if a.group not in ["enemy","boss"]: continue
+		var box := AABB(a.node.position-Vector3(.55,0,.55),Vector3(1.1,2,1.1))
+		var point = box.intersects_ray(eye,dir)
+		if point!=null and eye.distance_to(point)<best:
+			best = eye.distance_to(point)
+			picked = a
+	if picked.is_empty(): return false
+	if struck:
+		var weapon := PlayerInventory.item_name(world._inventory.selected_id()).to_lower()
+		hit(picked,7 if "sword" in weapon or "axe" in weapon else 3)
+		if picked.hp>0: say("%s   %d HP" % [picked.kind.capitalize(),picked.hp])
+	return true
+
+func _physics_process(dt:float) -> void:
+	if not world.player or world.player_held_by_stream or world.regions.is_empty(): return
+	var p:Vector3 = world.player.global_position-Vector3.UP*.84
+	if not initialized:
+		origin = world.player.global_position
+		initialized = true
+	clock += dt
+	var night:bool = world._time<.23 or world._time>.77
+	if clock>=next_scan:
+		next_scan = clock+.65
+		for a in actors.values():
+			if a.node.position.distance_to(p)>100 or (a.group=="enemy" and not night): remove_actor(a.key)
+		for cell in sites.keys():
+			if not world.regions.has(cell): sites.erase(cell)
+		populate(p)
+		wilderness(p,night)
+
+	for a in actors.values():
+		if not actors.has(a.key): continue
+		var d:float = a.node.position.distance_to(p)
+		if d>60: continue
+		match a.group:
+			"loot":
+				if d<4 and not state.has(a.key.trim_suffix("loot")+"trap") and Vector3i(p.floor())==Vector3i((a.home+Vector3(-3,0,0)).floor()): populate(p)
+			"animal": wildlife(a,p,dt)
+			"town": resident(a,dt)
+			"enemy","boss":
+				var boss:bool = a.group=="boss"
+				var active:bool = d<(8 if boss else 24) and absf(p.y-a.node.position.y)<4
+				a.goal = p if active else a.home
+				if d<1.65 and clock>=a.attack and WorldRoot.raycast_voxel(a.node.position+Vector3.UP,p-a.node.position,d).is_empty():
+					damage(4 if boss else 2,a.kind.capitalize())
+					a.attack = clock+1.6
+				elif d>=1.65: walk(a,dt,2.25)
+	label.visible = world.player.captured()
+	var prompt := interact(p,false)
+	label.text = ("♥ %d / 20" % health if not world._inventory.is_creative() else "")+"    "+(message if until>clock else prompt)

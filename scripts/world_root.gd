@@ -195,6 +195,7 @@ var _mesh_center := Vector2i(999999,999999)
 var _anchor := Vector2i(99999, 99999)   # player's current region
 var _flush_t := 0.0
 var _cfg_seed := SEED
+var _living
 var _save_base := ""
 var _last_src := ""                       # provenance of the last _load_or_gen_cell
 # M5a pool pipeline (only meaningful when streaming && threaded_streaming)
@@ -505,6 +506,10 @@ func _ready() -> void:
 			Mesher._materials()
 		_stream_tick(0.0)             # queue immediately + start first frame's work
 
+	if streaming and show_hud and make_player and not scripted_drive:
+		_living = preload("res://scripts/living_world.gd").new()
+		add_child(_living)
+
 	var _win: Window = get_window()  # M6e-WIN-SENSOR: correlate resets with resize churn
 	print("M6E_WIN boot size=%s" % str(_win.size))
 	_win.size_changed.connect(func():
@@ -791,6 +796,8 @@ func _m9_tick(delta: float) -> void:
 	var ray: Dictionary = {}
 	if cam9 != null:
 		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true, true)
+	if _living and cam9 and held and _living.strike(cam9,ray.get("dist",REACH),_swing.struck):
+		ray.clear()
 	if creative and held and not ray.is_empty():
 		var cc: Vector3i = ray["block"]
 		var cid := get_block_world(cc.x, cc.y, cc.z)

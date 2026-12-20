@@ -31,11 +31,13 @@ func _initialize() -> void:
 	var hm: PackedByteArray = rd.heightmap
 	for i in hm.size():
 		var v := hm[i]
+		if v < WorldGen.SEA_LEVEL:
+			check((i&255) in range(167,177) and abs((i>>8)-128)<=1 and v==hm[128+128*256]-((i&255)-167), "Only the crypt staircase may descend below sea level")
 		if v < hmin:
 			hmin = v
 		if v > hmax:
 			hmax = v
-	check(hmin >= WorldGen.SEA_LEVEL and hmax <= 255, "heightmap range %d..%d out of [sea,255]" % [hmin, hmax])
+	check(hmin >= WorldGen.SEA_LEVEL - 9 and hmax <= 255, "heightmap range %d..%d out of [sea - crypt depth,255]" % [hmin, hmax])
 
 	var blocks: PackedByteArray = rd.blocks
 	var bedrock_ok := true

@@ -16,6 +16,13 @@ static func sync(village:Node3D,world) -> void:
 		village.add_child(garden)
 		garden.build()
 	garden.refresh(world)
+	var town=village.get_node_or_null('Townscape')
+	if not town:
+		town=preload('res://scripts/townscape.gd').new()
+		town.name='Townscape'
+		village.add_child(town)
+		town.build(world)
+	town.refresh(world)
 
 func build() -> void:
 	cube.material = StandardMaterial3D.new()
@@ -24,7 +31,7 @@ func build() -> void:
 	for spot in [[-22,-3,"tree"],[-19,-3,"flowers"],[-14,-2,"bush"],[-13,-2,"flowers"],
 		[-11,-3,"tree"],[-4,-3,"flowers"],[10,-3,"bush"],[12,-2,"barrel"],[13,-2,"crate"],
 		[18,-3,"flowers"],[-21,3,"bush"],[-19,3,"crate"],[-14,3,"flowers"],[-13,3,"bush"],
-		[-2,-10,"tree"],[2,-13,"flowers"],[3,-15,"bush"],[-2,-17,"flowers"]]:
+		[-2,-12,"tree"],[2,-13,"flowers"],[3,-15,"bush"],[-2,-17,"flowers"]]:
 		place(spot[0],spot[1],spot[2])
 	for i in Street.LOTS.size():
 		if i==5: continue # paddock reaches the verge
@@ -34,6 +41,32 @@ func build() -> void:
 		place(x+3*side,z,["crate","barrel","crate","barrel","flowers","","bush","flowers"][i])
 		place(x+5*side,z-side,"tree" if i in [0,3,4,7] else "bush")
 		place(x-2*side,z,"flowers" if i%2==0 else "bush")
+	# Each alley has a use: washing, cider, wood and herb drying.
+	for row in [[-11,950,949,1021],[-2,1080,912,1025],[11,952,951,1020],[2,1085,1088,1021],[-21,1084,1083,1025]]:
+		var x:int=row[0]
+		detail(x,-5,row[1])
+		detail(x,-6,row[2])
+		detail(x,-8,row[3])
+		for z in [-4,-7,-9,-10]: detail(x,z,1001+posmod(x+z,6))
+	for spot in [[-12,3,1087],[-12,5,1082],[-12,8,1075],[-12,10,1081],[-12,12,1025],[-11,12,912],[-20,6,1020],[-20,9,1021],[-20,12,1084],[-14,13,1021],[19,-3,1086],[-9,-3,1088],[-3,-3,1000],[-3,-2,1005],[9,-3,1005],[14,-3,1000],[-18,-3,1000],[-18,-2,1006],[-14,-3,1002],[-13,-3,1003],[-10,3,1000],[-9,3,1002],[-10,2,1008],[-4,3,1000],[-2,5,1088]]:
+		detail(spot[0],spot[1],spot[2])
+	for x in [-27,-14,14,27]:
+		for s in [-1,1]:
+			detail(x,Street.ROAD+s*6,1021 if s<0 else 1025)
+			detail(x,Street.ROAD+s*5,1005)
+			detail(x,Street.ROAD+s*4,1002 if x<0 else 1008)
+
+func detail(x:int,z:int,id:int):
+	var node:=MeshInstance3D.new()
+	node.mesh=preload('res://scripts/frontier_assets.gd').model(id)
+	var size:=node.mesh.get_aabb().size
+	var ratio:=minf(1.0,(1.83 if id in [1020,1021,1025] else .96)/maxf(size.x,size.z))
+	node.scale=Vector3.ONE*ratio
+	node.position=Vector3(x,0,z)
+	node.rotation.y=posmod(x+z,3)*.13-.13
+	node.set_meta('kind',str(id))
+	node.set_meta('height',ceili(size.y*ratio))
+	add_child(node)
 
 func place(x:int,z:int,kind:String) -> void:
 	var item := Node3D.new()
@@ -89,7 +122,7 @@ func refresh(world) -> void:
 		var p := Vector3i(item.global_position.floor())
 		item.visible = world.get_block_world(p.x,p.y-1,p.z)==B.GRASS
 		if not item.visible: continue
-		for y in (3 if item.get_meta("kind")=="tree" else 1):
+		for y in int(item.get_meta('height',3 if item.get_meta('kind')=='tree' else 1)):
 			if world.get_block_world(p.x,p.y+y,p.z)!=B.AIR:
 				item.visible = false
 				break

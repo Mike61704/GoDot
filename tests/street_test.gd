@@ -33,8 +33,25 @@ func run() -> void:
 	village.position = Vector3(128.5,101,128.5)
 	details.sync(village,self)
 	var garden := village.get_node("StreetDetails")
+	var skyline:=village.get_node_or_null("Townscape")
+	check(skyline!=null and skyline.has_node("WestTurret") and skyline.has_node("Cottage0"),"Missing keep and cottage roofwork")
+	check(skyline.get_node('WestTurret').visible and skyline.get_node('Gate').visible,'Missing supported keep')
+	check(skyline.has_node('Verge0') and skyline.has_node('Fair0'),'Missing road trim and guild pennants')
+	var roof_cell:=((112+256*121)<<8)+108
+	var tile:=data[roof_cell]
+	data[roof_cell]=B.AIR
+	details.sync(village,self)
+	check(not skyline.get_node('Cottage0').visible,'Trim floating above removed roof')
+	data[roof_cell]=tile
+	details.sync(village,self)
+	check(skyline.get_node('Cottage0').visible,'Roof trim not restored')
+	check(garden.get_child_count()>=100,'Expected planted lanes and work yards')
 	var kinds := {}
+	var occupied:={}
+	for i in [0,1,3,4,5]: check(skyline.get_node('Guild'+str(i)).visible,'Missing guild roof '+str(i))
 	for item in garden.get_children():
+		check(not occupied.has(item.position),'Duplicate street prop '+str(item.position))
+		occupied[item.position]=true
 		var pos:Vector3 = item.position
 		check(item.visible and abs(pos.x)>1 and abs(pos.z)>1 and abs(pos.z+34)>2,"Road or obstruction at %s" % pos)
 		for door in [-16,-6,6,16]:
@@ -54,7 +71,7 @@ func run() -> void:
 		check(not tree.visible,"Clipped edit at height %s" % offset)
 		data[index+offset] = original
 		details.sync(village,self)
-		check(tree.visible and village.get_child_count()==1,"Failed to restore existing town")
+		check(tree.visible and village.get_node_or_null("StreetDetails")==garden and village.get_node_or_null("Townscape")==skyline,"Failed to restore existing town")
 	print("Street details: ",garden.get_child_count()," failures: ",failures)
 	if failures==0: print("STREET_OK")
 	village.free()

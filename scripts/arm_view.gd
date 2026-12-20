@@ -69,7 +69,7 @@ func set_held_item(id: int) -> void:
 		child.queue_free()
 	_torch.visible = Items.place_entity(id) == "torch"
 	_held.visible = not _torch.visible and (Items.is_item(id) or id == Blocks.Id.SAPLING)
-	_chop = _held.visible and Items.category(id) in ["tool", "weapon"]
+	_chop = _held.visible and (Items.category(id) in ["tool", "weapon"] or bool(Items.prop(id,"swing_pose",false)))
 	if id == Blocks.Id.SAPLING:
 		var sprout := MeshInstance3D.new()
 		sprout.mesh = preload("res://scripts/block_model.gd").cube(id)
@@ -83,7 +83,13 @@ func set_held_item(id: int) -> void:
 			var part := MeshInstance3D.new()
 			part.mesh = asset
 			part.rotation_degrees = Vector3(9, -16, 0)
-			Frontier.fit(part, .32, Vector3(0, .15, 0))
+			var grip: Array = Items.prop(id,"grip_units",[])
+			if grip.size() == 3:
+				part.rotation_degrees = Vector3(float(Items.prop(id,"held_pitch",6)),float(Items.prop(id,"held_yaw",-14)),0)
+				part.scale = Vector3.ONE * float(Items.prop(id,"held_height",.4)) / asset.get_aabb().size.y
+				part.position = -(part.basis * (Vector3(grip[0],grip[1],grip[2])/32.0))
+			else:
+				Frontier.fit(part, .32, Vector3(0, .15, 0))
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_held.add_child(part)
 		elif not _chop or not _attach_tool(id):

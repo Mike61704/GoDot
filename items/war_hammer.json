@@ -1,0 +1,17 @@
+{
+  "id": 564,
+  "name": "War Hammer",
+  "category": "gear",
+  "stack": 1,
+  "icon": "res://assets/icons/war_hammer.png",
+  "props": {
+    "display_mesh": true,
+    "grip_units": [
+      0,
+      8,
+      0
+    ],
+    "held_height": 0.42,
+    "swing_pose": true
+  }
+}

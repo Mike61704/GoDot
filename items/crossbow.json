@@ -1,0 +1,18 @@
+{
+  "id": 571,
+  "name": "Crossbow",
+  "category": "gear",
+  "stack": 1,
+  "icon": "res://assets/icons/crossbow.png",
+  "props": {
+    "display_mesh": true,
+    "grip_units": [
+      0,
+      6,
+      0
+    ],
+    "held_height": 0.36,
+    "held_pitch": -58,
+    "held_yaw": 15
+  }
+}

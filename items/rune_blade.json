@@ -1,0 +1,17 @@
+{
+  "id": 582,
+  "name": "Rune Blade",
+  "category": "gear",
+  "stack": 1,
+  "icon": "res://assets/icons/rune_blade.png",
+  "props": {
+    "display_mesh": true,
+    "grip_units": [
+      0,
+      6,
+      0
+    ],
+    "held_height": 0.49,
+    "swing_pose": true
+  }
+}

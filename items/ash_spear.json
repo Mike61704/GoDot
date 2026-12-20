@@ -1,0 +1,17 @@
+{
+  "id": 562,
+  "name": "Ash Spear",
+  "category": "gear",
+  "stack": 1,
+  "icon": "res://assets/icons/ash_spear.png",
+  "props": {
+    "display_mesh": true,
+    "grip_units": [
+      0,
+      23,
+      0
+    ],
+    "held_height": 0.59,
+    "swing_pose": true
+  }
+}

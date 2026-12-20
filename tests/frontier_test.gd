@@ -14,7 +14,7 @@ func _initialize() -> void:
 
 
 func run() -> void:
-	var ids := range(250,266) + [302,303,309,310] + range(500,562)
+	var ids := range(250,266) + [302,303,309,310] + range(500,586)
 	var arm := ArmView.new()
 	arm.setup()
 	root.add_child(arm)
@@ -26,6 +26,12 @@ func run() -> void:
 		arm.set_held_item(id)
 		var held := arm._held.get_child(0) as MeshInstance3D
 		check(held != null and held.mesh == model, "Hand fallback %d" % id)
+		var grip: Array = Items.prop(id,"grip_units",[])
+		if grip.size() == 3:
+			var socket := Vector3(grip[0],grip[1],grip[2])/32.0
+			for frame in 18:
+				check((held.transform * socket).length() < .0001, "Grip offset %d" % id)
+				arm.tick_swing(1.0/60,0,true)
 		var drop := ItemDrop.new()
 		drop.setup(id,1,Vector3.ZERO)
 		check(drop._mesh.get_child_count() == 1 and drop._mesh.get_child(0).mesh == model,

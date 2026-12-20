@@ -1,0 +1,10 @@
+{
+  "id": 585,
+  "name": "Sun Pendant",
+  "category": "gear",
+  "stack": 1,
+  "icon": "res://assets/icons/sun_pendant.png",
+  "props": {
+    "display_mesh": true
+  }
+}

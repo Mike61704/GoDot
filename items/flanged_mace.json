@@ -1,0 +1,17 @@
+{
+  "id": 567,
+  "name": "Flanged Mace",
+  "category": "gear",
+  "stack": 1,
+  "icon": "res://assets/icons/flanged_mace.png",
+  "props": {
+    "display_mesh": true,
+    "grip_units": [
+      0,
+      7,
+      0
+    ],
+    "held_height": 0.38,
+    "swing_pose": true
+  }
+}

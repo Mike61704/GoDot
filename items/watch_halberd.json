@@ -1,0 +1,17 @@
+{
+  "id": 563,
+  "name": "Watch Halberd",
+  "category": "gear",
+  "stack": 1,
+  "icon": "res://assets/icons/watch_halberd.png",
+  "props": {
+    "display_mesh": true,
+    "grip_units": [
+      0,
+      23,
+      0
+    ],
+    "held_height": 0.59,
+    "swing_pose": true
+  }
+}

@@ -27,11 +27,17 @@ func trades() -> bool:
 	return false
 
 
+func adventure() -> bool:
+	return false
+
+
 func run() -> void:
 	var icons := "--icons" in OS.get_cmdline_user_args()
 	var ids := range(250,266) + [302,303,309,310,500,501,502,503,504,505,506,507]
 	if fittings():
 		ids = range(532,562) if trades() else range(508,532)
+	if adventure():
+		ids = range(562,586)
 	root.size = Vector2i(256,256) if icons else Vector2i(1260,990)
 	root.transparent_bg = icons
 	root.msaa_3d = Viewport.MSAA_4X
@@ -60,6 +66,8 @@ func run() -> void:
 		var title := "FITTINGS & FURNITURE" if fittings() else "JOINERY & METALWORK"
 		if trades():
 			title = "MILL, FARM & KITCHEN"
+		if adventure():
+			title = "ARMS & ARCANA"
 		label_at("THE FRONTIER   /   "+title, Vector2(630,19),24,Color("eec588"))
 	for i in ids.size():
 		var id: int = ids[i]
@@ -70,7 +78,9 @@ func run() -> void:
 			quit(1)
 			return
 		part.rotation_degrees = Vector3(14,-24,0)
-		if id in [512,513,514,526,533,534,535,537,554,555]:
+		if adventure():
+			part.rotation_degrees = Vector3(7,-18,-24 if id in [562,563,564,565,566,567,574,575,576,582,584] else 0)
+		elif id in [512,513,514,526,533,534,535,537,554,555]:
 			part.rotation_degrees = Vector3(9,-18,0)
 		elif id in [515,527,543,553,557,558,560]:
 			part.rotation_degrees = Vector3(52,-24,0)
@@ -126,6 +136,8 @@ func run() -> void:
 	var path := "res://artifacts/fittings.png" if fittings() else "res://artifacts/frontier.png"
 	if trades():
 		path = "res://artifacts/trades.png"
+	if adventure():
+		path = "res://artifacts/adventure.png"
 	if root.get_texture().get_image().save_png(path) != OK:
 		quit(1)
 		return

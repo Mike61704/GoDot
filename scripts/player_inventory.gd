@@ -59,6 +59,17 @@ var _creative := false
 # Unassigned Creative slots mirror the player's normal hotbar until customized.
 var _picks := {}
 var garden := {}
+var gold := 0
+var shops := {}
+var rewards := {}
+var coins := {}
+
+func fits(id:int,n:int) -> bool:
+	for slot in _slots:
+		if slot.is_empty() or slot.get("id")==id:
+			n -= MAX_STACK-int(slot.get("count",0))
+			if n<=0: return true
+	return false
 
 
 func reset_pick() -> void:
@@ -382,11 +393,16 @@ func save_data() -> Dictionary:
 			slots_out.append({"i": i, "id": int(s["id"]), "n": int(s["count"])})
 	# M13l-F (t_0bc69b33): payload v2 -- slot id 15 is PLANKS now. v1 payloads
 	# (torch era) stored the torch as block id 15; load_data remaps ONLY v1.
-	return {"v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate(), "garden": garden.duplicate(true)}
+	return {"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(),"coins":coins.duplicate(true),
+		"v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate(), "garden": garden.duplicate(true)}
 
 
 func load_data(d: Dictionary) -> void:
 	_reset_slots()
+	gold = maxi(0,int(d.get("gold",0)))
+	shops = d.shops.duplicate(true) if d.get("shops") is Dictionary else {}
+	rewards = d.rewards.duplicate() if d.get("rewards") is Dictionary else {}
+	coins = d.coins.duplicate(true) if d.get("coins") is Dictionary else {}
 	_creative = false
 	_picks.clear()
 	garden.clear()

@@ -178,10 +178,48 @@ func wildlife(a:Dictionary,p:Vector3,dt:float) -> void:
 const JOBS = ["farmer","merchant","blacksmith","healer","guard","bard","hunter","innkeeper"]
 const POSTS = [Vector2i(-7,3),Vector2i(-4,-2),Vector2i(6,-3),Vector2i(16,-3),
 	Vector2i(11,3),Vector2i(0,0),Vector2i(-20,0),Vector2i(-16,4)]
-const OFFERS = {"farmer":[B.DIRT,B.SAPLING],"merchant":[B.LOG,B.GLASS],
-	"blacksmith":[B.COBBLESTONE,B.IRON_ORE],"healer":[B.FLOWER_RED,0],
-	"guard":[B.STONE,B.STONE_BRICKS],"bard":[B.FLOWER_BLUE,B.FLOWER_PINK],
-	"hunter":[B.GRAVEL,B.LOG],"innkeeper":[B.LOG,B.PLANKS]}
+const Coin = preload("res://scripts/gold_coin.gd")
+const Market = preload("res://scripts/trade_panel.gd")
+var economy := preload("res://scripts/economy.gd").new()
+var piles := {}
+
+func scatter(a:Dictionary) -> void:
+	var inv:PlayerInventory = world._inventory
+	var kind:String = "boss" if a.group=="boss" else a.kind
+	var p:Vector3 = a.node.position
+	var n := economy.roll(kind)
+	if n>0:
+		inv.coins[a.key+"/"+str(world._day)] = [p.x,p.y,p.z,n]
+		inv.mark_dirty()
+
+func collect(p:Vector3) -> void:
+	var inv:PlayerInventory = world._inventory
+	for id in inv.coins.keys():
+		var data:Array = inv.coins[id]
+		var at := Vector3(data[0],data[1],data[2])
+		var d := at.distance_to(p)
+		if d>48:
+			if piles.has(id):
+				piles[id].queue_free()
+				piles.erase(id)
+			continue
+		if not piles.has(id):
+			var anchor := Node3D.new()
+			add_child(anchor)
+			anchor.position = at
+			var disc := Coin.new()
+			anchor.add_child(disc)
+			disc.setup(int(data[3]))
+			piles[id] = anchor
+		if d<=2.4 and piles[id].get_child(0).age>.42:
+			inv.gold += int(data[3])
+			inv.coins.erase(id)
+			piles[id].queue_free()
+			piles.erase(id)
+			inv.mark_dirty()
+			Coin.jingle(self)
+			say("+%d gold" % data[3])
+			save()
 
 func dress_square(key:String,base:Vector3) -> void:
 	if farms.has(key): return
@@ -258,7 +296,6 @@ const Street = preload("res://scripts/guild_street.gd")
 const TASKS = ["Hammering","Serving","Weighing goods","Baking","Leading prayers","Feeding animals","Standing watch","Brewing"]
 const STATIONS = [Vector3(-.55,0,.2),Vector3(0,0,-.75),Vector3(0,0,-.85),Vector3(-.77,0,.4),
 	Vector3(0,0,-1.65),Vector3(1,0,1.5),Vector3(0,0,5.65),Vector3(-.72,0,-.45)]
-const GOODS = [506,529,547,558,525,539,570,577]
 
 func shift(a:Dictionary,dt:float,t:float) -> bool:
 	var i := Street.JOBS.find(a.kind)
@@ -395,30 +432,20 @@ func interact(p:Vector3,use:bool) -> String:
 			if inv.add(B.DIAMOND_ORE)==1:
 				state[key] = true
 				remove_actor(key)
-				say("Recovered diamond ore")
+				var treasure := economy.roll("chest")
+				inv.gold += treasure
+				Coin.jingle(self)
+				say("Diamond ore and %d gold" % treasure)
 				save()
 			else: say("Inventory full")
 		return bind+"   Open the reliquary"
-	var role:String = chosen.kind
-	var offer:Array = OFFERS[role]
-	var task:int = chosen.node.task
-	if task>=0:
-		offer = [offer[0],GOODS[task]]
-		role = role.capitalize()+" · "+TASKS[task]
-	var trust := int(state.get(key,0))
-	var price := 1 if trust>=3 else 2
-	var reward := PlayerInventory.item_name(offer[1]) if offer[1] else "Full health"
+	var title:String = chosen.kind.capitalize()
+	if chosen.node.task>=0: title += " · "+TASKS[chosen.node.task]
 	if use:
-		if not inv.remove(offer[0],price): say("You need more "+PlayerInventory.item_name(offer[0]))
-		elif offer[1] and inv.add(offer[1])!=1:
-			inv.add(offer[0],price)
-			say("Inventory full")
-		else:
-			if not offer[1]: health = 20
-			state[key] = trust+1
-			say(role.capitalize()+"  •  "+reward+"    Trust +1")
-			save()
-	return "%s  •  Trust %d    %s   %d %s for %s" % [role if task>=0 else role.capitalize(),trust,bind,price,PlayerInventory.item_name(offer[0]),reward]
+		var panel := Market.new()
+		add_child(panel)
+		panel.show_shop(self,chosen)
+	return bind+"   Trade with "+title
 
 func _unhandled_key_input(event:InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key("interact") and world.player.captured():
@@ -437,13 +464,19 @@ func damage(amount:int,source:String) -> void:
 		say("Recovered at your starting point")
 	save()
 
-func hit(a:Dictionary,amount:int) -> void:
+func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 	a.hp -= amount
 	a.hit = clock+.17
 	if a.hp<=0:
+		if by_player and a.group in ["enemy","boss"]:
+			scatter(a)
+			var bonus := economy.reward(world._inventory,"first_hunt","world")
+			if bonus: say("First hunt   +%d gold" % bonus)
 		state["dead/"+a.key] = world._day
 		remove_actor(a.key)
-		if a.group=="boss": say("The reliquary is unlocked")
+		if a.group=="boss":
+			var bounty := economy.reward(world._inventory,"crypt_bounty",a.key) if by_player else 0
+			say("Reliquary unlocked    Bounty +%d gold" % bounty)
 		save()
 
 func hunt(a:Dictionary,target:Dictionary) -> void:
@@ -467,7 +500,7 @@ func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
 	if picked.is_empty(): return false
 	if struck:
 		var weapon := PlayerInventory.item_name(world._inventory.selected_id()).to_lower()
-		hit(picked,7 if "sword" in weapon or "axe" in weapon else 3)
+		hit(picked,7 if "sword" in weapon or "axe" in weapon else 3,true)
 		if picked.hp>0: say("%s   %d HP" % [picked.kind.capitalize(),picked.hp])
 	return true
 
@@ -478,6 +511,7 @@ func _physics_process(dt:float) -> void:
 		origin = world.player.global_position
 		initialized = true
 	clock += dt
+	collect(p)
 	var night:bool = world._time<.23 or world._time>.77
 	if clock>=next_scan:
 		next_scan = clock+.65
@@ -508,4 +542,4 @@ func _physics_process(dt:float) -> void:
 	for village in homes.values(): village.tick(dt,world._time,p)
 	label.visible = world.player.captured()
 	var prompt := interact(p,false)
-	label.text = ("♥ %d / 20" % health if not world._inventory.is_creative() else "")+"    "+(message if until>clock else prompt)
+	label.text = ("♥ %d / 20" % health if not world._inventory.is_creative() else "")+"    %d gold    " % world._inventory.gold+(message if until>clock else prompt)

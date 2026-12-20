@@ -3,7 +3,7 @@
 Use a fresh world with seed 1337. The save root is user://saves/guild_v1. Landscape preview saves remain in their previous folder.
 
 * F3 shows coordinates. Walk toward X 128, Z 128. Look for the keep, irrigated plots and the timber crossing to the east.
-* Stand near a resident to see their offer. Press F to trade with the closest resident. Three trades reduce that resident's price. The healer restores health. The guard patrols the road and pursues night enemies. Watch the others at work in the morning, in the square in the afternoon and heading home at night.
+* Stand near a resident to see their profession. Press F to trade with the closest resident. Three trades reduce that resident's price. The healer restores health. The guard patrols the road and pursues night enemies. Watch the others at work in the morning, in the square in the afternoon and heading home at night.
 * Cross the bridge going east. At X 167, Z 128 descend into the crypt. Avoid the gravel plate. Aim at the warden and hold left mouse to attack. A sword or axe hits harder. Press F near the chest after the fight. Reopen the world and verify the treasure stays claimed.
 * Try survival at dusk outside town. Night enemies disappear in daylight. A defeat returns you to the position where this session began. Creative mode prevents damage.
 * Explore different climates for pines, stone outcrops, high snow, static spring cascades, animal groups, ruins and other towns.
@@ -31,6 +31,6 @@ Use seed 1337. From the old square at X 128 and Z 128 follow the road north to Z
 | 135 | Cloth and fruit market | East watch |
 | 149 | Bakery | Star apothecary |
 
-Workers leave for their posts after 07:12 and head back around 13:41. The guard visits the watch from noon to about 17:46 before resuming patrol. Allow travel time. Use Interact to see workplace trades. Trades draw from fixed offers, without simulated production or stock. Jump up the timber stairs inside each tower. The sorcerer upstairs is decorative. The healer downstairs trades potions.
+Workers leave for their posts after 07:12 and head back around 13:41. The guard visits the watch from noon to about 17:46 before resuming patrol. Allow travel time. Use Interact to see workplace trades. Each resident has a daily inventory and a personal trust level. See [Gold and trade](ECONOMY.md). Jump up the timber stairs inside each tower. The sorcerer upstairs is decorative. The healer downstairs trades potions.
 
 The realms verification route checks tower clearance, worker arrival, trade prompts and return home. Review artifacts/guild.png for the eight sites.

@@ -1,0 +1,61 @@
+extends RefCounted
+
+var data:Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/economy.json"))
+
+func merchant(inv:PlayerInventory,key:String,role:String,day:int) -> Dictionary:
+	if not inv.shops.has(key):
+		inv.shops[key] = {"trust":0,"day":-1,"stock":{}}
+	var shop:Dictionary = inv.shops[key]
+	if int(shop.day)!=day:
+		shop.day = day
+		shop.stock = {}
+		for id in data.shops[role]:
+			var code := str(int(id))
+			shop.stock[code] = int(data.goods[code].stock)
+	return shop
+
+func price(shop:Dictionary,id:int,buy:bool) -> int:
+	var row:Dictionary = data.goods[str(id)]
+	if not buy: return int(row.sell)
+	var discount := mini(10,int(shop.trust)/3*5)
+	return maxi(1,ceili(float(row.buy)*(100-discount)/100.0))
+
+func trade(live,key:String,role:String,id:int,buy:bool,lots:int) -> String:
+	if lots<1 or lots>64 or not data.shops.has(role) or not data.shops[role].has(float(id)): return "Unavailable"
+	var inv:PlayerInventory = live.world._inventory
+	var shop := merchant(inv,key,role,live.world._day)
+	var code := str(id)
+	var count := lots*int(data.goods[code].lot)
+	var cost := lots*price(shop,id,buy)
+	if cost<=0: return "Unavailable"
+	if buy:
+		if id==0 and (lots!=1 or live.health>=20): return "No healing needed"
+		if lots>int(shop.stock[code]): return "Out of stock until tomorrow"
+		if inv.gold<cost: return "Not enough gold"
+		if id==0: live.health = 20
+		elif not inv.fits(id,count): return "No room in your pack"
+		else: inv.add(id,count)
+		inv.gold -= cost
+		shop.stock[code] = int(shop.stock[code])-lots
+	else:
+		if id==0 or not inv.remove(id,count): return "Not enough items"
+		inv.gold += cost
+		shop.stock[code] = int(shop.stock[code])+lots
+	shop.trust = int(shop.trust)+1
+	inv.mark_dirty()
+	live.save()
+	return ""
+
+func roll(kind:String) -> int:
+	var bounds:Array = data.drops[kind]
+	return randi_range(int(bounds[0]),int(bounds[1]))
+
+# One claim per reward and persistent quest instance.
+func reward(inv:PlayerInventory,kind:String,instance:String) -> int:
+	var key := kind+"/"+instance
+	if instance.is_empty() or inv.rewards.has(key) or not data.rewards.has(kind): return 0
+	var n := int(data.rewards[kind])
+	inv.rewards[key] = true
+	inv.gold += n
+	inv.mark_dirty()
+	return n

@@ -335,6 +335,7 @@ func _build_panel() -> void:
 		var w := _slot_widget(_panel,Vector2(608+a*53,74),46)
 		w.map = 36+a
 		_panel_slots.append(w)
+	_caption("",221,81,21,GOLD).name = "Wallet"
 	_caption("Backpack",34,81,22,Color("b4ccde")).name = "Bag"
 	_caption("Reserve",520,83,18,Color("b4ccde")).name = "Reserve"
 	_groups = {"Terrain": [],"Building": [],"Fittings": [],"Trades": [],"Gear": [],"Castle": [],"Village": [],"Plants": [],"Tools": [],"Armor": [],"Supplies": [],"Food": []}
@@ -463,6 +464,8 @@ func _refresh_hotbar() -> void:
 
 func _refresh_panel() -> void:
 	if _inv == null or _panel_slots.is_empty(): return
+	_panel.get_node("Wallet").text = "%d gold" % _inv.gold
+	_panel.get_node("Wallet").visible = not _inv.is_creative()
 	var creative := _inv.is_creative()
 	var grid := _inv.grid_display()
 	var hot := _inv.hotbar_display()

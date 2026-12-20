@@ -43,10 +43,12 @@ func run() -> void:
 	assert(live.actors.size()>=12)
 	var merchant = live.actors["(0, 0)/merchant"]
 	var inv = w._inventory
-	inv.add(B.LOG,6)
-	for i in 3: live.interact(merchant.home,true)
+	inv.add(B.LOG,12)
+	assert(live.economy.trade(live,merchant.key,"merchant",B.LOG,false,12)=="")
+	assert(live.economy.trade(live,merchant.key,"merchant",B.GLASS,true,2)=="")
+	assert(live.economy.trade(live,merchant.key,"merchant",B.GLASS,true,1)=="")
 	assert(inv.count_of(B.GLASS)>=3)
-	assert(live.state[merchant.key]==3)
+	assert(inv.shops[merchant.key].trust==3)
 	w._time = .9
 	live.resident(merchant,.1)
 	assert(merchant.goal!=merchant.home)
@@ -75,7 +77,7 @@ func run() -> void:
 	w.add_child(live)
 	live.set_physics_process(false)
 	live.populate(plate)
-	assert(live.health==15 and live.state[merchant.key]==3)
+	assert(live.health==15 and inv.shops[merchant.key].trust==3)
 	assert(not live.actors.has("(0, 0)/loot") and not live.actors.has("(0, 0)/warden"))
 	DirAccess.remove_absolute(live.path)
 	DirAccess.remove_absolute(w.folder)

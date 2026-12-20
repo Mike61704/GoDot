@@ -50,7 +50,7 @@ class Model:
         for i in range(len(lo)):
             self.face([lo[i-1], hi[i-1], hi[i], lo[i]], color)
 
-    def export(self, name):
+    def export(self, name, parts=None):
         data = bytearray()
         doc = dict(asset={"version":"2.0"}, scene=0, scenes=[{"nodes":[0]}],
                    nodes=[{"mesh":0, "name":name}], meshes=[{"primitives":[]}],
@@ -67,21 +67,34 @@ class Model:
                 min=np.atleast_1d(arr.min(axis=0)).tolist(), max=np.atleast_1d(arr.max(axis=0)).tolist()))
             return i
 
-        for color, (vertices, normals, ids) in self.groups.items():
-            rgba = [(b/255)**2.2 for b in bytes.fromhex(color)] + [1.]
-            gleam = color in METAL
-            glass = color == "9fdfda"
-            if glass:
-                rgba[3] = .26
-            mat = dict(baseColorFactor=rgba, metallicFactor=.45 if gleam else 0,
-                       roughnessFactor=.16 if glass else .37 if gleam else .78)
-            doc["materials"].append(dict(pbrMetallicRoughness=mat, alphaMode="BLEND" if glass else "OPAQUE"))
-            if color in ("fff2ac", "f78427", "ffd778"):
-                doc["materials"][-1]["emissiveFactor"] = [.68, .24, .045]
-            if color in ("ff632d", "42dbff", "65df94", "c485ff"):
-                doc["materials"][-1]["emissiveFactor"] = [v*.55 for v in rgba[:3]]
-            doc["meshes"][0]["primitives"].append(dict(material=len(doc["materials"])-1,
-                attributes=dict(POSITION=write(vertices), NORMAL=write(normals)), indices=write(ids, True)))
+        # Optional articulated hierarchy. Each local mesh rotates about its own origin.
+        meshes = [self]
+        if parts:
+            doc["nodes"] = [{"name": name}]
+            doc["meshes"] = []
+            meshes = []
+            for label, parent, offset, mesh in parts:
+                doc["nodes"][parent].setdefault("children", []).append(len(meshes)+1)
+                doc["nodes"].append(dict(name=label, mesh=len(meshes),
+                                         translation=(np.asarray(offset)/32).tolist()))
+                doc["meshes"].append({"primitives":[]})
+                meshes.append(mesh)
+        for index, mesh in enumerate(meshes):
+            for color, (vertices, normals, ids) in mesh.groups.items():
+                rgba = [(b/255)**2.2 for b in bytes.fromhex(color)] + [1.]
+                gleam = color in METAL
+                glass = color == "9fdfda"
+                if glass:
+                    rgba[3] = .26
+                mat = dict(baseColorFactor=rgba, metallicFactor=.45 if gleam else 0,
+                           roughnessFactor=.16 if glass else .37 if gleam else .78)
+                doc["materials"].append(dict(pbrMetallicRoughness=mat, alphaMode="BLEND" if glass else "OPAQUE"))
+                if color in ("fff2ac", "f78427", "ffd778"):
+                    doc["materials"][-1]["emissiveFactor"] = [.68, .24, .045]
+                if color in ("ff632d", "42dbff", "65df94", "c485ff"):
+                    doc["materials"][-1]["emissiveFactor"] = [v*.55 for v in rgba[:3]]
+                doc["meshes"][index]["primitives"].append(dict(material=len(doc["materials"])-1,
+                    attributes=dict(POSITION=write(vertices), NORMAL=write(normals)), indices=write(ids, True)))
         doc["buffers"] = [{"byteLength":len(data)}]
         header = json.dumps(doc, separators=(",", ":")).encode()
         header += b" " * (-len(header) % 4)

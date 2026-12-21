@@ -668,6 +668,16 @@ func _tick_garden(dt: float) -> void:
 		_build_or_rebuild(col)
 
 
+func drop_surface(start: Vector3, direction: Vector3, reach: float) -> float:
+	var hit := raycast_voxel(start, direction, reach)
+	var distance: float = hit.get("dist", INF)
+	var ray := PhysicsRayQueryParameters3D.create(start, start + direction * reach)
+	ray.exclude = [player.get_rid()]
+	ray.hit_from_inside = true
+	var surface := player.get_world_3d().direct_space_state.intersect_ray(ray)
+	if not surface.is_empty(): distance = minf(distance, start.distance_to(surface.position))
+	return distance
+
 func _tick_drops(delta: float) -> void:
 	if _drops.is_empty() or _inventory == null or player == null:
 		return
@@ -683,7 +693,8 @@ func _tick_drops(delta: float) -> void:
 		# has a floor. raycast_voxel sees every loaded region (worlds_ref).
 		# No hit within 64 => open void => pass the no-sample sentinel (drop
 		# keeps falling via its own velocity but finds no rest plane; rare).
-		var hit := raycast_voxel(d.position, Vector3(0.0, -1.0, 0.0), float(WorldGen.REGION_HEIGHT))
+		var ground_distance := drop_surface(d.position, Vector3.DOWN, WorldGen.REGION_HEIGHT) if not d.record.is_empty() else INF
+		var hit := raycast_voxel(d.position, Vector3.DOWN, WorldGen.REGION_HEIGHT) if d.record.is_empty() else {}
 		# M13g (Mike 11-23: "not all broken blocks fall to the ground"): a ray
 		# miss used to pass the -1e9 no-sample sentinel, which item_drop reads
 		# as "headless probe => no gravity", so the drop HOVERED over any void
@@ -692,6 +703,7 @@ func _tick_drops(delta: float) -> void:
 		# drop falls clean through (recycled below). The -1e9 default stays
 		# reserved for the pinned 2-arg headless contract (inventory_test sec 8).
 		var gt: float = -1000.0
+		if is_finite(ground_distance): gt = d.position.y - ground_distance
 		if not hit.is_empty():
 			gt = float(int(hit["block"].y) + 1)
 		d.tick(delta, pp, gt)
@@ -756,11 +768,8 @@ func _m9_tick(delta: float) -> void:
 		print("M10_INV_LOAD loaded=%s creative=%s dirt=%d path=%s" % [str(inv_loaded), str(_inventory.is_creative()), _inventory.count_of(Blocks.Id.DIRT), _inventory._path()])
 		if hud != null and hud.has_method("set_creative_state"):
 			hud.set_creative_state(_inventory.is_creative(), false)  # M13j: show loaded mode, no toast
-		# M13l: interactive-only test grant — put a torch in the hotbar + select it
-		# on load so the held torch + warm light show immediately (no key timing,
-		# no captured() gate). Gated on not scripted_drive so headless gates/pins
-		# never see the extra item. T still toggles it on/off in-game.
-		if not scripted_drive:
+		# Only seed a new inventory. Missing items may be in storage or on the ground.
+		if not scripted_drive and not inv_loaded:
 			var _tid := Items.find_entity("torch")  # M13l-G: torch is item 116 now
 			if _tid > 0 and _inventory.count_of(_tid) <= 0:
 				_inventory.add(_tid, 1)
@@ -3018,6 +3027,7 @@ func _apply_ray_edit(new_id: int) -> void:
 	if not streaming:
 		set_ray_world(rd)  # legacy single-region sampling (worlds_ref stays empty)
 	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH, true, true, new_id in preload('res://scripts/furnishings.gd').FLOATS)
+	hit = preload("res://scripts/roof_edge.gd").aim(self, cam, new_id, hit)
 	if hit.is_empty():
 		print("M6E_CLICK RAY_MISS dist=%.1f origin=%s" % [REACH, str(cam.global_position)])
 		return

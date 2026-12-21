@@ -53,6 +53,10 @@ var _panel_slots: Array[Dictionary] = []   # same shape, indices 0..35 (0..8 hot
 var _furnace: CanvasLayer
 var _station: CanvasLayer
 var _inv_open := false
+var _bag_pointer := Vector2.ZERO
+var _drag_slot := -1
+var _drag_stack: Dictionary = {}
+var _drop_hint: Label
 var _held_stack: Dictionary = {}  # the "cursor stack" while panel is open
 
 
@@ -186,6 +190,8 @@ func _ready() -> void:
 # widgets are structurally absent from every pinned path.
 func attach_inventory(inv: PlayerInventory) -> void:
 	_inv = inv
+	_inv.drops_loaded.connect(_restore_drops)
+	_restore_drops()
 	_build_hotbar()
 	_build_panel()
 	_refresh_hotbar()
@@ -194,6 +200,7 @@ func attach_inventory(inv: PlayerInventory) -> void:
 	# rescales the session AFTER launch), the bar sits off-center. Rebuild on
 	# viewport size change so centering math always sees the live rect.
 	var vp := get_viewport()
+	get_window().focus_exited.connect(_cancel_drag)
 	if vp != null and not vp.is_connected("size_changed", _on_vp_resized):
 		vp.connect("size_changed", _on_vp_resized)
 	# Issue #31: crafting browser lives on the same inventory handle.
@@ -373,7 +380,8 @@ func _build_panel() -> void:
 	_hover = _caption("",162,400,17,PanelTheme.IVORY)
 	_hover.size.x = 550
 	_hover.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	_hint = _caption("",32,552,16,PanelTheme.SOFT)
+	_hint = _caption("",34,564,16,PanelTheme.SOFT)
+	_drop_hint = _caption("",34,537,19,GOLD)
 	_caption("HOTBAR",32,400,17,GOLD)
 	_caption("1 - 9",768,400,17,Color("a4bcd1"))
 	for r in 4:
@@ -481,10 +489,10 @@ func _choose_group(group: String) -> void:
 	_refresh_panel()
 
 func _hover_item() -> void:
-	var pos := _panel.get_local_mouse_position()
+	var pos := _panel.get_global_transform().affine_inverse() * _bag_pointer
 	_cursor.sw.position = pos + Vector2(9,9)
 	_cursor.lbl.position = pos + Vector2(0,31)
-	var idx := _panel_slot_at(get_viewport().get_mouse_position())
+	var idx := _panel_slot_at(_bag_pointer)
 	var id := 0
 	if idx >= 0:
 		if idx < 9: id = _inv.hotbar_display()[idx].id
@@ -595,7 +603,7 @@ func _refresh_panel() -> void:
 		else:
 			for part in ["bg","sw","lbl"]: w[part].visible = not creative
 			_inv_paint_slot(w,armor[idx-36],false)
-	_inv_paint_slot(_cursor,_held_stack,false)
+	_inv_paint_slot(_cursor, _drag_stack if _drag_slot >= 0 else _held_stack, false)
 
 func is_inventory_open() -> bool:
 	return _inv_open
@@ -653,6 +661,7 @@ func _input(ev: InputEvent) -> void:
 		# Clicks flow through to the panel's own controls (cards + button).
 		return
 	if not _inv_open: return
+	if ev is InputEventMouse: _bag_pointer = ev.position
 	if ev is InputEventKey and _search.has_focus():
 		if ev.pressed and ev.keycode in [KEY_ESCAPE,KEY_ENTER,KEY_KP_ENTER]:
 			_search.release_focus()
@@ -666,6 +675,9 @@ func _input(ev: InputEvent) -> void:
 				_toggle_craft()
 			elif ev.keycode == Bindings.key("character"):
 				_to_character()
+			elif ev.keycode == Bindings.key("guard"):
+				# The shield key doubles as Drop only inside the Survival bag.
+				_toss(_panel_slot_at(_bag_pointer), ev.shift_pressed)
 			elif ev.keycode >= KEY_1 and ev.keycode <= KEY_9:
 				_inv.select_slot(ev.keycode-KEY_1)
 				_refresh_panel()
@@ -676,7 +688,13 @@ func _input(ev: InputEvent) -> void:
 				return
 		get_viewport().set_input_as_handled()
 		return
-	if not ev is InputEventMouseButton or not ev.pressed: return
+	if not ev is InputEventMouseButton: return
+	if _drag_slot >= 0:
+		if ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
+			_finish_drag(ev.position)
+		get_viewport().set_input_as_handled()
+		return
+	if not ev.pressed: return
 	if ev.button_index in [MOUSE_BUTTON_WHEEL_UP,MOUSE_BUTTON_WHEEL_DOWN]:
 		_inv.cycle_slot(-1 if ev.button_index == MOUSE_BUTTON_WHEEL_UP else 1)
 		_refresh_panel()
@@ -692,11 +710,71 @@ func _input(ev: InputEvent) -> void:
 			if right: _inv.reset_pick()
 		elif idx-9 < _visible_ids().size():
 					_inv.pick(_visible_ids()[idx-9])
+	elif not right and _held_stack.is_empty() and not _inv._slots[idx].is_empty():
+		_drag_slot = idx
+		_drag_stack = _inv._slots[idx].duplicate()
 	else:
 		_held_stack = _inv.op_slot(idx,_held_stack,int(right))
 	_refresh_panel()
 	_refresh_hotbar()
 	get_viewport().set_input_as_handled()
+
+func _cancel_drag() -> void:
+	_drag_slot = -1
+	_drag_stack = {}
+	_inv_paint_slot(_cursor, _held_stack, false)
+
+func _finish_drag(point: Vector2) -> void:
+	var source := _drag_slot
+	var unchanged := _drag_stack == _inv._slots[source]
+	_cancel_drag()
+	if not unchanged or _inv.is_creative() or not get_viewport().get_visible_rect().has_point(point): return
+	if not _panel.get_global_rect().has_point(point):
+		_toss(source, true)
+		return
+	var dest := _panel_slot_at(point)
+	if dest < 0: return
+	_held_stack = _inv.op_slot(source, {}, 0)
+	if dest != source:
+		var remainder := _inv.op_slot(dest, _held_stack, 0)
+		_held_stack = _inv.op_slot(source, remainder, 0)
+	_refresh_panel()
+	_refresh_hotbar()
+
+func _toss(index: int, whole: bool) -> void:
+	if _drag_slot >= 0 or get_tree().paused or not _panel.is_visible_in_tree(): return
+	if not _inv_open or _inv.is_creative() or not _held_stack.is_empty(): return
+	if world == null or player == null or not world._inv_loaded or not player.inventory_open: return
+	if index < 0 or index >= PlayerInventory.TOTAL_SLOTS: return
+	var stack: Dictionary = _inv._slots[index]
+	if stack.is_empty(): return
+	var start: Vector3 = player.global_position + Vector3.UP * .35
+	var forward: Vector3 = -player.global_basis.z.slide(Vector3.UP).normalized()
+	var distance := minf(2.5, world.drop_surface(start, forward, 2.5)) - .25
+	var target := start + forward * distance
+	if distance < .3 or not is_finite(world.drop_surface(target, Vector3.DOWN, 4.0)):
+		_hint.text = "No safe landing. Face open ground to drop items."
+		return
+	var row := _inv.release_stack(index, whole, target)
+	if row.is_empty(): return
+	var drop := ItemDrop.new()
+	drop.setup_toss(row, start)
+	world.add_child(drop)
+	world._drops.append(drop)
+	_refresh_panel()
+	_refresh_hotbar()
+
+func _restore_drops() -> void:
+	if world == null: return
+	for drop in world._drops.duplicate():
+		if is_instance_valid(drop) and not drop.record.is_empty():
+			world._drops.erase(drop)
+			drop.queue_free()
+	for row in _inv.ground_stacks:
+		var drop := ItemDrop.new()
+		drop.setup_toss(row, Vector3(row.x,row.y,row.z))
+		world.add_child(drop)
+		world._drops.append(drop)
 
 func held_total() -> int:
 	return int(_held_stack.get("count",0))
@@ -714,6 +792,7 @@ func _toggle_inv() -> void:
 		_close_inv()
 		return
 	_inv_open = true
+	_bag_pointer = get_viewport().get_mouse_position()
 	preload("res://scripts/play_audio.gd").emit(self, "ui.inventory")
 	_veil.show()
 	_panel.show()
@@ -721,7 +800,11 @@ func _toggle_inv() -> void:
 	get_node("Root2D").hide()
 	var creative := _inv.is_creative()
 	_heading.text = "Creative" if creative else "Inventory"
-	_hint.text = "Choose a slot, then an item.   Right-click slot to reset.   Esc to close" if creative else "Left click   Move stack          Right click   Split / place one          Esc   Close"
+	var key := OS.get_keycode_string(Bindings.key("guard"))
+	_drop_hint.text = "Hover:  %s  Drop one     Shift + %s  Drop stack     Drag outside to drop stack" % [key,key]
+	_drop_hint.add_theme_font_size_override("font_size", 16 if key.length() > 5 else 19)
+	_drop_hint.visible = not creative
+	_hint.text = "Left click   Move stack          Right click   Split / place one          Esc   Close"
 	for b in _tabs.values(): b.visible = creative
 	for control in [_collection,_prev_page,_next_page,_page_info,_search]: control.visible=creative
 	_hint.visible=not creative
@@ -737,6 +820,7 @@ func _toggle_inv() -> void:
 		world._rmb_held = false
 
 func _close_inv() -> void:
+	_cancel_drag()
 	if not _held_stack.is_empty():
 		var added := _inv.add(_held_stack.id,_held_stack.count)
 		_held_stack.count -= added

@@ -106,6 +106,40 @@ var shops := {}
 var rewards := {}
 var coins := {}
 var packs:Array = []
+# Manual drops travel with this seed's inventory, including saves mid-flight.
+signal drops_loaded
+var ground_stacks: Array[Dictionary] = []
+
+func release_stack(index: int, whole: bool, target: Vector3) -> Dictionary:
+	if _creative or index < 0 or index >= TOTAL_SLOTS: return {}
+	var stack := _slots[index]
+	if stack.is_empty(): return {}
+	var record := {"id":stack.id, "count":stack.count if whole else 1,
+		"x":target.x, "y":target.y, "z":target.z}
+	stack.count -= record.count
+	if stack.count == 0: stack.clear()
+	ground_stacks.append(record)
+	mark_dirty()
+	return record
+
+func _load_ground_stacks(rows: Variant) -> void:
+	ground_stacks.clear()
+	if rows is Array:
+		for row in rows:
+			if not row is Dictionary: continue
+			var valid := true
+			for field in ["id", "count", "x", "y", "z"]:
+				if typeof(row.get(field)) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(row[field]):
+					valid = false
+					break
+			if not valid: continue
+			if row.id != floorf(row.id) or row.count != floorf(row.count): continue
+			var id := int(row.id)
+			if id <= 0 or not (Items.is_block(id) or Items.is_item(id)): continue
+			if row.count < 1 or row.count > MAX_STACK: continue
+			ground_stacks.append({"id":id, "count":int(row.count), "x":row.x, "y":row.y, "z":row.z})
+	drops_loaded.emit()
+
 
 func fits(id:int,n:int) -> bool:
 	for slot in _slots:
@@ -456,12 +490,13 @@ func save_data() -> Dictionary:
 			slots_out.append({"i": i, "id": int(s["id"]), "n": int(s["count"])})
 	# M13l-F (t_0bc69b33): payload v2 -- slot id 15 is PLANKS now. v1 payloads
 	# (torch era) stored the torch as block id 15; load_data remaps ONLY v1.
-	return {"packs":packs.duplicate(true),"equipped":equipped.duplicate(),"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(),"coins":coins.duplicate(true),
+	return {"ground_stacks":ground_stacks.duplicate(true), "packs":packs.duplicate(true),"equipped":equipped.duplicate(),"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(),"coins":coins.duplicate(true),
 		"kilns": kilns.duplicate(true), "storage": storage.duplicate(true), "v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate(), "garden": garden.duplicate(true)}
 
 
 func load_data(d: Dictionary) -> void:
 	_reset_slots()
+	_load_ground_stacks(d.get("ground_stacks") if int(d.get("v",0)) == 2 else null)
 	storage=d.storage.duplicate(true) if d.get('storage') is Dictionary else {}
 	kilns=preload('res://scripts/kiln.gd').load_jobs(d.get('kilns'))
 	equipped.clear()

@@ -1,18 +1,19 @@
 extends RefCounted
 ## Decoration only. The slate owns its infills; nothing is written to the save.
 const Timber = preload("res://scripts/bastion.gd")
+const RoofEdge = preload("res://scripts/roof_edge.gd")
 const SLATE := 598
 static var meshes := {}
 
 static func sync(builder) -> void:
 	for key in builder.pieces:
-		if int(builder.records[key][0]) != SLATE: continue
+		if int(builder.records[key][0]) != SLATE or RoofEdge.extended(builder.records[key]): continue
 		var panel: MeshInstance3D = builder.pieces[key]
 		var cell := Vector3i(panel.position.floor())
 		var along := Vector3i(panel.basis.z.round())
 		for side: int in [-1, 1]:
 			var neighbor: Array = builder.records.get(str(cell + along * side), [])
-			var joined := not neighbor.is_empty() and int(neighbor[0]) == SLATE and \
+			var joined := not neighbor.is_empty() and not RoofEdge.extended(neighbor) and int(neighbor[0]) == SLATE and \
 				cos(float(neighbor[4]) - panel.rotation.y) > .999
 			var label := "GableFront" if side > 0 else "GableBack"
 			var existing := panel.get_node_or_null(label)

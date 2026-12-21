@@ -102,6 +102,7 @@ func mount(key:String) -> void:
 	preload('res://scripts/candle_fx.gd').mount(item,id)
 	pieces[key] = item
 
+const RoofEdge = preload("res://scripts/roof_edge.gd")
 const RoofGables = preload("res://scripts/roof_gables.gd")
 
 func stream(p:Vector3) -> void:
@@ -120,7 +121,8 @@ func stream(p:Vector3) -> void:
 func occupied(cell:Vector3i, floor_check:=false) -> bool:
 	var bounds := AABB(Vector3(cell),Vector3.ONE).grow(-.01)
 	for key in pieces:
-		if floor_check and Eaves.is_side(records[key]): continue
+		if floor_check and (Eaves.is_side(records[key]) or RoofEdge.extended(records[key])): continue
+		if floor_check and key==str(cell) and supports_by_key.get(key)==str(cell+Vector3i.UP): continue
 		if bounds.intersects(box_for(records[key]).grow(-.009)): return true
 	return false
 
@@ -129,7 +131,8 @@ func supports(cell:Vector3i) -> bool:
 
 func accepts(id:int,face:Vector3i) -> bool:
 	if face==Vector3i.UP: return true
-	if face==Vector3i.DOWN: return id==735
+	# Window frames can hang from a lintel, including above another pane.
+	if face==Vector3i.DOWN: return id in [502,503,596,597,735] or (id>=866 and id<=875)
 	if id in Eaves.IDS: return face.length_squared()==1
 	return face.length_squared()==1 and id in [502,503,514,515,523,526,590,594,596,597,608,609,630,732,733]
 
@@ -157,8 +160,14 @@ func hide_preview() -> void:
 func eave_snapped() -> bool:
 	return current_id in Eaves.IDS and last_face.y==0
 
+func _placement(id:int, cell:Vector3i, look:Vector3, face:Vector3i) -> Array:
+	if id not in IDS or not Gear.model(id): return []
+	if accepts(id,face): return plan(id,cell,look,face)
+	return RoofEdge.plan(self,id,cell,face)
+
 func preview(id:int,cell:Vector3i,look:Vector3,p:Vector3,face:=Vector3i.UP) -> bool:
-	if id not in IDS or not accepts(id,face) or not Gear.model(id):
+	var data := _placement(id,cell,look,face)
+	if data.is_empty():
 		hide_preview()
 		return false
 	if not ghost:
@@ -169,8 +178,7 @@ func preview(id:int,cell:Vector3i,look:Vector3,p:Vector3,face:=Vector3i.UP) -> b
 		tint.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		ghost.material_override=tint
 		add_child(ghost)
-	var data:=plan(id,cell,look,face)
-	if last_face==face and current_id==id and preview_cell==cell and preview_yaw==data[4] and Time.get_ticks_msec()<refresh_at: return valid
+	if not RoofEdge.extended(data) and last_face==face and current_id==id and preview_cell==cell and preview_yaw==data[4] and Time.get_ticks_msec()<refresh_at: return valid
 	last_face=face
 	current_id=id
 	preview_cell=cell
@@ -188,7 +196,10 @@ func can_place(data:Array,cell:Vector3i,p:Vector3,face:Vector3i) -> bool:
 	var support:=cell-face
 	var ground:int=world.get_block_world(support.x,support.y,support.z)
 	var afloat:bool=int(data[0]) in FLOATS and ground==Blocks.Id.WATER and face==Vector3i.UP
-	if ground<0 or (not afloat and not Blocks.is_solid(ground)): return false
+	if RoofEdge.extended(data):
+		if ground != Blocks.Id.AIR or not pieces.has(str(support)): return false
+		if RoofEdge.extended(records[str(support)]): return false
+	elif ground<0 or (not afloat and not Blocks.is_solid(ground)): return false
 	if records.has(str(cell)): return false
 	var box := box_for(data).grow(-.009)
 	if box.intersects(AABB(p-Vector3(.36,0,.36),Vector3(.72,1.75,.72))): return false
@@ -210,8 +221,8 @@ func can_place(data:Array,cell:Vector3i,p:Vector3,face:Vector3i) -> bool:
 	return true
 
 func place(id:int,cell:Vector3i,look:Vector3,p:Vector3,face:=Vector3i.UP) -> bool:
-	if id not in IDS or not accepts(id,face) or not Gear.model(id): return false
-	var data:=plan(id,cell,look,face)
+	var data := _placement(id,cell,look,face)
+	if data.is_empty(): return false
 	if not can_place(data,cell,p,face) or not world._inventory.consume_place(id): return false
 	var key:=str(cell)
 	hide_preview()
@@ -237,7 +248,7 @@ func target(cam:Camera3D) -> String:
 
 func take(key:String) -> bool:
 	if not pieces.has(key): return false
-	if world._inventory.kilns.has(key): return false
+	if world._inventory.kilns.has(key) or key in supports_by_key.values(): return false
 	if pieces[key].has_meta('moving') or not world._inventory.storage.get(key,[]).is_empty(): return false
 	if not world._inventory.is_creative() and world._inventory.add(int(records[key][0]))!=1: return false
 	hide_preview()

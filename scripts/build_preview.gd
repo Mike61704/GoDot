@@ -1,5 +1,6 @@
 extends RefCounted
 ## Presentation only; no bodies, scripts, audio or lights on preview meshes.
+const RoofEdge = preload("res://scripts/roof_edge.gd")
 const Torch = preload("res://scripts/torch_model.gd")
 const Gear = preload("res://scripts/frontier_assets.gd")
 const GREEN := Color(.19, 1, .37, .56)
@@ -48,6 +49,7 @@ func update(world, cam: Camera3D, ray: Dictionary) -> void:
 	var torch := Items.place_entity(id) == "torch"
 	if furnishing and id in live.decor.FLOATS:
 		ray = world.raycast_voxel(cam.global_position, look, world.REACH, true, true, true)
+	ray = RoofEdge.aim(world, cam, id, ray)
 	if ray.is_empty() or not (furnishing or torch or (id > 0 and id < Blocks.COUNT)):
 		clear(world)
 		return
@@ -83,7 +85,9 @@ func update(world, cam: Camera3D, ray: Dictionary) -> void:
 		else:
 			_show_mesh(world, cube, Transform3D(Basis.IDENTITY, Vector3(cell) + Vector3.ONE * .5), valid)
 	prompt = "RMB Place" if valid else "Blocked"
-	if furnishing and live.decor.eave_snapped():
+	if ray.has("roof_edge"):
+		prompt += "   Roof overhang"
+	elif furnishing and live.decor.eave_snapped():
 		prompt += "   Wall snap"
 	if rotatable:
 		prompt += "   LMB/%s Rotate   Shift+LMB Mine" % OS.get_keycode_string(Bindings.key("rotate"))

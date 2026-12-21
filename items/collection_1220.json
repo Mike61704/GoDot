@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1220.png",
+  "id": 1220,
+  "name": "Cobblestone Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

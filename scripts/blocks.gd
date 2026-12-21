@@ -54,10 +54,10 @@ enum Id {
 	GOLD_BLOCK,      # 24
 	DIAMOND_BLOCK,   # 25
 	COAL_ORE, IRON_ORE, GOLD_ORE, DIAMOND_ORE,  # 26..29, append-only save IDs
-	LOG_WALL, HEWN_OAK, TIMBER_FRAME, LIMEWASH, THATCH, OAK_SHINGLES, ASHLAR,  # 30..36
+	LOG_WALL, HEWN_OAK, TIMBER_FRAME, LIMEWASH, THATCH, OAK_SHINGLES, ASHLAR, SMOOTH_STONE,  # 30..37
 }
 
-const COUNT := 37
+const COUNT := 38
 
 ## Plant ids rendered as crossed quads instead of cubes (mesher branch).
 const PLANT_MIN := Id.SAPLING
@@ -71,7 +71,7 @@ const NAMES: PackedStringArray = [
 	"planks", "cobblestone", "glass", "brick", "stone_bricks", "sandstone",
 	"gravel", "obsidian", "iron_block", "gold_block", "diamond_block",
 	"coal_ore", "iron_ore", "gold_ore", "diamond_ore",
-	"log_wall", "hewn_oak", "timber_frame", "limewash", "thatch", "oak_shingles", "ashlar",
+	"log_wall", "hewn_oak", "timber_frame", "limewash", "thatch", "oak_shingles", "ashlar", "smooth_stone",
 ]
 
 # Indexed by Id. RGB + alpha (water is semi-transparent for the mesher later).
@@ -108,13 +108,13 @@ const PALETTE: Array[Color] = [
 	Color(0.90, 0.78, 0.35),    # gold_block (yellow metal)
 	Color(0.55, 0.85, 0.88),    # diamond_block (cyan gem metal)
 	Color("393a41"), Color("b38468"), Color("ebad3c"), Color("42cfce"),
-	Color("86532e"), Color("633b24"), Color("b19471"), Color("d8c39e"), Color("ba8b42"), Color("765138"), Color("9e9685"),
+	Color("86532e"), Color("633b24"), Color("b19471"), Color("d8c39e"), Color("ba8b42"), Color("765138"), Color("9e9685"), Color("a6aaae"),
 ]
 
 # ASCII symbols for debug dumps (tests, dev HUD).
 # M13l-F: p=planks c=cobblestone G=glass b=brick B=stone_bricks S=sandstone
 # v=gravel (V-oid pebbles) o=obsidian I=iron A=gold (Aurum) D=diamond.
-const CHARS: String = ".gd#s~l*tfRBYPWpcGbBSvoIADqiudLHTwhSa"
+const CHARS: String = ".gd#s~l*tfRBYPWpcGbBSvoIADqiudLHTwhSaM"
 
 ## Survival seconds without a matching tool. Water, air and y=0 are protected.
 const BREAK_TIME := {
@@ -126,7 +126,7 @@ const BREAK_TIME := {
 	"stone_bricks": 5.0, "sandstone": 2.7, "gravel": 1.35, "obsidian": 12.0,
 	"iron_block": 6.5, "gold_block": 5.5, "diamond_block": 8.5,
 	"coal_ore": 5.1, "iron_ore": 5.8, "gold_ore": 6.4, "diamond_ore": 7.5,
-	"log_wall": 3.2, "hewn_oak": 3.1, "timber_frame": 2.6, "limewash": 1.8, "thatch": 0.6, "oak_shingles": 2.1, "ashlar": 5.2,
+	"log_wall": 3.2, "hewn_oak": 3.1, "timber_frame": 2.6, "limewash": 1.8, "thatch": 0.6, "oak_shingles": 2.1, "ashlar": 5.2, "smooth_stone": 4.9,
 }
 
 ## M9: break-chip particle count per block id (gate: spawn count == table).
@@ -156,7 +156,7 @@ const PARTICLE_COUNT: Dictionary = {
 	"gold_block": 16,
 	"diamond_block": 16,
 	"coal_ore": 20, "iron_ore": 20, "gold_ore": 20, "diamond_ore": 20,
-	"log_wall": 20, "hewn_oak": 20, "timber_frame": 18, "limewash": 16, "thatch": 12, "oak_shingles": 18, "ashlar": 20,
+	"log_wall": 20, "hewn_oak": 20, "timber_frame": 18, "limewash": 16, "thatch": 12, "oak_shingles": 18, "ashlar": 20, "smooth_stone": 20,
 }
 
 ## M9: crack overlay stages (deterministic 10-stage pattern).
@@ -232,7 +232,7 @@ static func required_tool(id: int) -> String:
 		Id.STONE, Id.COAL_ORE, Id.IRON_ORE, Id.GOLD_ORE, Id.DIAMOND_ORE: return "pickaxe"
 		Id.LOG: return "axe"
 		Id.DIRT, Id.GRASS, Id.SAND: return "shovel"
-		Id.ASHLAR, Id.LIMEWASH: return "pickaxe"
+		Id.SMOOTH_STONE, Id.ASHLAR, Id.LIMEWASH: return "pickaxe"
 		Id.PLANKS, Id.LOG_WALL, Id.HEWN_OAK, Id.TIMBER_FRAME, Id.OAK_SHINGLES: return "axe"
 		Id.COBBLESTONE, Id.BRICK, Id.STONE_BRICKS, Id.SANDSTONE, \
 		Id.OBSIDIAN, Id.IRON_BLOCK, Id.GOLD_BLOCK, Id.DIAMOND_BLOCK: return "pickaxe"

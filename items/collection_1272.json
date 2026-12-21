@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1272.png",
+  "id": 1272,
+  "name": "Smooth Stone Upper Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

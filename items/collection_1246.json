@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1246.png",
+  "id": 1246,
+  "name": "Sandstone Pillar",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

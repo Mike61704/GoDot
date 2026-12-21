@@ -62,6 +62,7 @@ const FACES_PBR := {
 	Blocks.Id.LIMEWASH: [26, 26, 26, 26, 26, 26],
 	Blocks.Id.THATCH: [27, 27, 27, 27, 27, 27],
 	Blocks.Id.OAK_SHINGLES: [28, 28, 28, 28, 28, 28],
+	Blocks.Id.SMOOTH_STONE: [29, 29, 29, 29, 29, 29],
 	Blocks.Id.ASHLAR: [29, 29, 29, 29, 29, 29],
 }
 
@@ -137,6 +138,14 @@ static func tile_for(id: int, fi: int) -> int:
 		return 0
 	var row: Array = FACES_PBR[id]
 	return int(row[fi])
+
+static func face_rect(id: int, face: int, pixels := false) -> Rect2:
+	var tile := tile_for(id, face)
+	var rect := Rect2(tile * PITCH + GUT, GUT, TILE, TILE) if pixels else uv_rect(tile)
+	if id == Blocks.Id.SMOOTH_STONE:
+		# Single dressed block from the ashlar course, including its bevel.
+		return Rect2(rect.position + rect.size * Vector2(.25,.125), rect.size * Vector2(.5,.25))
+	return rect
 
 static func uv_rect(t: int) -> Rect2:
 	# tile INTERIOR in normalized atlas coords, inset half a texel inside the

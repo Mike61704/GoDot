@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1207.png",
+  "id": 1207,
+  "name": "Joiner's Oak Arch Header",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

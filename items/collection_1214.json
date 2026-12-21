@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1214.png",
+  "id": 1214,
+  "name": "Dressed Stone Outside Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -5,7 +5,7 @@ const Shapes=preload('res://scripts/builder_shapes.gd')
 const Gear = preload("res://scripts/frontier_assets.gd")
 const Homes = preload("res://scripts/village_homes.gd")
 const FLOATS = [1092,1093,1094,1099,1149,1170,1180,1181,1182,1188]
-static var IDS:Array = range(800,1190) + Shapes.IDS + [730,731,732,733,734,735,500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 538, 539, 540, 548, 549, 550, 551, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630]
+static var IDS:Array = range(800,1190) + range(1200,1280) + Shapes.IDS + [730,731,732,733,734,735,500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 538, 539, 540, 548, 549, 550, 551, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630]
 var turns:=0
 var ghost:MeshInstance3D
 var tint:StandardMaterial3D
@@ -43,6 +43,7 @@ func mount(key:String) -> void:
 	var bounds := item.mesh.get_aabb()
 	var id:=int(data[0])
 	if id in Mechanism.IDS: Mechanism.mount(item,data)
+	elif id >= 1200 and id < 1280: item.create_trimesh_collision()
 	elif id in Shapes.IDS or (id>=812 and id<900) or (id>=1100 and id<1190): item.create_trimesh_collision()
 	elif (id>=1000 and id<1020) or (id>=1055 and id<1075) or (id>=1090 and id<=1094): pass
 	elif id>=1020 and id<1040 and id not in [1035,1036,1037,1038]:

@@ -33,6 +33,17 @@ func aim(decor, cam: Camera3D, limit: float) -> Dictionary:
 			found = {"dist": eye.distance_to(obstacle.position)}
 	return found
 
+# The tool sets mining speed and impact audio, not what the piece is made of.
+func _chip_material(id: int) -> int:
+	for recipe in Recipes.all_recipes():
+		if int(recipe.output.id) != id: continue
+		for ingredient in recipe.inputs:
+			var block := int(ingredient.id)
+			if block > 0 and block < Blocks.COUNT and Blocks.is_solid(block):
+				return block
+	return Blocks.Id.PLANKS
+
+
 func mine(live, hit: Dictionary, delta: float) -> void:
 	var world = live.world
 	var inv: PlayerInventory = world._inventory
@@ -45,18 +56,31 @@ func mine(live, hit: Dictionary, delta: float) -> void:
 	# Either prying with a pick or chopping with an axe speeds disassembly.
 	var tool := inv.selected_id()
 	var profile := Blocks.Id.STONE if Items.prop(tool, "tool", {}).get("target") == "pickaxe" else Blocks.Id.PLANKS
+	# Refusals consume the hold immediately, including when the state changes
+	# mid-swing. Never crack an occupied container or mine through it.
+	var refusal := ""
+	if Home.has_contents(live, key):
+		refusal = "Collect furnace output before pickup" if inv.kilns.has(key) else "Empty storage before pickup"
+	elif item.has_meta("moving"):
+		refusal = "Wait until it stops moving"
+	elif not inv.is_creative() and not inv.fits(id,1):
+		refusal = "Inventory full"
 	progress += delta / Items.mining_seconds(profile, tool)
-	if not inv.is_creative() and progress < .999999:
+	if refusal.is_empty() and not inv.is_creative() and progress < .999999:
+		if world._crack:
+			world._crack.cover(item)
+			world._crack.set_progress(progress)
 		if world._swing.struck:
 			Audio.emit(world, world._mine_sound(profile, false), hit.point)
 		return
-	# Consume this hold even on refusal: don't spam messages or mine behind it.
 	finished = true
-	if Home.has_contents(live, key):
-		live.say("Collect furnace output before pickup" if inv.kilns.has(key) else "Empty storage before pickup")
-	elif item.has_meta("moving"):
-		live.say("Wait until it stops moving")
+	progress = 0
+	if world._crack: world._crack.set_progress(0)
+	if not refusal.is_empty():
+		live.say(refusal)
 	elif live.decor.take(key):
+		if world._particles:
+			world._particles.burst_at(hit.point, Vector3.UP, _chip_material(id), 18)
 		live.save()
 		live.say("Picked up " + Items.item_name(id))
 		Audio.emit(world, world._mine_sound(profile, true), hit.point)

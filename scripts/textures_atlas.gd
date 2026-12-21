@@ -48,6 +48,7 @@ const SOURCES := {
 	Blocks.Id.LIMEWASH: "res://assets/textures/raw16/limewash.png",
 	Blocks.Id.THATCH: "res://assets/textures/raw16/thatch.png",
 	Blocks.Id.OAK_SHINGLES: "res://assets/textures/raw16/oak_shingles.png",
+	Blocks.Id.SMOOTH_STONE: "res://assets/textures/raw16/smooth_stone.png",
 	Blocks.Id.ASHLAR: "res://assets/textures/raw16/ashlar.png",
 }
 static var _tex: ImageTexture = null

@@ -116,6 +116,18 @@ static func building_recipe(id:int,costs:Array) -> Dictionary:
 		inputs.append({'id':mat,'count':costs[i],'label':_display(mat)})
 	return {'recipe':_display(id).to_snake_case(),'station':'hand','inputs':inputs,'output':{'id':id,'count':1,'label':_display(id)}}
 
+const FAMILY_MATERIALS := [Blocks.Id.PLANKS, Blocks.Id.STONE, Blocks.Id.COBBLESTONE,
+	Blocks.Id.STONE_BRICKS, Blocks.Id.SANDSTONE, Blocks.Id.ASHLAR, Blocks.Id.BRICK, Blocks.Id.SMOOTH_STONE]
+# Stairs, lower/upper slabs, inside/outside corners, wall, pillar, header, roof, trim.
+const FAMILY_COST := [3,1,1,3,3,4,2,2,2,1]
+const FAMILY_YIELD := [4,2,2,4,4,4,1,1,2,4]
+
+static func family_recipe(id: int) -> Dictionary:
+	var mat: int = FAMILY_MATERIALS[floori((id-1200)/10.0)]
+	return {"recipe":"family_%d" % id, "station":"hand",
+		"inputs":[{"id":mat,"count":FAMILY_COST[id%10],"label":_display(mat)}],
+		"output":{"id":id,"count":FAMILY_YIELD[id%10],"label":_display(id)}}
+
 static func _scan() -> Array:
 	var out: Array = []
 	var seen := {}
@@ -153,8 +165,8 @@ static func _scan() -> Array:
 	for pack in preload('res://scripts/frontier_assets.gd').PACKS:
 		var rows:Dictionary=pack.catalog()
 		for id in rows: costs[id]=rows[id][1]
-	for id in costs:
-		var extra:=building_recipe(id,costs[id])
+	for id in costs.keys() + range(1200,1280):
+		var extra := family_recipe(id) if id >= 1200 else building_recipe(id,costs[id])
 		if seen.has(extra.recipe) or error_for(extra)!='':
 			errs+=1
 			push_error('Conflicting or invalid construction recipe '+str(id))

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1230.png",
+  "id": 1230,
+  "name": "Stone Brick Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

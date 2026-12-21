@@ -792,7 +792,7 @@ func _m9_tick(delta: float) -> void:
 		if _inventory != null and _arm_view.has_method("set_held_item"):
 			_arm_view.set_held_item(_inventory.active_item())
 	# 2) Hold-to-mine: accumulate while LMB is held and a block is aimed.
-	var held: bool = _lmb_held and player.captured() and not defending
+	var held: bool = _lmb_held and player.captured() and not player.inventory_open and not defending
 	# M10: creative = NO hold-timer; every physics frame with LMB held
 	# instantly breaks the aimed block (Minecraft creative feel, spec's
 	# G-toggle rule). Held-gate still requires captured() (M4 first-click
@@ -825,6 +825,7 @@ func _m9_tick(delta: float) -> void:
 			return
 		elif not piece_hit.is_empty():
 			ray.clear()  # Scene wall in front of the piece.
+	if _dismantle.progress > 0: _mine_cancel()
 	_dismantle.reset()
 	if creative and held and not ray.is_empty():
 		var cc: Vector3i = ray["block"]
@@ -885,7 +886,7 @@ func _m9_tick(delta: float) -> void:
 				_crack_stage = new_stage
 				if _crack != null:
 					_crack.set_progress(_mine_progress)
-					_crack.visible = not torch_cell and not Blocks.is_plant(block_id)
+
 			# Completion: break the block when the timer crosses break_time.
 			if _mine_progress >= .999999 and bt > 0.0:
 				_break_mine(cell, block_id)
@@ -904,8 +905,10 @@ func _mine_retarget() -> void:
 	_mine_progress = 0.0
 	if _crack != null and _mine_cell != Vector3i(-999999, -999999, -999999):
 		_crack.set_crack_stage(0)
-		_crack.place_at(_mine_cell, _mine_n)
-		_crack.visible = true
+		if _torch_entities.has(_mine_cell):
+			_crack.cover(_torch_entities[_mine_cell].get_node("Handle"))
+		else:
+			_crack.place_at(_mine_cell, _mine_n, _mine_block_id)
 
 
 ## LMB released / no breakable block: clear timer + overlay (no break).
@@ -934,6 +937,8 @@ func _mine_sound(id: int, broken: bool) -> String:
 ## A block's break_time was reached: break it + fire break particles.
 func _break_mine(cell: Vector3i, block_id: int) -> void:
 	if _living and _living.decor.supports(cell):
+		_mine_cancel()
+		_dismantle.finished = true
 		_living.say("Pick up the furniture first")
 		return
 	var n := _mine_n
@@ -2901,6 +2906,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# forever, turning every later aim() into a look-drag.
 		if event.button_index == MOUSE_BUTTON_LEFT or (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
 			_lmb_held = false
+			_mine_cancel()
 			_dismantle.reset()
 			_swing.set_held(false)
 		elif event.button_index == MOUSE_BUTTON_RIGHT or (event.button_mask & MOUSE_BUTTON_MASK_RIGHT):

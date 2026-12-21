@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1274.png",
+  "id": 1274,
+  "name": "Smooth Stone Outside Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

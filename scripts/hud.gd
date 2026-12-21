@@ -302,7 +302,7 @@ var _next_page:Button
 var _prev_page:Button
 var _page_info:Label
 var _collection:OptionButton
-const COLLECTIONS=['All items','Architecture','Interiors','Nature','Adventure']
+const COLLECTIONS=['All items','Architecture','Interiors','Nature','Adventure','Masonry']
 
 func _visible_ids() -> Array:
 	if not _browsing: return _groups[_category]
@@ -401,7 +401,7 @@ func _build_panel() -> void:
 		_groups[group].append(id)
 	for id in Items.catalog_ids():
 		if Items.is_block(id): continue
-		if id>=800 and id<1200:
+		if id>=800 and id<1280:
 			var bucket:String=COLLECTIONS[floori(id/100.0)-7]+str(floori((id%100)/27.0))
 			if not _groups.has(bucket): _groups[bucket]=[]
 			_groups[bucket].append(id)
@@ -545,8 +545,7 @@ func _tile_tex(id: int) -> Texture2D:
 		elif TexturesPBR.FACES_PBR.has(id):
 			var block_icon := AtlasTexture.new()
 			block_icon.atlas = TexturesPBR.albedo_tex()
-			var tile := TexturesPBR.tile_for(id,2)
-			block_icon.region = Rect2(tile*TexturesPBR.PITCH+TexturesPBR.GUT,TexturesPBR.GUT,TexturesPBR.TILE,TexturesPBR.TILE)
+			block_icon.region = TexturesPBR.face_rect(id,2,true)
 			block_icon.filter_clip = true
 			tex = block_icon
 		else:

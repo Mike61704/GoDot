@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1258.png",
+  "id": 1258,
+  "name": "Ashlar Roof Slope",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

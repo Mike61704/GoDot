@@ -56,7 +56,7 @@ func run() -> void:
 	click(panel._craft_btn)
 	assert(inv.count_of(Blocks.Id.PLANKS) == 4 and inv.count_of(Blocks.Id.LOG) == 2)
 	assert(505 in visible_ids(panel) and 301 not in visible_ids(panel))
-	var queries := {" OAK block ": Blocks.Id.PLANKS, "logs": Blocks.Id.PLANKS, "light": 116, "workbench": 504}
+	var queries := {" OAK block ": Blocks.Id.PLANKS, "logs": Blocks.Id.PLANKS, "structures": Blocks.Id.PLANKS, "light": 116, "workbench": 504}
 	for term in queries:
 		panel._filter.text = term
 		panel._filter.text_changed.emit(term)
@@ -67,18 +67,27 @@ func run() -> void:
 	assert(panel._craft_btn.disabled and panel._sel_name.text == "No recipes found")
 	assert(not panel._detail_mats.visible)
 	panel._filter.grab_focus()
-	var examples := {"structures": 508, "furniture": 516, "decorations": 526, "workshop": 504, "outdoors": 1020}
+	var examples := {"blocks": Blocks.Id.PLANKS, "stairs": 510, "roofing": 598, "doors": 500, "lighting": 524, "walls": 586, "furniture": 516, "decorations": 526, "workshop": 504, "outdoors": 1020}
+	var groups := preload("res://scripts/craft_groups.gd")
+	for id in range(1200, 1280):
+		var expected := "stairs" if id % 10 < 5 else ("walls" if id % 10 < 8 else "roofing")
+		assert(groups.section(id) == expected, str(id))
 	var seen := []
 	for tab in examples:
 		click(panel._tabs.get_node("Tab_" + tab))
 		await process_frame
 		assert(panel._filter.text.is_empty() and not panel.is_typing())
 		var ids := visible_ids(panel)
-		assert(examples[tab] in ids)
+		assert(examples[tab] in ids, tab)
 		assert(panel._detail_mats.visible and panel._is_visible_sel())
 		for id in ids:
 			assert(id not in seen, str(id))
 			seen.append(id)
+	click(panel._tabs.get_node("Tab_structures"))
+	await process_frame
+	assert(508 in visible_ids(panel))
+	for id in visible_ids(panel):
+		assert(id in seen, str(id))
 	click(panel._tabs.get_node("Tab_building"))
 	await process_frame
 	for id in visible_ids(panel):

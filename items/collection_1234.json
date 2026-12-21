@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1234.png",
+  "id": 1234,
+  "name": "Stone Brick Outside Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

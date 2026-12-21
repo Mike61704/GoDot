@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1249.png",
+  "id": 1249,
+  "name": "Sandstone Trim",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

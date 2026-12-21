@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1201.png",
+  "id": 1201,
+  "name": "Joiner's Oak Lower Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

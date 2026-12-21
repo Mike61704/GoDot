@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1243.png",
+  "id": 1243,
+  "name": "Sandstone Inside Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

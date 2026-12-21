@@ -1,0 +1,21 @@
+{
+  "recipe": "thatch",
+  "station": "hand",
+  "output": {
+    "id": 34,
+    "label": "thatch",
+    "count": 2
+  },
+  "inputs": [
+    {
+      "id": 15,
+      "label": "planks",
+      "count": 1
+    },
+    {
+      "id": 8,
+      "label": "sapling",
+      "count": 1
+    }
+  ]
+}

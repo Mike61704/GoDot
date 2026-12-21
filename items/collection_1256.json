@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1256.png",
+  "id": 1256,
+  "name": "Ashlar Pillar",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

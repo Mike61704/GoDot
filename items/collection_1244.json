@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1244.png",
+  "id": 1244,
+  "name": "Sandstone Outside Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

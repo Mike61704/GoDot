@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1276.png",
+  "id": 1276,
+  "name": "Smooth Stone Pillar",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

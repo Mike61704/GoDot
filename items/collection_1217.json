@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1217.png",
+  "id": 1217,
+  "name": "Dressed Stone Arch Header",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

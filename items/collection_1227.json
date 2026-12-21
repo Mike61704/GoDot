@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1227.png",
+  "id": 1227,
+  "name": "Cobblestone Arch Header",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

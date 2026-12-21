@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1273.png",
+  "id": 1273,
+  "name": "Smooth Stone Inside Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

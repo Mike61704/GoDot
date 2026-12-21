@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1277.png",
+  "id": 1277,
+  "name": "Smooth Stone Arch Header",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

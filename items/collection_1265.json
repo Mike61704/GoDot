@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1265.png",
+  "id": 1265,
+  "name": "Fired Brick Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

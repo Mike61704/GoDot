@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1268.png",
+  "id": 1268,
+  "name": "Fired Brick Roof Slope",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

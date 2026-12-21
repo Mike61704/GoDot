@@ -4,7 +4,7 @@ extends Control
 const PanelScale = preload("res://scripts/panel_scale.gd")
 const PanelTheme = preload("res://scripts/panel_style.gd")
 const Groups = preload("res://scripts/craft_groups.gd")
-const PANEL_SIZE := Vector2(852, 594)
+const PANEL_SIZE := Vector2(1020, 594)
 const GOLD := PanelTheme.GOLD
 const BRASS := PanelTheme.GOLD
 const BRASS_BRIGHT := PanelTheme.IVORY
@@ -21,10 +21,10 @@ const GREEN := Color("7fd18a")      # sufficient stock (QA: availability
 const PANEL_BG := PanelTheme.BASE        # kept name: harness/tests reference it
 
 const LIST_X := 30
-const LIST_W := 340
-const ROW_H := 48
-const DET_X := 396
-const DET_W := 426
+const LIST_W := 420
+const ROW_H := 44
+const DET_X := 476
+const DET_W := 514
 
 
 var _hud = null               # GameHUD for icon_for; loose type avoids a preload cycle
@@ -38,7 +38,7 @@ var _only_craftable := false
 var _filtering := false       # re-entrancy latch: _apply_filter <-> _refresh
 var _list: VBoxContainer
 var _scroll: ScrollContainer
-var _tabs: HBoxContainer
+var _tabs: Control
 var _station := "hand"
 var _cards: Array = []        # [{r, row, bg, sw, name, cnt, state, sel}] — index == row
 var _sel := 0
@@ -151,39 +151,42 @@ func _build() -> void:
 	add_child(_panel)
 	fit()
 	PanelTheme.frame(_panel)
-	PanelTheme.strip(_panel,383,116,1,408,PanelTheme.LINE)
+	PanelTheme.strip(_panel,463,150,1,374,PanelTheme.LINE)
 	_caption("Crafting",28,13,31,PanelTheme.IVORY)
 	_caption("%d RECIPES" % Recipes.all_recipes().size(),225,23,16,GOLD)
-	PanelTheme.nav(_panel,PanelTheme.shortcut("inventory","Inventory"),_inventory,410,146,"InventoryButton")
-	PanelTheme.nav(_panel,PanelTheme.shortcut("character","Character"),_hud._to_character,565,145,"CharacterButton")
-	PanelTheme.nav(_panel,"Esc   Close",_hud._close_craft,719,106,"CloseButton")
-	_hint = _caption("", 32, 556, 17, TEXT_DIM, 788)
+	PanelTheme.nav(_panel,PanelTheme.shortcut("inventory","Inventory"),_inventory,578,146,"InventoryButton")
+	PanelTheme.nav(_panel,PanelTheme.shortcut("character","Character"),_hud._to_character,733,145,"CharacterButton")
+	PanelTheme.nav(_panel,"Esc   Close",_hud._close_craft,887,106,"CloseButton")
+	_hint = _caption("", 32, 539, 16, TEXT_DIM, 958)
+	_caption("Mine plain Stone directly. Right-click to place it.     Furnace only: Sand → Glass   •   Clay → Brick",
+		32, 561, 17, GOLD, 958).name = "MaterialGuide"
 
-	# Station tabs: derived from recipe data — task 2 adds table.json
-	# files and the tabs appear without touching this file.
-	_tabs = HBoxContainer.new()
-	_tabs.position = Vector2(LIST_X, 69)
-	_tabs.size = Vector2(792, 38)
-	_tabs.add_theme_constant_override("separation", 6)
+	_tabs = Control.new()
+	_tabs.position = Vector2(LIST_X, 68)
+	_tabs.size = Vector2(960, 72)
 	_panel.add_child(_tabs)
-	var stations: Array[String] = []
-	for r in Recipes.all_recipes():
-		var st := String(r.get("station", "hand"))
-		if st not in stations:
-			stations.append(st)
-	stations.sort()
-	stations.append_array(Groups.TABS)
-	for stn in stations:
-		var tb := Button.new()
-		tb.name = "Tab_" + stn
-		tb.text = 'All' if stn=='hand' else stn.capitalize()
-		tb.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		tb.size_flags_stretch_ratio = 0.6 if stn == "hand" else (1.24 if stn == "decorations" else 1.0)
-		tb.focus_mode = Control.FOCUS_NONE
-		tb.add_theme_font_size_override("font_size", 16)
-		PanelTheme.skin(tb,stn==_station)
-		tb.pressed.connect(_switch_station.bind(stn))
-		_tabs.add_child(tb)
+	# Give longer category names their measured width, sharing spare room
+	# between buttons. Keep direct children for shortcut navigation.
+	var keys := Groups.TABS.keys()
+	for start in [0, 7]:
+		var buttons: Array[Button] = []
+		var spare := _tabs.size.x
+		for key in keys.slice(start, start + 7):
+			var tab := Button.new()
+			tab.name = "Tab_" + key
+			tab.text = Groups.TABS[key]
+			tab.focus_mode = Control.FOCUS_NONE
+			tab.add_theme_font_size_override("font_size", 17)
+			PanelTheme.skin(tab, key == _station)
+			tab.pressed.connect(_switch_station.bind(key))
+			_tabs.add_child(tab)
+			buttons.append(tab)
+			spare -= tab.get_combined_minimum_size().x
+		var x := 0.0
+		for tab in buttons:
+			tab.position = Vector2(roundf(x), 0 if start == 0 else 38)
+			x += tab.get_combined_minimum_size().x + (spare + 5) / buttons.size()
+			tab.size = Vector2(roundf(x) - 5 - tab.position.x, 34)
 
 	# Filter row: text needle + craftable-only gate (Codex QA ask).
 	_filter = LineEdit.new()
@@ -192,8 +195,8 @@ func _build() -> void:
 	_filter.add_theme_color_override("font_color",PanelTheme.IVORY)
 	_filter.placeholder_text = "Find oak block, light..."
 	_filter.clear_button_enabled = true
-	_filter.position = Vector2(LIST_X, 116)
-	_filter.size = Vector2(226, 34)
+	_filter.position = Vector2(LIST_X, 150)
+	_filter.size = Vector2(306, 34)
 	_filter.focus_mode = Control.FOCUS_ALL
 	_filter.add_theme_font_size_override("font_size", 16)
 	_filter.text_changed.connect(func(t: String) -> void: _apply_filter(t))
@@ -201,7 +204,7 @@ func _build() -> void:
 	_only_toggle = CheckBox.new()
 	_only_toggle.name = "CraftOnlyToggle"
 	_only_toggle.text = "Craftable"
-	_only_toggle.position = Vector2(264, 116)
+	_only_toggle.position = Vector2(344, 150)
 	_only_toggle.size = Vector2(106, 34)
 	# FOCUS_NONE on purpose: a focused CheckBox would eat the craft
 	# toggle key exactly like the LineEdit does, and its label would
@@ -217,8 +220,8 @@ func _build() -> void:
 	# Scrollable recipe list.
 	_scroll = ScrollContainer.new()
 	_scroll.name = "CraftScroll"
-	_scroll.position = Vector2(LIST_X, 158)
-	_scroll.size = Vector2(LIST_W, 360)
+	_scroll.position = Vector2(LIST_X, 192)
+	_scroll.size = Vector2(LIST_W, 336)
 	_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_panel.add_child(_scroll)
 	_list = VBoxContainer.new()
@@ -230,8 +233,8 @@ func _build() -> void:
 	# Detail pane: big preview in a brass-lined cradle.
 	_detail_slot = Panel.new()
 	_detail_slot.name = "DetailSlot"
-	_detail_slot.position = Vector2(DET_X, 116)
-	_detail_slot.size = Vector2(160, 160)
+	_detail_slot.position = Vector2(DET_X, 150)
+	_detail_slot.size = Vector2(128, 128)
 	_detail_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dsb := StyleBoxFlat.new()
 	dsb.bg_color = SLOT_BG
@@ -242,11 +245,11 @@ func _build() -> void:
 	_detail_slot.add_theme_stylebox_override("panel", dsb)
 	_panel.add_child(_detail_slot)
 	_detail_sw()
-	_sel_name = _caption("", DET_X + 176, 116, 23, BRASS_BRIGHT, 250)
+	_sel_name = _caption("", DET_X + 144, 148, 22, BRASS_BRIGHT, 370)
 	_detail_note()
-	_guide = _caption("", DET_X + 176, 192, 16, GOLD, 246)
+	_guide = _caption("", DET_X + 144, 211, 16, GOLD, 370)
 	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	_guide.size.y = 80
+	_guide.size.y = 72
 
 	# Real item/block properties from the shipped data files
 	# (Codex QA: "use the empty detail area for meaningful item
@@ -286,8 +289,8 @@ func _build() -> void:
 
 func _detail_sw() -> void:
 	_detail_sw_rect = TextureRect.new()
-	_detail_sw_rect.position = Vector2(DET_X + 4, 120)
-	_detail_sw_rect.size = Vector2(152, 152)
+	_detail_sw_rect.position = Vector2(DET_X + 4, 154)
+	_detail_sw_rect.size = Vector2(120, 120)
 	_detail_sw_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_detail_sw_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_detail_sw_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -296,7 +299,7 @@ func _detail_sw() -> void:
 
 
 func _detail_note() -> void:
-	_detail_note_lbl = _caption("", DET_X + 176, 152, 16, TEXT_DIM, 250)
+	_detail_note_lbl = _caption("", DET_X + 144, 181, 16, TEXT_DIM, 370)
 
 
 func _row_label(parent: Control, text: String, x: int, y: int, font_size: int,
@@ -321,12 +324,12 @@ func _add_row(r: Dictionary) -> void:
 	var o: Dictionary = r["output"]
 	var row := Control.new()
 	row.name = "Row_%s" % String(r["recipe"])
-	row.custom_minimum_size = Vector2(LIST_W, ROW_H)
+	row.custom_minimum_size = Vector2(LIST_W - 16, ROW_H)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.mouse_filter = Control.MOUSE_FILTER_STOP
 	var bg := Panel.new()
 	bg.name = "RowBg"
-	bg.size = Vector2(LIST_W, ROW_H)
+	bg.size = Vector2(LIST_W - 16, ROW_H)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = ROW
@@ -337,7 +340,7 @@ func _add_row(r: Dictionary) -> void:
 	bg.add_theme_stylebox_override("panel", sb)
 	row.add_child(bg)
 	var sw := TextureRect.new()
-	sw.position = Vector2(8, 4)
+	sw.position = Vector2(8, 2)
 	sw.size = Vector2(40, 40)
 	sw.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	sw.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
@@ -350,10 +353,10 @@ func _add_row(r: Dictionary) -> void:
 	# custom_minimum_size is the real floor (clip_text alone makes a
 	# Label minimum-size-less and columns collapse to 1px — the 12-19
 	# Mike-window incident, caught by the _fits guard at all sizes).
-	var name_lbl := _row_label(row, Groups.label(o), 58, 3 if int(o.count) > 1 else 12, 16, Color.WHITE, 190)
+	var name_lbl := _row_label(row, Groups.label(o), 58, 0 if int(o.count) > 1 else 10, 16, Color.WHITE, 275)
 	var cnt := _row_label(row, "x%d" % int(o["count"]) if int(o["count"]) > 1 else "",
-		58, 25, 14, GOLD, 190)
-	var state := _row_label(row, "", 250, 13, 14, TEXT_DIM, 80, true)
+		58, 21, 14, GOLD, 190)
+	var state := _row_label(row, "", 335, 11, 14, TEXT_DIM, 60, true)
 	var sel := Panel.new()
 	var sel_sb := StyleBoxFlat.new()
 	sel_sb.draw_center = false
@@ -361,7 +364,7 @@ func _add_row(r: Dictionary) -> void:
 	sel_sb.set_border_width_all(2)
 	sel_sb.corner_radius_top_left = 4
 	sel_sb.corner_radius_top_right = 4
-	sel.size = Vector2(LIST_W, ROW_H)
+	sel.size = Vector2(LIST_W - 16, ROW_H)
 	sel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sel.add_theme_stylebox_override("panel", sel_sb)
 	sel.visible = false
@@ -704,12 +707,12 @@ func _render_detail() -> void:
 		isw.texture = _hud.icon_for(int(ids[0]))
 		host.add_child(isw)
 		var lbl := _row_label(host, mat_label, 40, 9, 15,
-			TEXT_DIM if ok else RED, 220)
-		var cnt := _row_label(host, "need %d" % need, 262, 9, 16, TEXT_DIM, 66)
+			TEXT_DIM if ok else RED, 298)
+		var cnt := _row_label(host, "need %d" % need, 344, 9, 16, TEXT_DIM, 66)
 		# QA: availability must be VISIBLE, not just readable at
 		# close range — sufficient stock is green, missing is red.
-		var have_lbl := _row_label(host, "have %d" % have, 330, 9, 16,
-				GREEN if ok else RED, DET_W - 330, true)
+		var have_lbl := _row_label(host, "have %d" % have, 410, 9, 16,
+				GREEN if ok else RED, DET_W - 410, true)
 		_detail_mats.add_child(host)
 		_detail_rows.append({"host": host, "label": lbl, "count": cnt,
 			"need": need, "have": have})

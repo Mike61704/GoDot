@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1251.png",
+  "id": 1251,
+  "name": "Ashlar Lower Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1236.png",
+  "id": 1236,
+  "name": "Stone Brick Pillar",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

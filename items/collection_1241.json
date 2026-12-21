@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1241.png",
+  "id": 1241,
+  "name": "Sandstone Lower Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

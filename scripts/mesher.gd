@@ -457,7 +457,7 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						if biome==WorldGen.Biome.ALPINE and id==Blocks.Id.STONE and y>=166+roundi(3*sin(x*.24)*sin(z*.24)) and not hm.is_empty() and y==hm[x+z*256]:
 							tile_id = Blocks.Id.LIMEWASH
 							tint *= Color("eef6ff")
-						pr = TexturesPBR.uv_rect(TexturesPBR.tile_for(tile_id, fi))
+						pr = TexturesPBR.face_rect(tile_id, fi)
 					if is_water:
 						b = wv.size()
 						wv.resize(b + 4); wn.resize(b + 4); wc.resize(b + 4); wu.resize(b + 4)

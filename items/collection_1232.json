@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1232.png",
+  "id": 1232,
+  "name": "Stone Brick Upper Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

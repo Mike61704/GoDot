@@ -145,6 +145,32 @@ func run():
 	inv.remove(Blocks.Id.STONE,inv.count_of(Blocks.Id.STONE))
 	click(panel.action)
 	assert(inv.count_of(301)==1 and inv.kilns.is_empty())
+	inv.add(Blocks.Id.SAND)
+	inv.add(313)
+	inv.add(Blocks.Id.COBBLESTONE, 1024)
+	var products := [[Blocks.Id.SAND, Blocks.Id.GLASS, "Glass"], [313, Blocks.Id.BRICK, "Brick"],
+		[Blocks.Id.COBBLESTONE, Blocks.Id.SMOOTH_STONE, "Smooth Stone"]]
+	for recipe in products:
+		var choice: Button = panel.card.get_node("Ingredient%d" % recipe[0])
+		assert(choice.get_rect().end.y < panel.feedback.position.y, "Ingredient overlaps footer")
+		assert(choice.get_rect().end.x < panel.card.get_node("Fuel300").position.x, "Ingredient overlaps fuel")
+		click(choice)
+		assert(panel.result.text == recipe[2], "Expected readable result: " + recipe[2])
+		assert(panel.icon.texture != null and panel.icon.texture == hud.icon_for(recipe[1]))
+		click(panel.card.get_node("Fuel300"))
+		click(panel.action)
+		assert(panel.burning and panel.ingredient == recipe[0])
+		Kiln.tick(live, 4.0)
+		await process_frame
+		await process_frame
+		assert(not panel.icon.get_rect().intersects(panel.progress.get_rect()), "Output covers burn progress")
+		await capture(recipe[2].to_snake_case())
+		Kiln.tick(live, 4.0)
+		await process_frame
+		await process_frame
+		assert(panel.action.text == "Claim " + recipe[2])
+		click(panel.action)
+		assert(inv.count_of(recipe[1]) == 1 and inv.kilns.is_empty())
 	key(KEY_ESCAPE)
 	print("FURNACE_PANEL_OK")
 	quit()

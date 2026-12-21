@@ -70,12 +70,12 @@ func open(host, station: String) -> void:
 	card.add_child(hearth)
 	progress.position = Vector2(514,224)
 	progress.show_percentage = false
-	progress.size = Vector2(288,12)
 	progress.max_value = 1.0
 	progress.step = 0.0
 	progress.add_theme_stylebox_override("background",PanelTheme.tile(PanelTheme.BASE,PanelTheme.LINE))
 	progress.add_theme_stylebox_override("fill",PanelTheme.tile(Color("ee9442"),GOLD))
 	card.add_child(progress)
+	progress.size = Vector2(288,12)
 	icon = TextureRect.new()
 	icon.position = Vector2(514,244)
 	icon.size = Vector2(58,58)
@@ -107,11 +107,12 @@ func _column(tag: String,x: int,ids: Array) -> void:
 	for i in ids.size():
 		var id: int = ids[i]
 		var b := PanelTheme.nav(card,"",_select.bind(tag,id),x,208,tag+str(id))
-		b.position.y = 118+i*72
-		b.size.y = 62
+		var compact := tag == "Ingredient"
+		b.position.y = 118+i*(41 if compact else 72)
+		b.size.y = 36 if compact else 62
 		b.icon = get_parent().icon_for(id)
 		b.expand_icon = true
-		b.add_theme_constant_override("icon_max_width",42)
+		b.add_theme_constant_override("icon_max_width",28 if compact else 42)
 		b.add_theme_constant_override("h_separation",9)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.set_meta("item",id)
@@ -187,7 +188,7 @@ func _refresh() -> void:
 		var id: int = b.get_meta("item")
 		var selected := id == (ingredient if b.get_meta("ingredient") else fuel)
 		var count := inv.count_of(id)
-		b.text = " %s   ×%d" % [Items.item_name(id).capitalize(),count]
+		b.text = "%s  ×%d" % [Items.item_name(id).capitalize(),count]
 		b.disabled = loaded
 		PanelTheme.skin(b,selected)
 		for mode in ["normal","hover","pressed","disabled"]:
@@ -196,7 +197,7 @@ func _refresh() -> void:
 		b.modulate = Color.WHITE if selected or (count and not loaded) else Color("99acb2")
 	var output: int = Kiln.PRODUCTS[ingredient]
 	icon.texture = get_parent().icon_for(output)
-	result.text = Items.item_name(output)
+	result.text = Items.item_name(output).capitalize()
 	burning = job.remaining > 0
 	hearth.queue_redraw()
 	action.disabled = burning

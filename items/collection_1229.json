@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1229.png",
+  "id": 1229,
+  "name": "Cobblestone Trim",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

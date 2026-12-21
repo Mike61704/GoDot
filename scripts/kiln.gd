@@ -1,6 +1,9 @@
 extends RefCounted
 # Jobs live alongside the slots they debit, not in the streamed scene.
-const PRODUCTS={Blocks.Id.LOG:301,352:353,354:355,541:351}
+const PRODUCTS={
+	Blocks.Id.LOG:301,352:353,354:355,541:351,
+	Blocks.Id.SAND:Blocks.Id.GLASS,313:Blocks.Id.BRICK,Blocks.Id.COBBLESTONE:Blocks.Id.SMOOTH_STONE,
+}
 const FUELS=[Blocks.Id.LOG,Blocks.Id.PLANKS,300,301]
 const Audio=preload('res://scripts/play_audio.gd')
 

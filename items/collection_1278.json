@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1278.png",
+  "id": 1278,
+  "name": "Smooth Stone Roof Slope",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

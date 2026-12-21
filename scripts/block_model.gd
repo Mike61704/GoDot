@@ -51,7 +51,7 @@ static func cube(id: int, chip := -1) -> ArrayMesh:
 		var f: Array = Mesher.FACES[face]
 		var rect: Rect2
 		if pbr:
-			rect = TexturesPBR.uv_rect(TexturesPBR.tile_for(id,face))
+			rect = TexturesPBR.face_rect(id,face)
 		elif id in [Blocks.Id.LEAF,Blocks.Id.GLASS]:
 			rect = Rect2(0,0,1,1)
 		elif plant:

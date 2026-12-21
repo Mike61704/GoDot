@@ -29,10 +29,15 @@ func _initialize() -> void:
 	var hmin := 255
 	var hmax := 0
 	var hm: PackedByteArray = rd.heightmap
+	var generator:=WorldGen.new()
+	generator._setup(SEED)
+	var vault=preload('res://scripts/deep_vault.gd').plan(generator,0,0)
 	for i in hm.size():
 		var v := hm[i]
 		if v < WorldGen.SEA_LEVEL:
-			check((i&255) in range(167,177) and abs((i>>8)-128)<=1 and v==hm[128+128*256]-((i&255)-167), "Only the crypt staircase may descend below sea level")
+			var crypt:bool=(i&255) in range(167,177) and abs((i>>8)-128)<=1 and v==hm[128+128*256]-((i&255)-167)
+			var stairs:bool=not vault.is_empty() and absi((i&255)-vault.entry.x)<=1 and (i>>8)-vault.entry.z in range(1,8) and v==vault.entry.y-1-((i>>8)-vault.entry.z) and WorldGen.block_at(rd,i&255,v,i>>8)==Blocks.Id.ASHLAR
+			check(crypt or stairs,"Only generated crypt and vault stairs may descend below sea level")
 		if v < hmin:
 			hmin = v
 		if v > hmax:

@@ -27,7 +27,7 @@ func refresh(live) -> void:
 		if pack.recovery:
 			trail='Pack   %d, %d, %d   •   %d m' % [pack.x,pack.y,pack.z,live.world.player.global_position.distance_to(live.Packs.at(pack))]
 			break
-	values.append_array([int(live.state.get('hunger',100)),live.guarding,foe.kind.capitalize() if show_foe else '',foe.hp if show_foe else 0,36 if show_foe and foe.group=='boss' else 9,live.impact_direction if live.clock<live.impact_until else Vector2.ZERO,live.blocked,trail])
+	values.append_array([int(live.state.get('hunger',100)),live.guarding,foe.get('title',foe.kind.capitalize()) if show_foe else '',foe.hp if show_foe else 0,foe.get('max_hp',9) if show_foe else 9,live.impact_direction if live.clock<live.impact_until else Vector2.ZERO,live.blocked,trail])
 	if values != last:
 		last = values
 		queue_redraw()
@@ -71,7 +71,10 @@ func _draw() -> void:
 	if last[11]!='':
 		var start:=get_global_transform().affine_inverse()*Vector2(get_viewport_rect().size.x*.5,GameHUD.STATUS_TOP)-Vector2(120,0)
 		draw_rect(Rect2(start,Vector2(240,40)),INK)
-		draw_string(ThemeDB.fallback_font,start+Vector2(0,21),'%s    %d / %d'%[last[11],last[12],last[13]],HORIZONTAL_ALIGNMENT_CENTER,240,15,GOLD)
+		var caption:='%s  %d / %d'%[last[11],last[12],last[13]]
+		var font_size:=15
+		while font_size>10 and ThemeDB.fallback_font.get_string_size(caption,HORIZONTAL_ALIGNMENT_LEFT,-1,font_size).x>232: font_size-=1
+		draw_string(ThemeDB.fallback_font,start+Vector2(0,21),caption,HORIZONTAL_ALIGNMENT_CENTER,240,font_size,GOLD)
 		draw_rect(Rect2(start+Vector2(8,28),Vector2(224,6)),Color('512d34'))
 		draw_rect(Rect2(start+Vector2(8,28),Vector2(224.0*last[12]/last[13],6)),Color('d95749'))
 	if last[10]: text(int(center.x)-25,int(center.y)+52,'GUARD',13,GOLD)

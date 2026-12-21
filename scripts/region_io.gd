@@ -12,7 +12,8 @@ extends RefCounted
 ##   0       4     magic  'GDR1'
 ##   4       1     format version (v1 = torch-era byte 15; v2 = byte 15
 ##                 is the PLANKS block, M13l-F; loads accept v1..v2)
-##   5       3     reserved (zero)
+##   5       1     site generation (0 legacy, 53 Deep Vaults)
+##   6       2     reserved (zero)
 ##   8       8     seed (int64, signed)
 ##   16      4     rx (int32, signed — region coords may be negative)
 ##   20      4     rz (int32, signed)
@@ -85,6 +86,7 @@ static func save_region(path: String, rd: Dictionary) -> int:
 	var hdr := PackedByteArray()
 	hdr.resize(HEADER_SIZE)  # zero-filled => reserved bytes are 0
 	hdr.encode_u32(0, MAGIC)
+	hdr[5] = 53 if rd.get('sites53',false) else 0
 	hdr[4] = VERSION
 	hdr.encode_s64(8, int(rd["seed"]))
 	hdr.encode_s32(16, int(rd["rx"]))
@@ -174,6 +176,7 @@ static func load_region(path: String) -> Dictionary:
 	return {
 		"version": ver,  # M13l-F: v1 => byte 15 is a legacy torch (WorldRoot gates its migration on this)
 		"seed": all.decode_s64(8),
+		"sites53": all[5] == 53,
 		"rx": all.decode_s32(16),
 		"rz": all.decode_s32(20),
 		"size": size,

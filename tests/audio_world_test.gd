@@ -29,7 +29,7 @@ func go():
 		w._unhandled_input(click)
 		assert(not w._lmb_held and w._swing.is_swinging())
 		for i in 38: w._m9_tick(1.0/60)
-		assert(enemy.hp<9,"tap missed "+kind)
+		assert(enemy.hp<enemy.max_hp,"tap missed "+kind)
 		if live.actors.has("tap"): live.remove_actor("tap")
 	live.field.next_call=live.clock+30 # Keep random market speech out of the forge check.
 	set_meta('audio_probe',true)

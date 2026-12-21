@@ -4,9 +4,16 @@ const Tower = preload("res://scripts/watchtower.gd")
 const POSTS=[Vector2i(-31,-5),Vector2i(30,-5),Vector2i(-5,-54),Vector2i(-5,24)]
 const HUTS=[Vector2i(-6,-5),Vector2i(6,-5),Vector2i(6,5)]
 
-static func hamlet(site):
+# Hook contract: site plan contains integer "variety" (seed + region hash),
+# omitted on legacy saves. Call hamlet(self,plan), dress_hamlet(village,plan),
+# town(self,plan) AFTER the mill, dress_town(village,plan) AFTER village.build(),
+# ruin(self,plan) INSTEAD of the three surface houses. Leave crypt() unchanged.
+static func hamlet(site,plan:Dictionary={}):
 	for x in range(-11,12):
 		for z in range(-10,11): site.level(x,z,B.GRAVEL if absi(z)<=1 or absi(x)<=1 else B.GRASS)
+	if plan.has("variety"):
+		Variety.hamlet(site,plan.variety)
+		return
 	for c in HUTS: hut(site,c)
 	for x in range(-10,-2):
 		for z in range(3,9): site.put(x,0,z,B.WATER if x==-6 else B.DIRT)
@@ -36,10 +43,27 @@ static func furnish(village,lots):
 		village.prop(1002+posmod(c.x,9),p+Vector3(1.5,0,3*front))
 		village.prop(519,p+Vector3(-1.4,0,3*front))
 
-static func dress_hamlet(village):
+const Variety = preload("res://scripts/settlement_variety.gd")
+
+# LivingWorld strips variety if the saved region lacks the generation marker.
+static func dress_hamlet(village,plan:Dictionary={}):
+	if plan.has("variety"):
+		furnish(village,Variety.crofts(plan.variety))
+		Variety.dress_hamlet(village,plan.variety)
+		return
 	furnish(village,HUTS)
 	for x in [-9,-8,-7,-5,-4]:
 		for z in range(4,9): village.prop(1055+posmod(x,5),Vector3(x,0,z))
+
+static func town(site,plan:Dictionary):
+	if plan.has("variety") and not plan.get("prototype",false):
+		Variety.town(site,plan)
+
+static func dress_town(village,plan:Dictionary):
+	if plan.has("variety") and not plan.get("prototype",false): Variety.dress_town(village,plan)
+
+static func ruin(site,plan:Dictionary):
+	Variety.ruin(site,plan.variety)
 
 static func outskirts(site):
 	for x in range(-36,-25):

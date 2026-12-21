@@ -20,13 +20,15 @@ static func plan(gen, rx: int, rz: int) -> Dictionary:
 		for dx in [-11,0,11]:
 			for dz in [-10,0,10]:
 				if absi(gen.surface_height(rx*256+x+dx,rz*256+z+dz)-h)>4: return {}
-		return {'center':Vector3i(x,h,z),'hamlet':true,'town':false,'keep':false,'style':0}
+		return {'center':Vector3i(x,h,z),'variety':roll,'hamlet':true,'town':false,'keep':false,'style':0}
 	var town := home or roll%5==0
 	for dx in range(-28,49,8):
 		for dz in range(-51 if town else -16,17,8):
 			var y: int = gen.surface_height(rx*256+x+dx,rz*256+z+dz)
 			if not home and (y<89 or abs(y-h)>5): return {}
-	return {"center":Vector3i(x,h,z),"town":town,"keep":home or roll%2==0,"style":roll%3,"prototype":home}
+	var result:={"center":Vector3i(x,h,z),"town":town,"keep":home or roll%2==0,"style":roll%3,"prototype":home}
+	if not home: result.variety=roll
+	return result
 
 
 func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) -> void:
@@ -36,7 +38,8 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 	blocks = data
 	hm = heights
 	if site.get('hamlet',false):
-		preload('res://scripts/borderlands.gd').hamlet(self)
+		preload('res://scripts/borderlands.gd').hamlet(self,site)
+		if site.has("variety"): put(0,-4,0,B.SMOOTH_STONE)
 		return
 	if site.town:
 		var modern:bool=site.get('prototype',false)
@@ -65,6 +68,11 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 		if modern:
 			if site.keep: preload('res://scripts/royal_keep.gd').build(self)
 			preload('res://scripts/borderlands.gd').outskirts(self)
+		if site.has("variety"):
+			preload("res://scripts/borderlands.gd").town(self,site)
+			put(0,-4,0,B.SMOOTH_STONE)
+	elif site.has("variety"):
+		preload("res://scripts/borderlands.gd").ruin(self,site)
 	else:
 		for x in [-12,0,12]:
 			for dx in range(-5,6):

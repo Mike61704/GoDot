@@ -37,7 +37,7 @@ func run():
 	var foe:Dictionary=sim.actors.foe
 	foe.aim='player'
 	sim.player_hit(foe,2)
-	assert(foe.hp==5 and not foe.has('aim') and foe.stagger_until>sim.clock)
+	assert(foe.hp==foe.max_hp-4 and not foe.has('aim') and foe.stagger_until>sim.clock)
 	assert(sim.focused_enemy==foe)
 	sim.state.hunger=68.0
 	sim.hud.refresh(sim)

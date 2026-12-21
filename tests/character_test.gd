@@ -57,9 +57,11 @@ func run():
 	assert(w._inventory.selected_id()==574)
 	live.add_actor('target','enemy','goblin',Vector3.ZERO)
 	live.mana = 24
-	assert(live.strike(cam,4,true) and live.mana==24 and live.actors.target.hp==9)
+	assert(live.strike(cam,4,true) and live.mana==24 and live.actors.target.hp==live.actors.target.max_hp)
 	live.mana = 25
 	assert(live.strike(cam,4,false) and live.mana==25)
+	assert(live.strike(cam,4,true) and live.mana==0 and live.actors.target.hp==live.actors.target.max_hp-live.attack_power(574))
+	live.mana=25
 	assert(live.strike(cam,4,true) and live.mana==0 and not live.actors.has('target'))
 	assert(live.xp==50)
 	w._inventory.set_creative(true)

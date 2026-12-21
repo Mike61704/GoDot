@@ -12,6 +12,9 @@ const NIGHT = ["ghost","skeleton","slime","zombie","goblin","troll","giant_spide
 var world
 var door_siege = preload("res://scripts/door_siege.gd").new()
 var gen := WorldGen.new()
+var vaults=preload('res://scripts/vault_run.gd').new()
+var spells=preload('res://scripts/spell_duel.gd').new()
+var small_life=preload('res://scripts/small_life.gd').new()
 var actors := {}
 var sites := {}
 var state := {}
@@ -208,7 +211,8 @@ func ground(x:int,z:int) -> int:
 	if id in [B.WATER,B.LEAF,B.LOG,B.AIR]: return -1
 	return h+1
 
-func add_actor(key:String,group:String,kind:String,p:Vector3) -> void:
+const Threat=preload("res://scripts/threat.gd")
+func add_actor(key:String,group:String,kind:String,p:Vector3,minimum:=1) -> void:
 	if actors.has(key) or actors.size()>=80 or state.get("dead/"+key,-1)==world._day: return
 	if group=="boss" and state.has("dead/"+key): return
 	var body:Node3D
@@ -218,18 +222,20 @@ func add_actor(key:String,group:String,kind:String,p:Vector3) -> void:
 		"loot":
 			body = MeshInstance3D.new()
 			body.set("mesh",Gear.model(615))
-		_: body = Foes.create(kind,gen._seed,key.hash())
+		_: body = People.create(kind,gen._seed,key.hash()) if kind in ["witch","sorcerer"] else Foes.create(kind,gen._seed,key.hash())
 	add_child(body)
 	body.position = p
 	actors[key] = {"base_scale":body.scale,"key":key,"node":body,"group":group,"kind":kind,"home":p,
 		"goal":p,"phase":float(key.hash()%17),"timer":0.0,"attack":0.0,
-		"hp":36 if group=="boss" else 9,"hit":0.0}
+		"hp":9,"max_hp":9,"hit":0.0}
+	Threat.setup(actors[key],level,gen._seed,minimum)
 
 func remove_actor(key:String) -> void:
 	actors[key].node.queue_free()
 	actors.erase(key)
 
 func wilderness(p:Vector3,night:bool) -> void:
+	if not night: Threat.patrols(self,p)
 	var count := 0
 	for dz in range(-2,3):
 		for dx in range(-2,3):
@@ -277,6 +283,7 @@ func floor_at(x:int,y:int,z:int,step:bool) -> int:
 	return -9999
 
 func clear_body(q:Vector3,r:float) -> bool:
+	if vaults.blocks(q,r): return false
 	if decor and not decor.pieces.is_empty():
 		var probe:=PhysicsShapeQueryParameters3D.new()
 		probe.shape=BoxShape3D.new()
@@ -448,7 +455,7 @@ const Life=preload('res://scripts/town_life.gd')
 
 const Royal=preload('res://scripts/royal_keep.gd')
 const Beds=preload('res://scripts/royal_beds.gd')
-func dress_square(key:String,base:Vector3,prototype:=false) -> void:
+func dress_square(key:String,base:Vector3,prototype:=false,layout:Dictionary={}) -> void:
 	if farms.has(key): return
 	var group := Node3D.new()
 	add_child(group)
@@ -462,6 +469,7 @@ func dress_square(key:String,base:Vector3,prototype:=false) -> void:
 			village.modern=true
 			break
 	village.build()
+	Border.dress_town(village,layout)
 	if village.modern:
 		Border.furnish(village,Border.COTTAGES)
 		Border.dress_towers(village)
@@ -486,6 +494,7 @@ func dress_square(key:String,base:Vector3,prototype:=false) -> void:
 			crop.rotation.y = z*1.7
 
 func populate(p:Vector3) -> void:
+	vaults.scan(self,p)
 	for key in hamlets.keys():
 		if hamlets[key].position.distance_to(p)>84:
 			hamlets[key].queue_free()
@@ -505,7 +514,11 @@ func populate(p:Vector3) -> void:
 			var at := Vector3i(part.global_position.floor())
 			part.visible = Blocks.is_solid(world.get_block_world(at.x,at.y-1,at.z)) and world.get_block_world(at.x,at.y,at.z)==B.AIR
 	for cell:Vector2i in world.regions:
-		if not sites.has(cell): sites[cell] = Sites.plan(gen,cell.x,cell.y)
+		if not sites.has(cell):
+			var layout:=Sites.plan(gen,cell.x,cell.y)
+			if layout.has('variety') and not world.regions[cell].get('sites53',false):
+				layout.erase('variety')
+			sites[cell]=layout
 		var site:Dictionary = sites[cell]
 		if site.is_empty(): continue
 		var base := Vector3(site.center)+Vector3(cell.x*256+.5,1,cell.y*256+.5)
@@ -516,11 +529,11 @@ func populate(p:Vector3) -> void:
 					hamlets[key]=Homes.new()
 					add_child(hamlets[key])
 					hamlets[key].position=base
-					Border.dress_hamlet(hamlets[key])
+					Border.dress_hamlet(hamlets[key],site)
 				Life.populate(self,key,base,true)
 			continue
 		if site.town and base.distance_to(p)<82:
-			dress_square(key,base,site.get('prototype',false) and site.keep)
+			dress_square(key,base,site.get('prototype',false) and site.keep,site)
 			for i in JOBS.size():
 				var id:String = key+JOBS[i]
 				if actors.has(id): continue
@@ -598,7 +611,7 @@ func unobstructed(start:Vector3,end:Vector3) -> bool:
 	for i in range(1,steps+1):
 		var c := Vector3i(start.lerp(end,float(i)/steps).floor())
 		if Blocks.is_solid(world.get_block_world(c.x,c.y,c.z)): return false
-	if not homes.is_empty() or not decor.pieces.is_empty():
+	if not homes.is_empty() or not decor.pieces.is_empty() or not vaults.active.is_empty():
 		var ray := PhysicsRayQueryParameters3D.create(start,end)
 		ray.exclude=[world.player.get_rid()]
 		return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
@@ -726,6 +739,8 @@ func sync_packs(p:Vector3) -> void:
 			add_child(pack_nodes[i])
 
 func interact(p:Vector3,use:bool) -> String:
+	var rune:String=vaults.hint(self,p,use)
+	if rune!="": return rune
 	var packs:Array=world._inventory.packs
 	var pack_distance:=2.4
 	var index:=-1
@@ -838,7 +853,7 @@ func _unhandled_key_input(event:InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key("interact") and world.player.captured():
 		interact(world.player.global_position-Vector3.UP*.85,true)
 
-func damage(amount:int,source:String,attacker_pos:=Vector3.INF) -> void:
+func damage(amount:int,source:String,attacker_pos:=Vector3.INF,magic:=false) -> void:
 	if clock<hurt_until or world._inventory.is_creative(): return
 	impact_direction=Vector2.ZERO
 	if attacker_pos.is_finite():
@@ -853,7 +868,8 @@ func damage(amount:int,source:String,attacker_pos:=Vector3.INF) -> void:
 		say('Blocked   −18 stamina')
 		return
 	hurt_until = clock+1.3
-	amount = maxi(1,roundi(amount*(100-resist(source.to_lower() in ["ghost","necromancer","dragon"]))/100.0))
+
+	amount = maxi(1,roundi(amount*(100-resist(magic))/100.0))
 	health -= amount
 	var hurt := $Status/Hurt as ColorRect
 	hurt.color.a = .24
@@ -922,9 +938,9 @@ func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 		var fall:='animal.small_fall' if a.kind in ['rabbit','chicken','robin'] else 'animal.fall'
 		Audio.emit(field,fall if amount>=a.hp else a.kind+'.injury',at,.75)
 	elif a.group in ['enemy','boss']:
-		if amount>=a.hp:Audio.emit(field,a.kind+'.death',at)
-		elif by_player and Audio.random.randf()<.35:Audio.emit(field,'voice.'+a.kind+'.hurt',at,9)
-		else:Audio.emit(field,a.kind+'.hurt',at,.55)
+		if amount>=a.hp:Audio.emit(field,a.sound+'.death',at)
+		elif by_player and Audio.random.randf()<.35:Audio.emit(field,'voice.'+a.sound+'.hurt',at,9)
+		else:Audio.emit(field,a.sound+'.hurt',at,.55)
 	a.hp -= amount
 	a.hit = clock+.17
 	if a.hp>0 and not a.get("sleeping",false):
@@ -971,7 +987,7 @@ func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 			var bounty := economy.reward(world._inventory,"crypt_bounty",a.key) if by_player else 0
 			say("Reliquary unlocked    Bounty +%d gold" % bounty)
 		if by_player and a.group in ["enemy","boss"]:
-			gain_xp(100 if a.group=="boss" else 25)
+			gain_xp((100 if a.group=="boss" else 25)+10*(a.get("rank",1)-1))
 		save()
 
 func contact(a:Dictionary,target:String) -> bool:
@@ -1073,12 +1089,15 @@ func _physics_process(dt:float) -> void:
 		next_scan = clock+.65
 		sync_packs(p)
 		for a in actors.values():
-			if a.node.position.distance_to(p)>100 or (a.group=="enemy" and not night): remove_actor(a.key)
+			if a.node.position.distance_to(p)>100 or (a.key.begins_with("night") and not night): remove_actor(a.key)
 		for cell in sites.keys():
 			if not world.regions.has(cell): sites.erase(cell)
 		populate(p)
 		wilderness(p,night)
 
+	vaults.tick(self,p)
+	spells.tick(self,dt)
+	small_life.tick(self,p,dt)
 	var musician:Node3D=null
 	var threat:=false
 	for a in actors.values():
@@ -1098,34 +1117,39 @@ func _physics_process(dt:float) -> void:
 			HeadGlance.update(a,p,dt,linger and unobstructed(a.node.position+Vector3.UP*eye_height,p+Vector3.UP*1.5))
 		match a.group:
 			"loot":
-				if d<4 and not state.has(a.key.trim_suffix("loot")+"trap") and Vector3i(p.floor())==Vector3i((a.home+Vector3(-3,0,0)).floor()): populate(p)
+				if d<4 and not a.key.begins_with("vault/") and not state.has(a.key.trim_suffix("loot")+"trap") and Vector3i(p.floor())==Vector3i((a.home+Vector3(-3,0,0)).floor()): populate(p)
 			"animal": wildlife(a,p,dt)
-			"town","citizen": resident(a,dt)
+			"town","citizen":
+				if a.kind in ['witch','sorcerer'] and not a.get('sleeping',false) and spells.cast(self,a,nearest(a,['enemy','boss'],12),dt): continue
+				resident(a,dt)
 			"enemy","boss":
 				var boss:bool = a.group=="boss"
-				var active:bool = d<(8 if boss else 24) and absf(p.y-a.node.position.y)<4
+				var active:bool = d<(15 if boss else 24) and absf(p.y-a.node.position.y)<4
 				if active and not a.get('engaged',false) and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):
 					a.engaged=true
 					if clock>=focus_until:
 						focused_enemy=a
 						focus_until=clock+3
-					var alert:String='voice.'+a.kind+'.detect' if Audio.random.randf()<.55 else a.kind+'.detect'
+					var alert:String='voice.'+a.sound+'.detect' if Audio.random.randf()<.55 else a.sound+'.detect'
 					Audio.emit(field,alert,a.node.position+Vector3.UP,12)
 				elif not active and a.get('engaged',false):
 					a.engaged=false
-					if d<25:Audio.emit(field,'voice.'+a.kind+'.retreat',a.node.position+Vector3.UP,35)
+					if d<25:Audio.emit(field,'voice.'+a.sound+'.retreat',a.node.position+Vector3.UP,35)
+				var enraged:bool=boss and a.hp*2<=a.max_hp
 				a.goal = p if active else a.home
+				if not active and a.has("patrol") and int(clock/9)%2==0: a.goal=a.patrol
 				var heavy:bool=boss or a.kind in ['troll','orc','dark_knight','dragon']
 				var can_reach:bool=d<(1.95 if heavy else 1.65) and p.y-a.node.position.y<.85 and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP)
+				if active and spells.cast(self,a,"player",dt): continue
 				if active and not can_reach and door_siege.press(self,a,p): continue
 				if not can_reach:
 					a.erase("aim")
-					walk(a,dt,1.85 if heavy else 2.25)
+					walk(a,dt,2.8 if enraged else (1.85 if heavy else 2.25))
 				elif clock>=a.attack and contact(a,"player"):
-					Audio.emit(field,a.kind+'.attack',a.node.position+Vector3.UP,.85)
-					if Audio.random.randf()<.20:Audio.emit(field,'voice.'+a.kind+'.taunt',a.node.position+Vector3.UP,16)
-					damage(4 if boss else (3 if heavy else 2),a.kind.capitalize(),a.node.position)
-					a.attack = clock+(2.1 if heavy else 1.6)
+					Audio.emit(field,a.sound+'.attack',a.node.position+Vector3.UP,.85)
+					if Audio.random.randf()<.20:Audio.emit(field,'voice.'+a.sound+'.taunt',a.node.position+Vector3.UP,16)
+					damage(a.power+int(enraged),a.title,a.node.position,a.kind in ['ghost','necromancer','witch','sorcerer','dragon'])
+					a.attack = clock+(1.35 if enraged else (2.1 if heavy else 1.6))
 
 	door_siege.finish_tick(self)
 	if score.road:

@@ -66,7 +66,7 @@ func run():
 	var g:Dictionary=live.actors.g
 	var z:Dictionary=live.actors.z
 	live.hunt(g,z)
-	assert(z.hp==9,"guard damage before contact")
+	assert(z.hp==z.max_hp,"guard damage before contact")
 	live.clock+=.16
 	live.hunt(g,z)
 	await process_frame
@@ -74,9 +74,9 @@ func run():
 	assert(absf(g.node.torso.get_node("RightArm").rotation.x)>1.0)
 	live.clock+=.10
 	live.hunt(g,z)
-	assert(z.hp==5 and z.hit>live.clock)
+	assert(z.hp==z.max_hp-4 and z.hit>live.clock)
 	live.hunt(g,z)
-	assert(z.hp==5)
+	assert(z.hp==z.max_hp-4)
 	z.goal=g.node.position
 	assert(not live.contact(z,"player"))
 	live.clock+=.16

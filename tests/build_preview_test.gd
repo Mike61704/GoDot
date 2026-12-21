@@ -204,7 +204,7 @@ func run() -> void:
 	click(true)
 	click(false)
 	tick(38)
-	check(decor.turns == before and live.actors.target.hp < 9, "tap hits actor with piece selected")
+	check(decor.turns == before and live.actors.target.hp < live.actors.target.max_hp, "tap hits actor with piece selected")
 	for path in [live.path, inv.save_path_override, w._seed_save_dir(), w._save_base]:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	w.free()

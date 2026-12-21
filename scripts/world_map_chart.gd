@@ -30,6 +30,7 @@ var heading: Vector2
 var zoom := 3.0
 var tiles := {}
 var sites := {}
+var vaults := {}
 var _pending: Array[Vector2i] = []
 var _row := 0
 var _image := Image.create(256,256,false,Image.FORMAT_RGBA8)
@@ -55,6 +56,8 @@ func begin(world: WorldRoot) -> void:
 		var key: Vector2i = cell + offset
 		if not world.regions.has(key): continue
 		_pending.push_back(key)
+		var plan:Dictionary=world._living.vaults.plans.get(key,{})
+		if not plan.is_empty(): vaults[key]=plan.entry
 		var site: Dictionary = world._living.sites.get(key,{})
 		if site.get("town",false) or site.get("hamlet",false): sites[key] = site
 	set_process(not _pending.is_empty())
@@ -66,6 +69,7 @@ func clear() -> void:
 	_row = 0
 	tiles.clear()
 	sites.clear()
+	vaults.clear()
 	_world = null
 
 # Eight scanlines per frame. Upload strips in batches, never resample on pan.
@@ -132,6 +136,12 @@ func _draw() -> void:
 		var corner := origin+Vector2(key)*256*zoom
 		draw_texture_rect(tiles[key],Rect2(corner,Vector2.ONE*256*zoom),false)
 	var here := origin+player*zoom
+	for key in vaults:
+		var entry:Vector3i=vaults[key]
+		var at:=origin+(Vector2(key)*256+Vector2(entry.x+.5,entry.z+.5))*zoom
+		draw_circle(at,8,INK)
+		draw_arc(at,5,0,TAU,16,Color('eb8564'),3)
+		_tag(at+Vector2.DOWN*22,"Vault")
 	for key in sites:
 		var site: Dictionary = sites[key]
 		var point := origin+(Vector2(key)*256+Vector2(site.center.x+.5,site.center.z+.5))*zoom

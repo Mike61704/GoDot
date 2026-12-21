@@ -22,7 +22,7 @@ static func drops(kind: String) -> Dictionary:
 		"orc": return {302:1,LEATHER:1}
 		"troll": return {307:2}
 		"dark_knight": return {302:2,303:1}
-		"necromancer": return {312:3,305:1}
+		"sorcerer","witch","necromancer": return {312:3,305:1}
 		"giant_spider": return {312:2}
 		"ghost": return {306:1}
 		"slime": return {306:2}

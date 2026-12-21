@@ -5,7 +5,19 @@ const BASE={'slime':14,'goblin':16,'skeleton':22,'zombie':26,'bandit':27,'ghost'
 	'dark_knight':49,'troll':68,'dragon':86}
 const PREFIX=['','Veteran ','Elite ','Dread ','Ancient ']
 
-static func setup(a:Dictionary,level:int,world_seed:int,minimum:int):
+const HEAVY := ["orc", "dark_knight", "troll", "dragon"]
+# Pursuit in blocks/s, recovery after contact in seconds. A spider can
+# catch a walking player, but even an Ancient spider loses to a sprint.
+const PACE := {
+	"slime": Vector2(1.65,1.8), "zombie": Vector2(1.95,1.7),
+	"skeleton": Vector2(2.7,1.5), "bandit": Vector2(3.45,1.38),
+	"goblin": Vector2(3.85,1.28), "giant_spider": Vector2(5.35,1.42),
+	"ghost": Vector2(4.2,1.56), "orc": Vector2(2.6,1.85),
+	"dark_knight": Vector2(3.1,1.75), "troll": Vector2(2.1,2.1),
+	"dragon": Vector2(3.65,2.05),
+}
+
+static func setup(a:Dictionary,level:int,world_seed:int,minimum:int,strength:=0):
 	if a.group not in ['enemy','boss']: return
 	var distance:=Vector2(a.home.x,a.home.z).distance_to(Vector2(128,128))
 	var rank:=1+floori(distance/450)
@@ -19,12 +31,20 @@ static func setup(a:Dictionary,level:int,world_seed:int,minimum:int):
 		var relative:float=a.base_scale.y/float(foes.SCALES.get(a.kind,1.0))
 		if relative>1.02: base+=roundi(base*.15)
 		if a.node.profile.shield: base+=4
-	var bonus:=clampi(level-1,0,15)
-	a.max_hp=roundi((base+(80 if boss else 0))*(1+.32*(a.rank-1)))+bonus*(3 if boss else 1)
+	# Add, don't multiply, player growth. Late ranks increase pressure
+	# more than endurance; keep the starter and Veteran HP curve intact.
+	var steps:int = a.rank - 1
+	var growth := clampi(level-1,0,12) + clampi(floori(strength/3.0),0,6)
+	var factor := 1.0 + .32 * mini(steps,1) + .18 * maxi(steps-1,0)
+	a.max_hp = roundi((base + (80 if boss else 0)) * factor) + growth * (24 if boss else (7 if a.kind in HEAVY else 3))
+	var pace:Vector2 = PACE.get(a.kind,Vector2(2.25,1.6))
+	a.heavy = boss or a.kind in HEAVY
+	a.pursuit = (pace.x + (.45 if boss else 0.0)) * (1 + .055 * steps)
+	a.recovery = maxf(1.15, pace.y - .065 * steps - (.12 if boss else 0.0))
 	a.hp=a.max_hp
 	a.title=('Warden '+str(a.rank)+' ' if boss else PREFIX[a.rank-1])+a.kind.capitalize()
 	a.sound='necromancer' if a.kind in ['witch','sorcerer'] else a.kind
-	a.power=(4 if boss else (3 if base>=38 else 2))+floori(a.rank*.6)
+	a.power=(4 if boss else (3 if base>=38 else 2))+floori(a.rank*.6)+mini(3,floori(growth/5.0))
 
 static func patrols(live,p:Vector3):
 	var center:=Vector2i(floori(p.x/64),floori(p.z/64))

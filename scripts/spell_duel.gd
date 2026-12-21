@@ -4,9 +4,9 @@ const Audio = preload("res://scripts/play_audio.gd")
 const Fx = preload("res://scripts/spell_duel_fx.gd")
 # Cue suffix, tint, speed (blocks per second), windup (seconds).
 const STYLES := {
-	"necromancer": ["ember", Color("cc59ff"), 6.8, .85],
-	"witch": ["grove", Color("92ef46"), 6.0, .75],
-	"sorcerer": ["frost", Color("39caff"), 8.0, .8],
+	"necromancer": ["ember", Color("cc59ff"), 9.0, .85],
+	"witch": ["grove", Color("92ef46"), 8.0, .75],
+	"sorcerer": ["frost", Color("39caff"), 11.0, .8],
 }
 const FOES := ["enemy", "boss"]
 const FOLK := ["town", "citizen"]
@@ -88,12 +88,18 @@ func cast(sim, a:Dictionary, target:Variant, dt:float) -> bool:
 	var muzzle:Vector3 = c.fx.position
 	c.fx.queue_free()
 	a.erase("aim")
-	a.attack = sim.clock + 2.3
+	# Preserve the full warning (including the longer fan). Faster
+	# hostile casts come from flight and recovery, never skipped frames.
+	var steps := clampi(int(a.get("rank",1))-1,0,4) if hostile else 0
+	var speed := float(style[2]) + .4 * steps
+	var recovery := 2.3 - .13 * steps
+	if a.group == "boss": recovery -= .55 if c.fan else .25
+	a.attack = sim.clock + recovery
 	Audio.emit(sim.field, "magic." + style[0], origin, .25)
 	for angle in ([-.25, 0.0, .25] if c.fan else [0.0]):
 		var heading := direction.rotated(Vector3.UP, angle)
 		var fx := Fx.bolt(sim, style[1], muzzle, heading)
-		bolts.append({"actor":a, "fx":fx, "velocity":heading * float(style[2]), "left":15.0})
+		bolts.append({"actor":a, "fx":fx, "velocity":heading * speed, "left":15.0})
 	return true
 
 func _travel(sim, b:Dictionary, dt:float) -> bool:

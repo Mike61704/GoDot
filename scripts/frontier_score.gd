@@ -46,6 +46,18 @@ func start(menu:bool) -> void:
 	lute.volume_db=-80
 	add_child(lute)
 
+func victory() -> void:
+	if has_node('Victory'): return
+	var cue:=AudioStreamPlayer.new()
+	cue.name='Victory'
+	cue.bus='Music'
+	cue.volume_db=-7
+	cue.stream=load('res://assets/score/warden_return.ogg')
+	add_child(cue)
+	cue.finished.connect(cue.queue_free)
+	hold=0
+	cue.play()
+
 func mix(dt:float,threat:bool,dark:bool,bard:Node3D) -> void:
 	hold=5.0 if threat else maxf(0,hold-dt)
 	pressure=move_toward(pressure,1 if hold>0 else 0,dt/(1.6 if hold>0 else 7.0))
@@ -66,3 +78,6 @@ func mix(dt:float,threat:bool,dark:bool,bard:Node3D) -> void:
 	night.volume_linear=.17*calm*dusk
 	danger.volume_linear=.23*pressure
 	lute.volume_linear=.34*audience*(1-pressure)
+	if has_node('Victory'):
+		var gain:=lerpf(.18,1.0,smoothstep(3.0,5.9,$Victory.get_playback_position()))
+		for channel in [road,night,danger,lute]: channel.volume_linear*=gain

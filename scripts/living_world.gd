@@ -22,6 +22,7 @@ var path := ""
 var clock := 0.0
 var next_scan := 0.0
 var hurt_until := 0.0
+var last_stab := -INF
 var message := ""
 var until := 0.0
 var label: Label
@@ -105,7 +106,12 @@ func attack_power(id:int) -> int:
 	var base := 3
 	if world._inventory.gear_slot(id)=="weapon": base = 5 + PlayerInventory.tier(id)
 	elif "pickaxe" in PlayerInventory.item_name(id).to_lower(): base = 7
-	return base+stats.Strength+2*bonus(634)
+	# Full early returns; late all-Strength builds still improve without
+	# multiplying every point by the dagger's 19-frame swing rate.
+	var strength := int(stats.Strength)
+	if strength > 6: strength = 6 + floori(2 * sqrt(strength - 5)) - 1
+	var power := base + strength + 2 * bonus(634)
+	return roundi(power * .65) if id == 566 else power
 
 func gain_xp(amount:int) -> void:
 	if amount <= 0 or world._inventory.is_creative(): return
@@ -228,7 +234,7 @@ func add_actor(key:String,group:String,kind:String,p:Vector3,minimum:=1) -> void
 	actors[key] = {"base_scale":body.scale,"key":key,"node":body,"group":group,"kind":kind,"home":p,
 		"goal":p,"phase":float(key.hash()%17),"timer":0.0,"attack":0.0,
 		"hp":9,"max_hp":9,"hit":0.0}
-	Threat.setup(actors[key],level,gen._seed,minimum)
+	Threat.setup(actors[key],level,gen._seed,minimum,stats.Strength)
 
 func remove_actor(key:String) -> void:
 	actors[key].node.queue_free()
@@ -898,18 +904,27 @@ func damage(amount:int,source:String,attacker_pos:=Vector3.INF,magic:=false) -> 
 		Audio.emit(field,'combat.respawn')
 	save()
 
-func player_hit(a:Dictionary,power:int) -> void:
+func player_hit(a:Dictionary,power:int,weapon:=0) -> void:
+	# Held jabs still land, but only a deliberate opening can break a cast.
+	var rapid := weapon == 566 and clock - last_stab < .5
+	if weapon == 566: last_stab = clock
 	if a.group not in ['enemy','boss']:
 		hit(a,power,true)
 		return
 	focused_enemy=a
 	focus_until=clock+4
+	# Large foes brace through the next attack after being countered.
+	if rapid or clock < a.get("braced_until",0):
+		hit(a,power,true,false)
+		return
 	var critical:bool=a.get('aim','')=='player'
 	if critical:
 		power*=2
 		a.erase('aim')
 		if a.node.has_meta('swing_start'): a.node.remove_meta('swing_start')
 		a.attack=clock+.75
+		if a.get('heavy',false):
+			a.braced_until=clock+2.6
 		say('Counterstrike   •   Critical ×2')
 	hit(a,power,true)
 	if a.hp<=0: return
@@ -923,7 +938,7 @@ func player_hit(a:Dictionary,power:int) -> void:
 		if next.y!=a.node.position.y: break
 		a.node.position=next
 
-func hit(a:Dictionary,amount:int,by_player:=false) -> void:
+func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 	if a.hp <= 0 or amount <= 0: return
 	if by_player and a.group in ['town','citizen']:
 		alarms[a.village]=clock+30.0
@@ -942,10 +957,10 @@ func hit(a:Dictionary,amount:int,by_player:=false) -> void:
 		elif by_player and Audio.random.randf()<.35:Audio.emit(field,'voice.'+a.sound+'.hurt',at,9)
 		else:Audio.emit(field,a.sound+'.hurt',at,.55)
 	a.hp -= amount
-	a.hit = clock+.17
+	if flinch: a.hit = clock+.17
 	if a.hp>0 and not a.get("sleeping",false):
 		var recoil:Tween = a.node.create_tween()
-		recoil.tween_property(a.node,"rotation:x",-.24,.055)
+		recoil.tween_property(a.node,"rotation:x",-.24 if flinch else -.06,.055)
 		recoil.tween_property(a.node,"rotation:x",0.0,.18)
 		if a.group in ["enemy","boss"]:
 			var number:=Label3D.new()
@@ -994,7 +1009,7 @@ func contact(a:Dictionary,target:String) -> bool:
 	var dir:Vector3=a.goal-a.node.position
 	a.node.rotation.y=atan2(dir.x,dir.z)
 	var windup:=.24
-	if a.group=='boss' or a.kind in ['troll','orc','dark_knight','dragon']: windup=.43
+	if a.get('heavy',false): windup=.43
 	elif a.kind in ['goblin','giant_spider']: windup=.18
 	if a.get("aim","")!=target or clock-a.get("started",-1.0)>windup+.21:
 		a.node.set_meta('windup',windup)
@@ -1055,7 +1070,7 @@ func strike(cam:Camera3D,reach:float,struck:bool,placement_probe:bool=false) -> 
 				return true
 		var cue:String={574:'magic.ember',575:'magic.frost',576:'magic.grove',584:'magic.cast_start',205:'combat.bow',571:'combat.bow'}.get(id,'combat.blade')
 		Audio.emit(field,cue)
-		player_hit(picked,power)
+		player_hit(picked,power,id)
 	return true
 
 func tick_furnaces(dt:float) -> void:
@@ -1138,18 +1153,17 @@ func _physics_process(dt:float) -> void:
 				var enraged:bool=boss and a.hp*2<=a.max_hp
 				a.goal = p if active else a.home
 				if not active and a.has("patrol") and int(clock/9)%2==0: a.goal=a.patrol
-				var heavy:bool=boss or a.kind in ['troll','orc','dark_knight','dragon']
-				var can_reach:bool=d<(1.95 if heavy else 1.65) and p.y-a.node.position.y<.85 and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP)
+				var can_reach:bool=d<(1.95 if a.heavy else 1.65) and p.y-a.node.position.y<.85 and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP)
 				if active and spells.cast(self,a,"player",dt): continue
 				if active and not can_reach and door_siege.press(self,a,p): continue
 				if not can_reach:
 					a.erase("aim")
-					walk(a,dt,2.8 if enraged else (1.85 if heavy else 2.25))
+					walk(a,dt,a.pursuit * (1.25 if enraged else 1.0) if active else 2.25)
 				elif clock>=a.attack and contact(a,"player"):
 					Audio.emit(field,a.sound+'.attack',a.node.position+Vector3.UP,.85)
 					if Audio.random.randf()<.20:Audio.emit(field,'voice.'+a.sound+'.taunt',a.node.position+Vector3.UP,16)
 					damage(a.power+int(enraged),a.title,a.node.position,a.kind in ['ghost','necromancer','witch','sorcerer','dragon'])
-					a.attack = clock+(1.35 if enraged else (2.1 if heavy else 1.6))
+					a.attack = clock + (maxf(1.1,a.recovery*.72) if enraged else a.recovery)
 
 	door_siege.finish_tick(self)
 	if score.road:

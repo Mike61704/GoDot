@@ -3,11 +3,13 @@ extends RefCounted
 ## buried marker. Gate opening: three across X, three tall, arena toward +Z.
 const B = Blocks.Id
 const Sites = preload("res://scripts/realm_sites.gd")
+const Traversal = preload("res://scripts/vault_traversal.gd")
+const GEOMETRY_VERSION := 2
 const DEPTH := 18
 const STRIDE := 12
 const SIDE := 5
 
-static func plan(gen, rx:int, rz:int) -> Dictionary:
+static func plan(gen, rx:int, rz:int, geometry_version:int = GEOMETRY_VERSION) -> Dictionary:
 	var roll:int = gen._hash2(gen._seed+5381,rx,rz)
 	if roll%4==0 and (rx!=0 or rz!=0): return {}
 	var site:Dictionary = Sites.plan(gen,rx,rz)
@@ -47,6 +49,8 @@ static func plan(gen, rx:int, rz:int) -> Dictionary:
 			"tier":clampi(maxi(absi(rx),absi(rz))+1,1,5),"style":rng.randi_range(0,3),
 			"spawns":[],"traps":[],"switches":[],"rooms":[start],"links":[]}
 		_maze(p,rng)
+		# Never advance the original stream before encounter positions are fixed.
+		if geometry_version>=2: Traversal.plan(p,rng,STRIDE)
 		return p
 	return {}
 
@@ -104,13 +108,12 @@ static func build(p:Dictionary,blocks:PackedByteArray,hm:PackedByteArray) -> voi
 				if edge==radius and absi(x)+absi(z)>=2*radius-i%2: continue
 				if radius==4 and absi(x)==3 and absi(z)==3: continue
 				air[room+Vector3i(x,0,z)] = 4+radius-edge
-	for link in p.links:
+	Traversal.expand_rooms(p,air)
+	for i in p.links.size():
+		var link:Array = p.links[i]
 		var a:Vector3i = link[0]
-		var dir:Vector3i = (link[1]-a)/STRIDE
-		for n in STRIDE:
-			for w in range(-1,2):
-				var v := a+dir*n+Vector3i(dir.z,0,dir.x)*w
-				if not air.has(v): air[v] = 3 if n==6 else 4
+		Traversal.passage(air,a,(link[1]-a)/STRIDE,STRIDE,p.passages[i] if p.has("passages") else 0)
+	Traversal.open_crossings(p,air)
 	for z in range(-17,10):
 		for x in range(-9,10):
 			var v:Vector3i = p.boss+Vector3i(x,0,z)
@@ -139,6 +142,7 @@ static func build(p:Dictionary,blocks:PackedByteArray,hm:PackedByteArray) -> voi
 				if absi(v.distance_squared_to(p.boss)-25)<5: stone = B.OBSIDIAN
 			blocks[base+y] = B.AIR if y>=0 and y<clearance else stone
 		hm[j] = maxi(hm[j],v.y+top)
+	Traversal.finish_crossings(p,blocks)
 	for n in range(1,22):
 		var level := -mini(DEPTH,n)
 		for x in range(-2,3):
@@ -218,7 +222,7 @@ static func _ruin(site,style:int) -> void:
 						if y>3: site.put(x+s,y,z,B.ASHLAR)
 
 
-static func dress(parent:Node3D,p:Dictionary) -> void:
+static func dress(parent:Node3D,p:Dictionary,region:Dictionary = {}) -> void:
 	if p.is_empty(): return
 	var stairs := StaticBody3D.new()
 	parent.add_child(stairs)
@@ -248,6 +252,14 @@ static func dress(parent:Node3D,p:Dictionary) -> void:
 		_lamp(parent,Vector3(r)+Vector3(.5+offset,1.95,.5+offset),metal,cold if seal else warm,4.1 if seal or i%4==0 else 3.1)
 	for side in [-1,1]:
 		_lamp(parent,Vector3(p.gate)+Vector3(.5+side*1.22,2.05,-.6),metal,cold,0,Vector3(side*.4,0,0))
+	# Suspended above the swing of a raised bridge, never in the jump arc.
+	for i in p.get("shortcuts",[]).size():
+		var edge:Array = p.shortcuts[i]
+		var mid:Vector3i = (edge[0]+edge[1])/2
+		if not region.is_empty() and not Traversal.intact(region,edge): continue
+		var lamp := _lamp(parent,Vector3(mid)+Vector3(.5,4.58,.5),metal,warm,.42)
+		lamp.name = "Crossing%d"%i
+		lamp.omni_range = 6.5
 	var warning := _glow(Color("c62b14"))
 	for trap in p.traps:
 		var base := Vector3(trap)+Vector3(.5,.012,.5)
@@ -281,7 +293,7 @@ static func _glow(color:Color) -> StandardMaterial3D:
 	return glass
 
 
-static func _lamp(parent:Node3D,pos:Vector3,metal:Material,glass:StandardMaterial3D,chain:=0.0,bracket:=Vector3.ZERO) -> void:
+static func _lamp(parent:Node3D,pos:Vector3,metal:Material,glass:StandardMaterial3D,chain:=0.0,bracket:=Vector3.ZERO) -> OmniLight3D:
 	var light := OmniLight3D.new()
 	light.position = pos
 	light.light_color = glass.emission
@@ -300,6 +312,7 @@ static func _lamp(parent:Node3D,pos:Vector3,metal:Material,glass:StandardMateria
 	for y in [-.25,.25]:
 		_box(light,Vector3(0,y,0),Vector3(.35,.09,.35),metal)
 	_box(light,Vector3(0,.37,0),Vector3(.13,.18,.13),metal)
+	return light
 
 
 static func _box(parent:Node3D,pos:Vector3,size:Vector3,mat:Material) -> void:

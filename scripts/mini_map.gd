@@ -11,6 +11,7 @@ static func attach(w: WorldRoot) -> Control:
 	chart.world = w
 	chart.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	chart.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
+	chart.clip_contents = true
 	chart.hide()
 	w.hud.add_child(chart)
 	chart.atlas.name = "WorldMap"
@@ -28,6 +29,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _process(_delta: float) -> void:
 	var player := world.player
 	visible = player.captured() and not player.inventory_open and not world.player_held_by_stream and not world.hud._debug_on
+	var underground := atlas.chart.dungeon.update(world)
 	if not visible: return
 	var viewport := get_viewport_rect().size
 	var side := clampf(roundf(viewport.y * .24),104,224)
@@ -44,6 +46,10 @@ func _process(_delta: float) -> void:
 	var p := player.global_position
 	center = Vector2(p.x,p.z)
 	heading = Vector2.UP.rotated(-player.view_yaw)
+	if underground:
+		markers.clear()
+		queue_redraw()
+		return
 	_update_markers()
 	_sample_rows()
 	visible = texture != null and center.distance_to(origin + Vector2(32,32)) < 6
@@ -98,11 +104,16 @@ func _update_markers() -> void:
 		markers[key] = [point,"town" if actor.group == "citizen" else actor.group]
 
 func _draw() -> void:
-	if not texture: return
+	var underground := atlas.chart.dungeon.inside
+	if not underground and not texture: return
 	var frame := Rect2(Vector2.ZERO,size)
-	draw_rect(frame,INK)
+	if underground:
+		var scale_px := size.x/32
+		atlas.chart.dungeon.draw(self,size*.5-center*scale_px,scale_px,center,true)
+	else:
+		draw_rect(frame,INK)
+		draw_texture_rect_region(texture,frame.grow(-5),Rect2(center-origin-Vector2(26,26),Vector2(52,52)))
 	draw_rect(frame.grow(-2),GOLD,false,1)
-	draw_texture_rect_region(texture,frame.grow(-5),Rect2(center-origin-Vector2(26,26),Vector2(52,52)))
 	var r := clampf(size.x/54,2.3,4)
 	for key in markers:
 		var p: Vector2 = markers[key][0]
@@ -126,7 +137,7 @@ func _draw() -> void:
 	draw_polyline(arrow,INK,2,true)
 	draw_rect(Rect2(mid.x-9,2,18,18),INK)
 	draw_string(ThemeDB.fallback_font,Vector2(mid.x-9,16),"N",HORIZONTAL_ALIGNMENT_CENTER,18,14,GOLD)
-	var hint := OS.get_keycode_string(Bindings.key("map")) + "  Map"
+	var hint := OS.get_keycode_string(Bindings.key("map")) + ("  Vault" if underground else "  Map")
 	var font := ThemeDB.fallback_font
 	var width := minf(size.x-6,font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+12)
 	draw_rect(Rect2(3,size.y-22,width,19),INK)

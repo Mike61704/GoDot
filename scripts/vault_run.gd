@@ -1,6 +1,7 @@
 extends RefCounted
 const Vault=preload('res://scripts/deep_vault.gd')
 const Audio=preload('res://scripts/play_audio.gd')
+const Trial=preload('res://scripts/warden_trial.gd')
 const RUNES=['Ash','Sun','Moon','Thorn']
 const CLUES=['','rises at dawn','rules the tides','guards the rose']
 const GUARDS=['skeleton','witch','zombie','giant_spider','sorcerer','orc','ghost','dark_knight']
@@ -36,7 +37,7 @@ func scan(live,p:Vector3):
 		if not plans.has(cell):
 			var region:Variant=live.world.regions[cell]
 			if not region is Dictionary: continue
-			var plan:=Vault.plan(live.gen,cell.x,cell.y) if region.get('sites53',false) else {}
+			var plan:=Vault.plan(live.gen,cell.x,cell.y,region.get('vault_version',1)) if region.get('sites53',false) else {}
 			plans[cell]=plan
 		var data:Dictionary=plans[cell]
 		if data.is_empty(): continue
@@ -47,9 +48,12 @@ func scan(live,p:Vector3):
 			var node:=Node3D.new()
 			live.add_child(node)
 			node.position=base
-			Vault.dress(node,data)
+			Vault.dress(node,data,live.world.regions[cell])
 			var v:={'root':node,'middle':middle,'plan':data,'base':base+CENTER,'key':'vault/'+str(cell)+'/','labels':[]}
 			active[cell]=v
+			if data.has('shortcuts') and preload('res://scripts/vault_traversal.gd').intact(live.world.regions[cell],data.shortcuts[0]):
+				preload('res://scripts/vault_bridge.gd').mount(live,v)
+			v.cleared=live.state.has('dead/'+v.key+'warden')
 			for i in 2:
 				var label:=Label3D.new()
 				label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -71,6 +75,20 @@ func spawn(live,v:Dictionary,p:Vector3):
 			if not live.state.has(v.key+'loot'): live.add_actor(v.key+'loot','loot','treasure',v.base+Vector3(data.loot))
 		else:
 			live.add_actor(v.key+'warden','boss',['necromancer','sorcerer','witch','dark_knight'][data.style],boss,data.tier)
+	# The broken crossings are optional. A sentinel defends each far landing;
+	# circling around the maze instead of jumping is also a valid solution.
+	for i in range(2,data.get('shortcuts',[]).size(),2):
+		var edge:Array=data.shortcuts[i]
+		var mid:Vector3i=(edge[0]+edge[1])/2
+		var d:Vector3i=(edge[1]-edge[0]).sign()
+		var cache:Vector3=v.base+Vector3(mid+d*3)+Vector3.UP
+		var prefix:String=v.key+'cache'+str(i)+'/'
+		if p.distance_to(cache)>24 or live.state.has(prefix+'loot'): continue
+		if live.state.has('dead/'+prefix+'warden'):
+			if live.clear_body(cache,.22): live.add_actor(prefix+'loot','loot','treasure',cache)
+		else:
+			var guard:Vector3=v.base+Vector3(edge[1])
+			if live.clear_body(guard,.32): live.add_actor(prefix+'warden','enemy','dark_knight' if i==2 else 'giant_spider',guard,data.tier+1)
 	for i in data.spawns.size():
 		var pos:Vector3=v.base+Vector3(data.spawns[i])
 		if pos.distance_to(p)>45 or not live.clear_body(pos,.3): continue
@@ -114,6 +132,11 @@ func refresh(live,v:Dictionary):
 
 func hint(live,p:Vector3,use:bool)->String:
 	for v in active.values():
+		var lever:=preload('res://scripts/vault_bridge.gd').hint(live,v,p,use)
+		if lever!='': return lever
+		if v.get('cleared',false):
+			var exit_hint:=Trial.hint(live,v,p,use)
+			if exit_hint!='': return exit_hint
 		if solved(live,v): continue
 		for i in 2:
 			var at:Vector3=v.base+Vector3(v.plan.switches[i])
@@ -131,6 +154,7 @@ func hint(live,p:Vector3,use:bool)->String:
 	return ''
 
 func tick(live,p:Vector3):
+	for chamber in active.values(): Trial.tick(live,chamber,p)
 	if active.is_empty():
 		plate=Vector3.INF
 		return

@@ -24,6 +24,7 @@ static func sample(terrain: Image, u: int, v: int, region: Dictionary, x: int, z
 	terrain.set_pixel(u,v,tint)
 	return y
 
+var dungeon := preload("res://scripts/dungeon_chart.gd").new()
 var center: Vector2
 var player: Vector2
 var heading: Vector2
@@ -47,6 +48,14 @@ func begin(world: WorldRoot) -> void:
 	var p := world.player.global_position
 	player = Vector2(p.x,p.z)
 	heading = Vector2.UP.rotated(-world.player.view_yaw)
+	if dungeon.update(world,true):
+		var view := Rect2(Vector2(dungeon.entry),Vector2.ONE).expand(player)
+		for room in dungeon.rooms: view = view.expand(Vector2(room))
+		view = view.grow(11)
+		zoom = minf(14,minf(size.x/view.size.x,size.y/view.size.y))
+		center = view.get_center()
+		queue_redraw()
+		return
 	zoom = 3.0
 	recenter()
 	# Read only the paused world's nearest nine regions and existing site plans.
@@ -95,13 +104,17 @@ func recenter() -> void:
 	queue_redraw()
 
 func pan(pixels: Vector2) -> void:
+	if dungeon.inside:
+		center = (center+pixels/zoom).clamp(Vector2(dungeon.bounds.position),Vector2(dungeon.bounds.end))
+		queue_redraw()
+		return
 	var cell := (player/256).floor()
 	center = (center+pixels/zoom).clamp((cell-Vector2.ONE)*256,(cell+Vector2.ONE*2)*256)
 	queue_redraw()
 
 func zoom_by(factor: float, focus := Vector2.ZERO) -> void:
 	var old := zoom
-	zoom = clampf(zoom*factor,.65,12)
+	zoom = clampf(zoom*factor,4,24) if dungeon.inside else clampf(zoom*factor,.65,12)
 	pan(focus*(zoom/old-1))
 
 func _gui_input(e: InputEvent) -> void:
@@ -123,6 +136,19 @@ func _tag(at: Vector2, text: String, tint := GOLD) -> void:
 func _draw() -> void:
 	var mid := size*.5
 	var origin := mid-center*zoom
+	var here := origin+player*zoom
+	if dungeon.inside:
+		dungeon.draw(self,origin,zoom,player,false)
+		var index := 1
+		for clue in dungeon.seals.values():
+			var text := "%d   %s" % [index,"Seal lit" if clue == "Lit" else clue]
+			_tag(Vector2(145,index*34-8),text,dungeon.LIT if clue == "Lit" else dungeon.SEAL)
+			index += 1
+	else:
+		_draw_surface(origin,here)
+	_draw_key(here)
+
+func _draw_surface(origin: Vector2, here: Vector2) -> void:
 	draw_rect(Rect2(Vector2.ZERO,size),Color("132831"))
 	var step := 64*zoom
 	var grid := origin.posmod(step)
@@ -135,7 +161,6 @@ func _draw() -> void:
 	for key in tiles:
 		var corner := origin+Vector2(key)*256*zoom
 		draw_texture_rect(tiles[key],Rect2(corner,Vector2.ONE*256*zoom),false)
-	var here := origin+player*zoom
 	for key in vaults:
 		var entry:Vector3i=vaults[key]
 		var at:=origin+(Vector2(key)*256+Vector2(entry.x+.5,entry.z+.5))*zoom
@@ -151,6 +176,8 @@ func _draw() -> void:
 		draw_circle(point,7,INK)
 		draw_circle(point,5,GOLD)
 		_tag(point+direction*36,title)
+
+func _draw_key(here: Vector2) -> void:
 	var side := heading.orthogonal()*10
 	var tail := here-heading*10
 	var arrow := PackedVector2Array([here+heading*17,tail+side,here-heading*5,tail-side,here+heading*17])

@@ -1,4 +1,9 @@
 id,phase,type,target_seconds,trigger,prompt,status
+vault.cache,5.4,effect,1,Guarded crossing cache,Reuse reliquary coin jingle on successful claim,integrated
+vault.bridge,5.4,effect,1,Lower drawbridge once,Reuse village.door with visible deck movement,integrated
+warden.return,5.4,music,6,Warden defeated once,Original rising plucked cadence over ducked score with gold exit beacon,integrated
+warden.mark,5.4,effect,1.4,Floor sigil warning and impact,Reuse magic.cast_start and magic.ember with bright warning ring,integrated
+warden.travel,5.4,effect,1,Opt in return to vault entrance,Reuse magic.grove with onscreen arrival,integrated
 mine.stone.contact,1,effect,0.55,Valid pickaxe contact with stone,"One hand forged iron pick striking solid granite. Immediate sharp clink with a gritty low knock and tiny chips falling away. Close dry isolated hit. No swing or music.",planned
 music.frontier,1,music,45,Quiet daytime travel excerpt,"Original instrumental medieval countryside exploration. Fingerpicked gut string lute and soft bowed fiddle. A rising fourth then a descending step with long rests. Warm curious restrained mood around 74 BPM. Leave room for footsteps. Quiet open ending. No vocals drums or cinematic swell.",planned
 mine.wood.contact,1,effect,0.5,Valid axe contact with log,"Single iron axe bite into fresh oak. Tight woody crack with a low hollow thunk and short splinter tail. Dry close perspective. No tree falling.",planned

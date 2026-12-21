@@ -259,6 +259,7 @@ static func dress(parent:Node3D,p:Dictionary) -> void:
 		_box(parent,base+Vector3.UP*.49,Vector3(.54,.52,.54),metal)
 		_box(parent,base+Vector3.UP*.8,Vector3(.71,.1,.71),cold)
 		_box(parent,base+Vector3.UP*.92,Vector3(.8,.14,.8),stone)
+	preload("res://scripts/vault_decay.gd").dress(parent,p)
 
 
 static func _tread(body:StaticBody3D,pos:Vector3,mat:Material) -> void:

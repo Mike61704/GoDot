@@ -47,7 +47,15 @@ func trade(live,key:String,role:String,id:int,buy:bool,lots:int) -> String:
 	return ""
 
 func roll(kind:String) -> int:
-	var bounds:Array = data.drops[kind]
+	# A missing coin table must never abort a kill or its other drops.
+	var drops:Variant = data.get("drops")
+	if not drops is Dictionary: return 0
+	var bounds:Variant = drops.get(kind)
+	if not bounds is Array or bounds.size() != 2: return 0
+	for n in bounds:
+		if not (n is int or n is float): return 0
+		if not is_finite(n) or n < 0 or n > 2147483647 or n != floor(n): return 0
+	if bounds[0] > bounds[1]: return 0
 	return randi_range(int(bounds[0]),int(bounds[1]))
 
 # One claim per reward and persistent quest instance.

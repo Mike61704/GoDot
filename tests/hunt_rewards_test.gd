@@ -8,6 +8,13 @@ func _init() -> void:
 	seed(33)
 	var failed := false
 	var geared := 0
+	var market := preload("res://scripts/economy.gd").new()
+	for kind in ["witch", "sorcerer"]:
+		if market.roll(kind) < 1: failed = true
+	for invalid in [null, [], [5], [9,2], ["bad",4]]:
+		market.data.drops["unlisted"] = invalid
+		if market.roll("unlisted") != 0: failed = true
+	if market.roll("absent") != 0: failed = true
 	for kind in Animals.SPECIES + Foes.KINDS:
 		for i in 64:
 			var loot := Rewards.drops(kind)

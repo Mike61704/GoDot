@@ -9,6 +9,7 @@ func check(ok: bool, label: String):
 		print('FAIL ',label)
 
 func run():
+	check(ProjectSettings.get_setting('display/window/handheld/orientation') == DisplayServer.SCREEN_SENSOR, 'Android follows phone rotation')
 	var boot = root.get_node('GraphicsBoot')
 	check(ProjectSettings.get_setting('rendering/renderer/rendering_method.android') == 'mobile','mobile renderer')
 	check(ProjectSettings.get_setting('rendering/rendering_device/driver.android') == 'vulkan','Android override for ARM')

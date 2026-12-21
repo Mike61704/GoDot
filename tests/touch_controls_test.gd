@@ -66,9 +66,14 @@ func _run() -> void:
 		finger(3, aim, false, true)
 		finger(1, aim, false)
 		check(player.touch_move == Vector2.ZERO, "stick cancel")
+		check(not Input.is_action_pressed("sprint"), "sprint cancel")
 		check(not Input.is_emulating_mouse_from_touch(), "no emulated clicks during gameplay")
 		finger(4, pad.zones.jump.get_center())
-		finger(5, pad.zones.sprint.get_center())
+		finger(5, stick)
+		var edge: float = pad.zones.move.size.x * .5
+		for sample in [[.55,false],[1.0,true],[.76,true],[.55,false],[.95,true]]:
+			drag(5, stick + Vector2.UP * edge * sample[0], Vector2.UP)
+			check(Input.is_action_pressed("sprint") == sample[1], "stick sprint at " + str(sample[0]))
 		finger(6, pad.zones.attack.get_center())
 		check(Input.is_action_pressed("jump") and Input.is_action_pressed("sprint") and world._lmb_held, "simultaneous holds")
 		finger(6, aim, false)
@@ -138,10 +143,11 @@ func _build() -> void:
 	var inv := world._inventory
 	var decor = world._living.decor
 	for tick in 60: await physics_frame
-	var ground := Vector3i((player.position + Vector3(0,-1.2,-3)).floor())
+	# Stay within interaction range regardless of where the sprint ended in a tile.
+	var ground := Vector3i((player.position + Vector3(0,-1.2,-2)).floor())
 	world.edit_block(ground.x, ground.y, ground.z, Blocks.Id.STONE)
 	player.view_yaw = 0
-	player.view_pitch = -atan2(cam.global_position.y - ground.y - 1, 3)
+	player.view_pitch = -atan2(cam.global_position.y - ground.y - 1, cam.global_position.z - ground.z - .5)
 	inv._slots[0] = {"id":507, "count":1}
 	inv.select_slot(0)
 	for i in 40: await physics_frame

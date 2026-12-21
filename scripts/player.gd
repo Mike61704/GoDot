@@ -25,6 +25,7 @@ const LOOK_KEY_RATE := 1.6  # rad/s camera steer for the RDP key cluster (12-18)
 @export var gravity := 22.0
 @export var step_height := 0.55  # auto-step assist, clears 0.5 m risers
 var touch_mode := false
+var touch_auto_jump := false
 var touch_move := Vector2.ZERO
 
 @export var mouse_sensitivity := 0.0025
@@ -397,6 +398,8 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 		velocity.x = dir.x * speed
 		velocity.z = dir.z * speed
 		if grounded:
+			if not jump and touch_mode and touch_auto_jump and depth == 0.0 and not touch_move.is_zero_approx() and not dir.is_zero_approx():
+				jump = _can_touch_jump(dir.normalized())
 			velocity.y = jump_velocity if jump else -1.0
 		else:
 			velocity.y -= gravity * dt
@@ -411,6 +414,18 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 			_autostep(dt, start, want)
 	if block_at.is_valid() and _camera:
 		_update_water_view(_water_at(_camera.global_position))
+
+
+func _can_touch_jump(direction: Vector3) -> bool:
+	# Probe with the actual capsule. Leave half-block risers to autostep.
+	var ahead := direction * .35
+	if not test_move(global_transform.translated(Vector3.UP * step_height), ahead):
+		return false
+	var rise := Vector3.UP * 1.03
+	var apex := Vector3.UP * (jump_velocity * jump_velocity / (2.0 * gravity))
+	return not test_move(global_transform, apex) \
+		and not test_move(global_transform.translated(rise), direction * .8) \
+		and not test_move(global_transform.translated(apex), direction * .8)
 
 
 func _water_at(point: Vector3) -> bool:

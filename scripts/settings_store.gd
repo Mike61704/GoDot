@@ -42,12 +42,13 @@ const TOUCH_CHOICES := {
 	"touch/sensitivity": [50, 100, 150, 200],
 	"touch/left_handed": [false, true],
 	"touch/invert_y": [false, true],
+	"touch/auto_jump": [false, true],
 }
 const MOBILE_DEFAULTS := {"player/view_distance_blocks": 128.0}
 
 const DEFAULTS := {
 	"touch/size": 100, "touch/opacity": 65, "touch/sensitivity": 100,
-	"touch/left_handed": false, "touch/invert_y": false,
+	"touch/left_handed": false, "touch/invert_y": false, "touch/auto_jump": false,
 	"audio/Master": 100.0, "audio/Music": 80.0, "audio/Effects": 90.0,
 	"audio/Dialogue": 100.0, "audio/Ambience": 85.0, "audio/mute": false,
 	"player/mouse_sensitivity": 0.0025,

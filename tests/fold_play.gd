@@ -24,7 +24,7 @@ func run():
 	check(w._inv_loaded,'loaded')
 	check(w.has_node('TouchControls'),'touch HUD mounted')
 	if DisplayServer.get_name() != 'headless':
-		for size in [Vector2i(1280,576),Vector2i(960,860),Vector2i(1280,576),Vector2i(960,860)]:
+		for size in [Vector2i(1280,576),Vector2i(960,860),Vector2i(450,1013),Vector2i(1280,576),Vector2i(960,860)]:
 			root.size = size
 			for i in 8: await RenderingServer.frame_post_draw
 			var logical := root.get_visible_rect().size
@@ -39,6 +39,7 @@ func run():
 			print('Pickaxe right edge ',rightmost/logical.x)
 			check(rightmost>0 and rightmost < logical.x*.98,'held tool fits')
 			var stem := 'fold_cover' if size.x>1000 else 'fold_inner'
+			if size.y > size.x: stem = 'fold_portrait'
 			var path := 'res://artifacts/'+stem+'.png'
 			var saved_png := root.get_texture().get_image().save_png(path) == OK
 			check(saved_png,stem)

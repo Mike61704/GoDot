@@ -8,16 +8,18 @@ var canvas := Control.new()
 var settings := SettingsStore.current()
 
 var old_emulation := Input.is_emulating_mouse_from_touch()
+var sprinting := false
 var guard_key := 0
 var modal := false
 var pause_open := false
 @onready var chart := world.hud.get_node_or_null("MiniMap") as Control
 const MENUS := ["inventory", "craft", "character", "map", "pause"]
-const LABELS := {"attack":"Mine / Hit", "use":"Use / Place", "jump":"Jump", "sprint":"Sprint",
+const LABELS := {"attack":"Mine / Hit", "use":"Use / Place", "jump":"Jump",
 	"rotate":"Rotate", "interact":"Interact", "guard":"Guard", "pickup":"Pick up", "inventory":"Bag", "craft":"Craft",
 	"character":"Hero", "map":"Map", "pause":"Pause", "back":"Back", "exit":"Save & Quit"}
 
 func _ready() -> void:
+	player.touch_auto_jump = settings.get("touch/auto_jump", false)
 	layer = 90
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	process_priority = 10
@@ -70,8 +72,7 @@ func _layout() -> void:
 	var view := get_viewport().get_visible_rect().size
 	var unit := minf(view.x / 18, view.y / 9) * float(settings.get("touch/size", 100)) / 100
 	zones.move = Rect2(Vector2(24, view.y - unit * 2.8 - 18), Vector2.ONE * unit * 2.8)
-	zones.sprint = Rect2(Vector2(24, zones.move.position.y - unit - 8), Vector2(unit * 1.4, unit))
-	zones.pickup = Rect2(zones.sprint.position + Vector2(unit * 1.4 + 6, 0), zones.sprint.size)
+	zones.pickup = Rect2(Vector2(30 + unit * 1.4, zones.move.position.y - unit - 8), Vector2(unit * 1.4, unit))
 	# Leave the 464-wide hotbar plus its tap slop and a gutter between thumbs.
 	var width := minf(unit * 1.64, (view.x - 548) * .25)
 	var rows := [["jump", "guard"], ["attack", "use"], ["interact", "rotate"]]
@@ -102,7 +103,13 @@ func _paint() -> void:
 		_draw_button("back", fill, rim)
 		return
 	canvas.draw_circle(center, radius, fill)
-	canvas.draw_arc(center, radius, 0, TAU, 48, rim, 2, true)
+	var edge := Color("ffcf68") if sprinting else rim
+	canvas.draw_arc(center, radius, 0, TAU, 48, edge, 5 if sprinting else 2, true)
+	var label := center + Vector2(-radius, -radius - 12)
+	var hint := "SPRINT" if sprinting else "Sprint ↗"
+	var ink := edge if sprinting else Color("fff0ce")
+	canvas.draw_string_outline(ThemeDB.fallback_font, label, hint, HORIZONTAL_ALIGNMENT_LEFT, radius, 12, 3, Color.BLACK)
+	canvas.draw_string(ThemeDB.fallback_font, label, hint, HORIZONTAL_ALIGNMENT_LEFT, radius, 12, ink)
 	for direction in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
 		var point: Vector2 = center + direction * radius * .85
 		var side: Vector2 = direction.orthogonal() * 6
@@ -132,12 +139,20 @@ func _cancel() -> void:
 
 func _release(action: String, canceled: bool) -> void:
 	match action:
-		"move": player.touch_move = Vector2.ZERO
-		"jump", "sprint": Input.action_release(action)
+		"move":
+			player.touch_move = Vector2.ZERO
+			_sprint(false)
+		"jump": Input.action_release(action)
 		"guard": _guard(false)
 		"attack", "use":
 			if canceled: world._cancel_world_input()
 			else: _button(action, false)
+
+func _sprint(active: bool) -> void:
+	if sprinting == active: return
+	sprinting = active
+	if active: Input.action_press("sprint")
+	else: Input.action_release("sprint")
 
 func _guard(down: bool) -> void:
 	# LivingWorld polls the bound key, not an InputMap action.
@@ -190,7 +205,7 @@ func _press(id: int, point: Vector2) -> void:
 	if fingers.find_key(action) != null: return
 	fingers[id] = action
 	match action:
-		"jump", "sprint": Input.action_press(action)
+		"jump": Input.action_press(action)
 		"guard": _guard(true)
 		"attack", "use": _button(action, true)
 		"pickup": _pickup()
@@ -224,7 +239,11 @@ func _input(event: InputEvent) -> void:
 		if settings.get("touch/invert_y", false): motion.y *= -1
 		player.touch_look(motion * (PI / get_viewport().get_visible_rect().size.y) * float(settings.get("touch/sensitivity", 100)) / 100)
 	if fingers.get(id) == "move":
-		var offset: Vector2 = (event.position - zones.move.get_center()) / (zones.move.size.x * .33)
+		var delta: Vector2 = event.position - zones.move.get_center()
+		var radius: float = zones.move.size.x * .5
+		# Separate thresholds keep small thumb movements from toggling sprint.
+		_sprint(delta.length() >= radius * (.68 if sprinting else .86))
+		var offset := delta / (radius * .66)
 		player.touch_move = offset.limit_length() if offset.length() > .14 else Vector2.ZERO
 	canvas.queue_redraw()
 	get_viewport().set_input_as_handled()

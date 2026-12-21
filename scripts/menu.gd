@@ -777,7 +777,7 @@ func _build_touch_tabs() -> void:
 	graphics_tab = _mk_button(tabs, "GraphicsTab", "Game & graphics")
 	audio_tab = _mk_button(tabs, "AudioTab", "Audio")
 	var touch_page := VBoxContainer.new()
-	touch_page.add_theme_constant_override("separation", 18)
+	touch_page.add_theme_constant_override("separation", 10)
 	tab_pages = {controls_tab: touch_page, graphics_tab: settings_panel, audio_tab: audio_page}
 	for tab in tab_pages:
 		tab.pressed.connect(_switch.bind(tab))
@@ -789,6 +789,7 @@ func _build_touch_tabs() -> void:
 	_choice_row(touch_page, "Sensitivity", "Look sensitivity", "touch/sensitivity")
 	_choice_row(touch_page, "LeftHanded", "Left-handed", "touch/left_handed")
 	_choice_row(touch_page, "InvertY", "Invert vertical look", "touch/invert_y")
+	_choice_row(touch_page, "AutoJump", "Auto jump", "touch/auto_jump")
 	_build_audio()
 	_mk_button(pages, "SettingsBackButton", "Back").pressed.connect(show_main)
 

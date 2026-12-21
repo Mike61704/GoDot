@@ -70,6 +70,10 @@ func _fit_mobile() -> void:
 	var blend := clampf((1.65 - aspect) / .65,0,1)
 	scale = Vector3.ONE * lerpf(.29,.21,blend)
 	position = Vector3(0,-.04,-.075) * blend
+	# Portrait narrows the visible horizontal span. Keep the grip low and in frame.
+	if aspect < 1.0:
+		scale *= aspect
+		position += Vector3(-.03, -.024, 0) * (1.0 - aspect)
 
 func setup() -> void:
 	# Keep the viewmodel inside the player collision radius at full extension.

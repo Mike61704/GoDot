@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "work" / "quality"
 ROUTES = {
-    "mobile": ("mobile_boot:MOBILE_BOOT_OK touch_controls_test:TOUCH_CONTROLS_OK mobile_inventory:MOBILE_INVENTORY_OK touch_settings_test:TOUCH_SETTINGS_OK", "fold_play"),
+    "mobile": ("mobile_boot:MOBILE_BOOT_OK touch_jump:TOUCH_JUMP_OK touch_controls_test:TOUCH_CONTROLS_OK mobile_inventory:MOBILE_INVENTORY_OK touch_settings_test:TOUCH_SETTINGS_OK", "fold_play"),
     "slate": ("fish_gables:FISH_GABLES_OK roof_snap_test:ROOF_SNAP_OK mesher_test:MESHER_OK ore_test:ORE_OK", "ore_light_render"),
     "crafting": ("recipes_test:RECIPES_OK craft_test:CRAFT_OK craft_groups_test:CRAFT_GROUPS_OK shelter_test:SHELTER_OK shelter_use:SHELTER_USE_OK kiln_test:KILN_OK kiln_world:KILN_WORLD_OK dismantle_test:DISMANTLE_OK constructor_test:CONSTRUCTOR_OK family_kit:FAMILY_KIT_OK roof_gables_test:ROOF_GABLES_OK eave_mount:EAVE_MOUNT_OK build_preview_test:BUILD_PREVIEW_OK window_fit_test:WINDOW_FIT_OK roof_edge_test:ROOF_EDGE_OK drop_input:DROP_INPUT_OK masonry522_test:MASONRY522_OK materials_test:MATERIALS_OK kiln_masonry:KILN_MASONRY_OK craft_menu522:CRAFT_MENU522_OK break_feedback_test:BREAK_FEEDBACK_OK shapes_test:SHAPES_OK architecture46_test:ARCH46_OK interiors47_test:INTERIORS47_OK nature48_test:NATURE48_OK adventure49_test:ADVENTURE49_OK homestead_test:HOMESTEAD_OK mechanisms_test:MECHANISMS_OK door_siege_test:DOOR_SIEGE_OK", "craft_review craft_input building_kit bastion_review"),
     "monsters": ("monsters_test:MONSTERS_OK", "monsters_review monsters_variants monsters_ruins"),
@@ -36,7 +36,7 @@ ROUTES = {
     "input": ("mouse_look_test:LOOK_OK water_test:WATER_OK ui_test:UI_OK", ""),
 }
 CAPTURES = {
-    "fold_play": "fold_cover fold_inner",
+    "fold_play": "fold_cover fold_inner fold_portrait",
     "ore_light_render": "ore_light_render",
     "rain_shelter": "rain_shelter",
     "water_rays": "water_rays_before water_rays_after",

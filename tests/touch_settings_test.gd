@@ -10,7 +10,7 @@ func _run() -> void:
 		return
 	var defaults := SettingsStore.current()
 	var expected := {"touch/size": 100, "touch/opacity": 65, "touch/sensitivity": 100,
-			"touch/left_handed": false, "touch/invert_y": false,
+			"touch/left_handed": false, "touch/invert_y": false, "touch/auto_jump": false,
 			"graphics/render_percent": 0, "player/view_distance_blocks": 128.0}
 	for key in expected:
 		if defaults.get(key) != expected[key]:
@@ -34,7 +34,7 @@ func _run() -> void:
 			return
 	for id in ["Size80", "Size100", "Size120", "Opacity40", "Opacity65", "Opacity90",
 			"Sensitivity50", "Sensitivity100", "Sensitivity150", "Sensitivity200",
-			"LeftHandedOn", "LeftHandedOff", "LeftHandedOn", "InvertYOn", "InvertYOff", "InvertYOn"]:
+			"LeftHandedOn", "LeftHandedOff", "LeftHandedOn", "InvertYOn", "InvertYOff", "InvertYOn", "AutoJumpOn", "AutoJumpOff", "AutoJumpOn"]:
 		await _tap(id)
 	await _tap("GraphicsTab")
 	for id in ["Resolution60", "Resolution70", "Resolution100", "ResolutionAuto", "Resolution85"]:
@@ -43,13 +43,13 @@ func _run() -> void:
 	await _tap("SettingsBackButton")
 	var saved := SettingsStore.load_cfg()
 	var edits := {"touch/size": 120, "touch/opacity": 90, "touch/sensitivity": 200,
-		"touch/left_handed": true, "touch/invert_y": true, "graphics/render_percent": 85}
+		"touch/left_handed": true, "touch/invert_y": true, "touch/auto_jump": true, "graphics/render_percent": 85}
 	for key in edits:
 		if saved.get(key) != edits[key]:
 			_fail("Not saved: " + key)
 			return
 	await _tap("SettingsButton")
-	for id in ["Size120", "Opacity90", "Sensitivity200", "LeftHandedOn", "InvertYOn"]:
+	for id in ["Size120", "Opacity90", "Sensitivity200", "LeftHandedOn", "InvertYOn", "AutoJumpOn"]:
 		if not menu.find_child(id, true, false).button_pressed:
 			_fail("Missing highlight: " + id)
 			return
@@ -60,6 +60,9 @@ func _run() -> void:
 	if current_scene == null or current_scene.scene_file_path != GameMenu.WORLD_SCENE \
 			or not current_scene.has_node("TouchControls"):
 		_fail("World did not open")
+		return
+	if not current_scene.player.get("touch_auto_jump"):
+		_fail("Auto jump not applied")
 		return
 	print("TOUCH_SETTINGS_OK ", root.size)
 	quit()

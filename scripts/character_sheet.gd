@@ -8,6 +8,9 @@ const IVORY := PanelTheme.IVORY
 const SOFT := PanelTheme.SOFT
 const LABELS := ['Head','Chest','Legs','Boots','Main hand','Off hand','Neck','Ring I','Ring II','Cloak']
 const HINTS := ['+1 melee power','+3 maximum health','+10 mana, +1 spell, +2% ward','+1 bow power','+10 stamina, +3% resistance']
+const Skills = preload('res://scripts/skill_paths.gd')
+const PERKS := [['+1 melee power', '+1 bow power', '+1 spell power'], ['+6% physical resist', '+20% draw speed', 'Spells cost 5 less MP']]
+var show_skills := false
 var live
 var inv:PlayerInventory
 var card := Control.new()
@@ -111,6 +114,10 @@ func paint() -> void:
 	label('LEVEL  %d     /     %d of %d XP' % [live.level,live.xp,live.threshold],253,29,18,GOLD)
 	label('%d gold' % inv.gold,765,26,21,GOLD)
 	btn('Esc   Close',909,22,121,close)
+	btn('Equipment' if show_skills else 'Skills',580,22,158,toggle_skills,show_skills).name = 'Skills'
+	if show_skills:
+		paint_skills()
+		return
 	label('EQUIPMENT',28,90,16,GOLD)
 	for i in P.SLOTS.size():
 		var key:String = P.SLOTS[i]
@@ -181,3 +188,34 @@ func paint() -> void:
 	box(26,566,1005,1,'466369')
 	label('Survival only  /  switch out of Creative to edit' if inv.is_creative() else 'Select slot, then double-click pack item. Empty hotbar slot draws your weapon.',26,583,16,SOFT)
 	label(feedback,740,581,17,GOLD)
+
+func toggle_skills() -> void:
+	show_skills = not show_skills
+	feedback = ''
+	paint()
+
+func pick_skill(tier:int, path:String) -> void:
+	if Skills.select(live, tier, path): paint()
+
+func paint_skills() -> void:
+	label('Choose one perk per row. Switch freely without spending attribute points.',32,93,21)
+	for i in Skills.PATHS.size():
+		var path:String = Skills.PATHS[i]
+		var x := 176 + i * 288
+		label(path,x+18,153,25,GOLD)
+		for j in Skills.TIERS.size():
+			var tier:int = Skills.TIERS[j]
+			var y := 212 + j * 160
+			var selected := Skills.choice(live,tier) == path
+			var locked:bool = live.level < tier
+			if i == 0:
+				label('Level %d' % tier,32,y+24,22,GOLD)
+				label('Locked' if locked else 'Choose one',32,y+64,17,SOFT)
+			var b := btn('',x,y,268,pick_skill.bind(tier,path),selected)
+			b.name = path + str(tier)
+			b.size.y = 128
+			b.disabled = locked or inv.is_creative() or selected
+			label(PERKS[j][i],x+18,y+20,20,IVORY if not locked else SOFT)
+			label('Active' if selected else ('Locked' if locked else 'Select'),x+18,y+76,17,GOLD if selected else SOFT)
+	box(26,566,1005,1,'466369')
+	label('Switch to Survival to choose perks.' if inv.is_creative() else 'Mix paths across levels. Each choice replaces only the perk in its row.',32,580,18,SOFT)

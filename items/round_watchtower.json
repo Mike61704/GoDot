@@ -3,7 +3,7 @@
   "name": "Round Watchtower",
   "category": "architecture",
   "stack": 64,
-  "icon": "res://items/round_watchtower.svg",
+  "icon": "res://assets/icons/round_watchtower.png",
   "props": {
     "display_mesh": true
   }

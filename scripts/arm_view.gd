@@ -40,6 +40,12 @@ const TorchModel := preload("res://scripts/torch_model.gd")
 var _torch: TorchModel
 var _torch_light: OmniLight3D
 
+const HeldFit := preload("res://scripts/held_fit.gd")
+const HeldTools := preload("res://scripts/held_tools56.gd")
+var _draw := 0.0
+var _loaded := false
+const Archery := preload("res://scripts/held_archery.gd")
+var _archery: Archery
 var _held: Node3D
 var _held_id := -1
 const HELD_SPRITE_SIZE := .42
@@ -81,17 +87,48 @@ func set_guarding(active: bool) -> void:
 	_guarding = active
 
 
+## Sample the combat owner's ammo and normalized draw after selecting the item.
+func set_draw(loaded: bool, charge: float) -> void:
+	if _held_id not in [205,571]:
+		return
+	# Static catalog displays retain their shared pickup mesh. A gameplay
+	# view opts into the articulated rig on its first sample, even unloaded.
+	var amount := clampf(charge,0,1) if loaded else 0.0
+	if not _archery:
+		_clear_mount()
+		_archery = Archery.new()
+		_held.add_child(_archery.mount(_held_id == 571))
+	elif loaded == _loaded and amount == _draw:
+		return
+	_loaded = loaded
+	_draw = amount
+	_archery.set_draw(loaded,amount)
+	_apply_transform()
+
+
+func _clear_mount() -> void:
+	_archery = null
+	_loaded = false
+	_draw = 0.0
+	for child in _held.get_children():
+		_held.remove_child(child)
+		child.queue_free()
+
+
 func set_held_item(id: int) -> void:
 	if id == _held_id:
 		return
 	_held_id = id
-	for child in _held.get_children():
-		_held.remove_child(child)
-		child.queue_free()
+	_clear_mount()
 	_torch.visible = Items.place_entity(id) == "torch"
 	_held.visible = not _torch.visible and (Items.is_item(id) or id == Blocks.Id.SAPLING)
 	_chop = _held.visible and (Items.category(id) in ["tool", "weapon"] or bool(Items.prop(id,"swing_pose",false)))
-	if id == Blocks.Id.SAPLING:
+	if id == 206:
+		var arrow := Archery.new().projectile()
+		arrow.rotation.x = PI/2
+		arrow.position.y = -.125
+		_held.add_child(arrow)
+	elif id == Blocks.Id.SAPLING:
 		var sprout := MeshInstance3D.new()
 		sprout.mesh = preload("res://scripts/block_model.gd").cube(id)
 		sprout.scale = Vector3.ONE*.56
@@ -110,7 +147,8 @@ func set_held_item(id: int) -> void:
 				part.scale = Vector3.ONE * float(Items.prop(id,"held_height",.4)) / asset.get_aabb().size.y
 				part.position = -(part.basis * (Vector3(grip[0],grip[1],grip[2])/32.0))
 			else:
-				Frontier.fit(part, .32, Vector3(0, .15, 0))
+				Frontier.fit(part, .32)
+				HeldFit.support(part,id)
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_held.add_child(part)
 		elif not _chop or not _attach_tool(id):
@@ -118,17 +156,24 @@ func set_held_item(id: int) -> void:
 	_apply_transform()
 
 
-## Upright GLB, handle centered on X/Z, cutting end toward -X.
-## Optional Grip marker overrides the default lower-handle socket.
-func _attach_tool(id: int) -> bool:
+func _tool_model(id: int) -> Node:
+	if not Items.props(id).has("held_scene"):
+		var forged := HeldTools.model(id)
+		if forged: return forged
 	var path := "res://assets/models/%s.glb" % Items.item_name(id).to_snake_case()
 	path = str(Items.prop(id, "held_scene", path))
 	if not ResourceLoader.exists(path, "PackedScene"):
-		return false
+		return null
 	var scene := load(path) as PackedScene
-	if scene == null:
+	return scene.instantiate() if scene else null
+
+
+## Upright model, handle centered on X/Z, cutting end toward -X.
+## Optional Grip marker overrides the default lower-handle socket.
+func _attach_tool(id: int) -> bool:
+	var model := _tool_model(id)
+	if not model:
 		return false
-	var model := scene.instantiate()
 	if not model is Node3D:
 		model.free()
 		return false
@@ -188,9 +233,7 @@ func _attach_icon(id: int) -> void:
 	if _chop:
 		# Tool icons have a diagonal shaft running from lower left to upper right.
 		mi.rotation.z = PI/4
-		mi.position.y = .19
-	else:
-		mi.position.y = .22
+	HeldFit.sprite(mi,id,tex,HELD_SPRITE_SIZE)
 	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_held.add_child(mi)
 
@@ -262,6 +305,16 @@ func _apply_transform() -> void:
 			yaw = -12
 			pitch = -5 - 12*reach
 		angles = Vector3(pitch,yaw,roll)
+	# Ranged input owns the draw, not the melee clock. Keep the shared arm
+	# pivot and reveal the rail from above instead of sighting through the butt.
+	if _archery and t == 0:
+		var aim := smoothstep(0,1,_draw)
+		pos += Vector3(-.113,.061,-.105)*aim
+		if _held_id == 571:
+			pos.y -= .073
+			angles = Vector3(14,5,-5).lerp(Vector3(10,6,0),aim)
+		else:
+			angles = Vector3(-12,21,-12).lerp(Vector3(0,14,-6),aim)
 	if _guard > 0 and _held_id in [568,569,570,583]:
 		var amount := smoothstep(0, 1, _guard)
 		pos = pos.lerp(Vector3(.16,-.08,-.57) + bob * .3, amount)

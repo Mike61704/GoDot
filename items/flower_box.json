@@ -3,7 +3,7 @@
   "name": "Flower Box",
   "category": "architecture",
   "stack": 64,
-  "icon": "res://items/flower_box.svg",
+  "icon": "res://assets/icons/flower_box.png",
   "props": {
     "display_mesh": true
   }

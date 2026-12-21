@@ -99,11 +99,15 @@ func armor_rating() -> int:
 	if worn.has("shield"): rating += 3
 	return rating + 2*bonus(636)
 
+const Skills56 = preload('res://scripts/skill_paths.gd')
 func resist(magic:=false) -> int:
 	if magic: return mini(75,stats.Intelligence*2+bonus(585)*12+bonus(583)*15)
-	return mini(75,armor_rating()*3+stats.Endurance*3)
+	return mini(75,armor_rating()*3+stats.Endurance*3+Skills56.physical_resist(self))
 
 func attack_power(id:int) -> int:
+	return _weapon_power(id) + Skills56.damage_bonus(self,id)
+
+func _weapon_power(id:int) -> int:
 	if id in [574,575,576,584]: return 10+stats.Intelligence
 	if id in [205,571]: return 6+stats.Dexterity+int(id==571)*2
 	var base := 3
@@ -220,6 +224,7 @@ func ground(x:int,z:int) -> int:
 	if id in [B.WATER,B.LEAF,B.LOG,B.AIR]: return -1
 	return h+1
 
+const Tactics = preload("res://scripts/enemy_tactics.gd")
 const Threat=preload("res://scripts/threat.gd")
 func add_actor(key:String,group:String,kind:String,p:Vector3,minimum:=1) -> void:
 	if actors.has(key) or actors.size()>=80 or state.get("dead/"+key,-1)==world._day: return
@@ -369,6 +374,7 @@ func advance(a:Dictionary,travel:float) -> Vector3:
 	return p
 
 func walk(a:Dictionary,dt:float,speed:float) -> void:
+	if a.get('frost_until',0) > clock: speed *= .5
 	var node:Node3D = a.node
 	var p := node.position
 	var delta:Vector3 = a.goal-p
@@ -387,6 +393,7 @@ func walk(a:Dictionary,dt:float,speed:float) -> void:
 	node.scale = a.base_scale*(1.12 if a.hit>clock else 1.0)
 
 func wildlife(a:Dictionary,p:Vector3,dt:float) -> void:
+	if Agendas.animal(self,a,p,dt): return
 	var here:Vector3 = a.node.position
 	var speed := 1.3
 	if a.get("flee_until",0)>clock:
@@ -683,7 +690,10 @@ func respond(a:Dictionary,dt:float) -> void:
 		damage(3,"Town guard",a.node.position)
 		a.attack=clock+1.5
 
+const Agendas = preload('res://scripts/agendas.gd')
+
 func resident(a:Dictionary,dt:float) -> void:
+	if Agendas.resident(self,a,dt): return
 	if a.group=='citizen':
 		Life.tick(self,a,dt)
 		return
@@ -863,10 +873,12 @@ func interact(p:Vector3,use:bool) -> String:
 		return bind+"   Open the reliquary"
 	if alarms.get(chosen.village,0)>clock: return "Guards alerted — trading suspended"
 	if chosen.group=='citizen':
-		if use: preload('res://scripts/court_dialogue.gd').talk(self,chosen)
+		if use and not Agendas.talk(self,chosen):
+			preload('res://scripts/court_dialogue.gd').talk(self,chosen)
 		return bind+'   Talk to '+chosen.title+' · '+chosen.activity
 	var title:String = chosen.kind.capitalize()
-	if chosen.node.task>=0: title += " · "+TASKS[chosen.node.task]
+	if chosen.has('agenda'): title += ' · '+chosen.activity
+	elif chosen.node.task>=0: title += " · "+TASKS[chosen.node.task]
 	if use:
 		var panel := Market.new()
 		add_child(panel)
@@ -950,8 +962,9 @@ func player_hit(a:Dictionary,power:int,weapon:=0) -> void:
 		return
 	focused_enemy=a
 	focus_until=clock+4
-	# Large foes brace through the next attack after being countered.
-	if rapid or clock < a.get("braced_until",0):
+	Tactics.pressure(self,a,weapon)
+	# Committed specials hold their ground; hits still deal full damage.
+	if a.has("tell") or rapid or clock < a.get("braced_until",0):
 		hit(a,power,true,false)
 		return
 	var critical:bool=a.get('aim','')=='player'
@@ -1013,6 +1026,7 @@ func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 			float_up.parallel().tween_property(number,"modulate:a",0.0,.32).set_delay(.30)
 			float_up.tween_callback(number.queue_free)
 	if a.hp<=0:
+		Tactics.cancel(a)
 		if by_player and a.group in ['enemy','boss','animal']: scatter(a)
 		if by_player and a.group in ["enemy","boss"]:
 			var bonus := economy.reward(world._inventory,"first_hunt","world")
@@ -1101,9 +1115,10 @@ func strike(cam:Camera3D,reach:float,struck:bool,placement_probe:bool=false) -> 
 			say("Need an arrow")
 			return true
 		if id in [574,575,576,584]:
-			if not world._inventory.is_creative() and not spend_mana(25):
+			var cost := Skills56.mana_cost(self,25)
+			if not world._inventory.is_creative() and not spend_mana(cost):
 				Audio.emit(field,'magic.fizzle')
-				say("Need 25 mana")
+				say("Need %d mana" % cost)
 				return true
 		var cue:String={574:'magic.ember',575:'magic.frost',576:'magic.grove',584:'magic.cast_start',205:'combat.bow',571:'combat.bow'}.get(id,'combat.blade')
 		Audio.emit(field,cue)
@@ -1161,7 +1176,9 @@ func _physics_process(dt:float) -> void:
 		if a.group in ["enemy","boss"] and d<(9 if a.group=="boss" else 16) and absf(a.node.position.y-p.y)<4:
 			if unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):threat=true
 		if a.group in ['town','citizen','enemy','boss']: preload('res://scripts/stride.gd').track(a.node,dt)
-		if d>60 and a.group!="town": continue
+		if d>60 and a.group!="town":
+			if a.has("tell"): Tactics.cancel(a)
+			continue
 		if clock<a.get('stagger_until',0): continue
 		if a.group in ["animal","town"]:
 			var linger:bool = d<=HeadGlance.RANGE and Vector2(world.player.velocity.x,world.player.velocity.z).length()<1.2
@@ -1191,8 +1208,10 @@ func _physics_process(dt:float) -> void:
 				a.goal = p if active else a.home
 				if not active and a.has("patrol") and int(clock/9)%2==0: a.goal=a.patrol
 				var can_reach:bool=d<(1.95 if a.heavy else 1.65) and p.y-a.node.position.y<.85 and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP)
+				if Tactics.tick(self,a,p,active,enraged): continue
 				if active and spells.cast(self,a,"player",dt): continue
 				if active and not can_reach and door_siege.press(self,a,p): continue
+				if active and Tactics.maneuver(self,a,p,dt): continue
 				if not can_reach:
 					a.erase("aim")
 					walk(a,dt,a.pursuit * (1.25 if enraged else 1.0) if active else 2.25)

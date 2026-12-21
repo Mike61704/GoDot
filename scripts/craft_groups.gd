@@ -8,7 +8,7 @@ const TABS := {
 	"roofing": "Roofing", "walls": "Walls & Foundations", "doors": "Doors & Windows",
 	"furniture": "Furniture", "lighting": "Lighting", "decorations": "Decorations",
 	"workshop": "Workshop", "outdoors": "Outdoors", "building": "Building",
-	"structures": "Structures", "hand": "All",
+	"structures": "Structures", "gear": "Gear", "sources": "Sources", "hand": "Hand", "all": "All",
 }
 const STRUCTURES := ["blocks", "stairs", "roofing", "walls", "doors"]
 const Fittings = preload("res://scripts/furnishings.gd")
@@ -25,6 +25,9 @@ static func section(id: int) -> String:
 			_: return "roofing"
 	if id in LIGHTS:
 		return "lighting"
+	if (id >= 101 and id <= 115) or (id >= 200 and id <= 206) or (id >= 250 and id <= 265) \
+			or (id >= 562 and id <= 585) or (id >= 634 and id <= 636) or id in [554,555]:
+		return "gear"
 	if id not in Fittings.IDS:
 		return ""
 	if id >= 1000 and id not in [1133, 1156]:
@@ -51,7 +54,7 @@ static func section(id: int) -> String:
 static func ordered() -> Array:
 	var front := {}
 	var rest := []
-	for recipe in Recipes.all_recipes():
+	for recipe in Recipes.menu_recipes():
 		var id := int(recipe.output.id)
 		if id in FIRST and not front.has(id):
 			front[id] = recipe
@@ -61,7 +64,7 @@ static func ordered() -> Array:
 	for id in FIRST:
 		if front.has(id):
 			result.append(front[id])
-	return result + rest
+	return result + rest + preload("res://scripts/workshop56.gd").sources()
 
 static func label(output: Dictionary) -> String:
 	if int(output.id) == Blocks.Id.PLANKS:
@@ -74,6 +77,13 @@ static func keywords(recipe: Dictionary) -> String:
 	var id := int(recipe.output.id)
 	var group := section(id)
 	var words := label(recipe.output) + " " + String(recipe.recipe) + " " + group
+	if recipe.has("source"):
+		words += " " + recipe.station + (" furnace" if recipe.station == "kiln" else "")
+	if recipe.has("requires"):
+		words += " " + Items.item_name(recipe.requires)
+	if id in [574,580]: words += " fire magic spell"
+	if id in [575,581]: words += " ice magic spell"
+	if id == 206: words += " arrows ammunition"
 	if group in STRUCTURES:
 		words += " building structures"
 	if group == "walls":
@@ -91,6 +101,8 @@ static func keywords(recipe: Dictionary) -> String:
 
 static func includes(tab: String, recipe: Dictionary) -> bool:
 	var id := int(recipe.output.id)
+	if tab == "all": return true
+	if tab == "sources": return recipe.has("source")
 	if tab == "shelter":
 		return id in SHELTER
 	if tab == "building":

@@ -39,7 +39,9 @@ var _filtering := false       # re-entrancy latch: _apply_filter <-> _refresh
 var _list: VBoxContainer
 var _scroll: ScrollContainer
 var _tabs: Control
-var _station := "hand"
+var _station := "all"
+var _target := 0
+var _probe_time := 0.0
 var _cards: Array = []        # [{r, row, bg, sw, name, cnt, state, sel}] — index == row
 var _sel := 0
 var _detail_slot: Panel
@@ -79,6 +81,26 @@ func open() -> void:
 	if not _is_visible_sel():
 		_select(_first_visible())
 	_set_open(true)
+
+
+func _process(delta: float) -> void:
+	if not _open: return
+	_probe_time -= delta
+	if _probe_time > 0: return
+	_probe_time = 0.2
+	if Crafting.Workshop.target(_hud.world, _inv) != _target:
+		_apply_filter(_filter.text)
+
+
+func show_station(id: int) -> void:
+	_only_toggle.button_pressed = false
+	_switch_station("all")
+	_filter.text = Items.item_name(id)
+	_apply_filter(_filter.text)
+	for i in _cards.size():
+		if _cards[i].row.visible and _cards[i].r.get("requires") == id:
+			_select(i)
+			break
 
 
 func close() -> void:
@@ -153,7 +175,7 @@ func _build() -> void:
 	PanelTheme.frame(_panel)
 	PanelTheme.strip(_panel,463,150,1,374,PanelTheme.LINE)
 	_caption("Crafting",28,13,31,PanelTheme.IVORY)
-	_caption("%d RECIPES" % Recipes.all_recipes().size(),225,23,16,GOLD)
+	_caption("%d RECIPES" % Recipes.menu_recipes().size(),225,23,16,GOLD)
 	PanelTheme.nav(_panel,PanelTheme.shortcut("inventory","Inventory"),_inventory,578,146,"InventoryButton")
 	PanelTheme.nav(_panel,PanelTheme.shortcut("character","Character"),_hud._to_character,733,145,"CharacterButton")
 	PanelTheme.nav(_panel,"Esc   Close",_hud._close_craft,887,106,"CloseButton")
@@ -171,12 +193,12 @@ func _build() -> void:
 	for start in [0, 7]:
 		var buttons: Array[Button] = []
 		var spare := _tabs.size.x
-		for key in keys.slice(start, start + 7):
+		for key in keys.slice(start, 7 if start == 0 else keys.size()):
 			var tab := Button.new()
 			tab.name = "Tab_" + key
 			tab.text = Groups.TABS[key]
 			tab.focus_mode = Control.FOCUS_NONE
-			tab.add_theme_font_size_override("font_size", 17)
+			tab.add_theme_font_size_override("font_size", 16 if start else 17)
 			PanelTheme.skin(tab, key == _station)
 			tab.pressed.connect(_switch_station.bind(key))
 			_tabs.add_child(tab)
@@ -386,7 +408,7 @@ func _row_hit(c: Dictionary, words: PackedStringArray) -> bool:
 	var r: Dictionary = c["r"]
 	if not Groups.includes(_station, r):
 		return false
-	if _only_craftable and not (Crafting.can_craft(_inv, r) or _inv.is_creative()):
+	if _only_craftable and not Crafting.ready(_inv, r, _target):
 		return false
 	for word in words:
 		if word not in c.keywords:
@@ -415,6 +437,7 @@ func _apply_filter(_t: String) -> void:
 	if _filtering:
 		return
 	_filtering = true
+	_target = Crafting.Workshop.target(_hud.world, _inv)
 	var words := _filter.text.to_lower().split(" ", false)
 	for c in _cards:
 		(c["row"] as Control).visible = _row_hit(c, words)
@@ -456,7 +479,10 @@ func _do_craft() -> void:
 		return   # hidden recipes are uncraftable (QA 12-19)
 	var r: Dictionary = _cards[_sel]["r"]
 	var label := Groups.label(r.output)
-	match Crafting.craft(_inv, r):
+	match Crafting.craft(_inv, r, _hud.world):
+		"REFUSED_STATION":
+			preload("res://scripts/play_audio.gd").emit(self, "ui.error")
+			_apply_filter(_filter.text)
 		"CRAFTED":
 			preload("res://scripts/play_audio.gd").emit(self, _cue_for(r))
 			_flash_success()
@@ -479,8 +505,11 @@ func _flash_success() -> void:
 	tw.parallel().tween_property(_craft_btn, "scale", Vector2.ONE, 0.18)
 
 
-## msg goes in the hint line (gold on success, red on refusal) so the
-## panel always explains itself instead of silently ignoring clicks.
+func _locked(r: Dictionary) -> bool:
+	return not _inv.is_creative() and r.has("requires") and r.requires != _target
+
+
+## The hint line shows gold on success and red on refusal.
 func _refresh(msg: String, bad := false) -> void:
 	if _cards.is_empty():
 		return
@@ -493,7 +522,7 @@ func _refresh(msg: String, bad := false) -> void:
 	for i in _cards.size():
 		var c: Dictionary = _cards[i]
 		var r: Dictionary = c["r"]
-		var ok := Crafting.can_craft(_inv, r) or creative
+		var ok := Crafting.ready(_inv, r, _target)
 		var bg: Panel = c["bg"]
 		var sb: StyleBoxFlat = bg.get_theme_stylebox("panel").duplicate()
 		sb.bg_color = Color("28474d") if i==_sel else (ROW if ok else ROW_DIM)
@@ -502,7 +531,11 @@ func _refresh(msg: String, bad := false) -> void:
 		c["sw"].modulate = Color.WHITE if ok else Color(.65,.7,.72)
 		c["name"].modulate = Color.WHITE if ok else PanelTheme.SOFT
 		c["sel"].visible = i == _sel
-		if creative:
+		if r.has("source") or _locked(r):
+			c["state"].text = "Locked"
+			if r.has("source"): c["state"].text = "Info" if r.station == "creative" else String(r.station).capitalize()
+			c["state"].add_theme_color_override("font_color", GOLD)
+		elif creative:
 			c["state"].text = "free"
 			c["state"].add_theme_color_override("font_color", TEXT_DIM)
 		elif ok:
@@ -515,14 +548,15 @@ func _refresh(msg: String, bad := false) -> void:
 			any_visible = true
 	_render_detail()
 	var r2: Dictionary = _cards[_sel]["r"]
-	var can := (Crafting.can_craft(_inv, r2) or creative) and any_visible and _is_visible_sel()
+	var can := Crafting.ready(_inv, r2, _target) and any_visible and _is_visible_sel()
 	# "Dead brass but still clickable" when materials are short: the
 	# button must still EXPLAIN itself (red "Not enough materials")
 	# — the pre-QA design proved a refused click that says why beats
 	# a silently dead widget (craft_review asserts the hint). Only
 	# truly inoperative states (no visible match / hidden selection)
 	# get the real disabled flag, which swallows the click.
-	_craft_btn.disabled = not (any_visible and _is_visible_sel())
+	_craft_btn.disabled = not (any_visible and _is_visible_sel()) or _locked(r2) or r2.has("source")
+	_craft_btn.text = "Source only" if r2.has("source") else ("Locked" if _locked(r2) else "Craft")
 	_style_craft_btn(can)
 	if msg != "":
 		_hint.text = msg
@@ -530,7 +564,13 @@ func _refresh(msg: String, bad := false) -> void:
 	elif not any_visible:
 		_hint.text = "Nothing matches the filter."
 		_hint.add_theme_color_override("font_color", RED)
-	elif not Crafting.can_craft(_inv, r2) and not creative:
+	elif _locked(r2):
+		_hint.text = "Locked: aim at a placed %s within four blocks, then open Crafting." % Items.item_name(r2.requires)
+		_hint.add_theme_color_override("font_color", GOLD)
+	elif r2.has("source"):
+		_hint.text = "Source guide only. These items cannot be made in the crafting panel."
+		_hint.add_theme_color_override("font_color", GOLD)
+	elif not can:
 		var short: Array[String] = []
 		for row in Crafting.short_of(_inv, r2):
 			if not bool(row["ok"]):
@@ -646,6 +686,11 @@ func _render_detail() -> void:
 	var ocnt := int(o["count"])
 	_sel_name.text = Groups.label(o) + ("  x%d" % ocnt if ocnt > 1 else "")
 	_detail_note_lbl.text = "%s recipe" % String(r.get("station", "hand")).capitalize()
+	if r.has("requires"):
+		var state := "Locked" if _locked(r) else ("Creative" if _inv.is_creative() else "In reach")
+		_detail_note_lbl.text = "%s   •   %s" % [state, Items.item_name(r.requires)]
+	elif r.has("source"):
+		_detail_note_lbl.text = "Source   •   " + String(r.station).capitalize()
 	match int(o.id):
 		Blocks.Id.PLANKS:
 			_guide.text = "Turn logs into building blocks. Place oak planks for walls and floors."
@@ -654,9 +699,17 @@ func _render_detail() -> void:
 		505:
 			_guide.text = "Place it. Use a log for charcoal or raw food to cook. Keep planks for fuel."
 		504:
-			_guide.text = "Build a workbench for your shelter."
+			_guide.text = "Place it and aim at it to make bows, leather gear and spellbooks."
+		580: _guide.text = "Fire spellbook. Bind an Ember Staff into a book with gold and diamonds."
+		581: _guide.text = "Ice spellbook. Bind a Frost Staff into a book with diamonds and emeralds."
+		205: _guide.text = "Craft arrows at the table using sticks and gravel."
+		302, 303: _guide.text = "Use the ore block from mining and charcoal from a furnace."
+		506:
+			_guide.text = "Place it and aim at it to forge metal tools, weapons and armor."
 		_:
 			_guide.text = ""
+	if r.has("source"): _guide.text = r.source
+	_panel.get_node("MaterialsCaption").visible = not r.has("source")
 	for pl in _detail_props.get_children():
 		pl.free()
 	for line in _property_lines(int(o["id"])):
@@ -665,6 +718,7 @@ func _render_detail() -> void:
 		dr["host"].free()
 	_detail_rows.clear()
 	var compact:bool = r.inputs.size()>2
+	for prop in _detail_props.get_children(): prop.visible = not compact or prop.get_index() == 0
 	_panel.get_node('MaterialsCaption').position.y=332 if compact else 402
 	_detail_mats.position.y=354 if compact else 424
 	_detail_mats.add_theme_constant_override('separation',0 if compact else 4)

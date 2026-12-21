@@ -172,6 +172,12 @@ func run():
 	var row={"id":103,"count":1,"x":8,"y":9,"z":6}
 	inv.load_data({"v":2,"slots":[],"ground_stacks":[row,row.merged({"id":103.9},true),row.merged({"count":2.9},true)]})
 	assert(inv.ground_stacks.size()==1,'reject fractional loot')
+	# The last inventory events occur in a single frame. Let the mixer finish
+	# those one-shots before destroying their owner and shutting down Godot.
+	remove_meta('audio_probe')
+	await create_timer(1.5).timeout
 	w.free()
+	await process_frame
+	await process_frame
 	print('DROP_INPUT_OK')
 	quit()

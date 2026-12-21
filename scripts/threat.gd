@@ -5,6 +5,11 @@ const BASE={'slime':14,'goblin':16,'skeleton':22,'zombie':26,'bandit':27,'ghost'
 	'dark_knight':49,'troll':68,'dragon':86}
 const PREFIX=['','Veteran ','Elite ','Dread ','Ancient ']
 
+# Telegraph style, maximum initiation distance, warning (seconds).
+const SPECIAL := {
+	"troll": ["smash",3.1,1.05], "orc": ["cleave",2.45,.9],
+	"dark_knight": ["sunder",3.65,.86], "dragon": ["breath",5.6,1.12],
+}
 const HEAVY := ["orc", "dark_knight", "troll", "dragon"]
 # Pursuit in blocks/s, recovery after contact in seconds. A spider can
 # catch a walking player, but even an Ancient spider loses to a sprint.
@@ -40,6 +45,10 @@ static func setup(a:Dictionary,level:int,world_seed:int,minimum:int,strength:=0)
 	var factor := 1.0 + .32 * mini(steps,1) + .18 * maxi(steps-1,0)
 	a.max_hp = roundi((base + (80 if boss else 0)) * factor) + growth * (24 if boss else (7 if a.kind in HEAVY else 3))
 	var pace:Vector2 = PACE.get(a.kind,Vector2(2.25,1.6))
+	a.special = SPECIAL.get(a.kind,[])
+	if boss and a.kind in ["witch","sorcerer","necromancer"]:
+		a.special = ["reprisal",2.7,1.12]
+	a.flank = 1 if a.key.hash()%2 else -1
 	a.heavy = boss or a.kind in HEAVY
 	a.pursuit = (pace.x + (.45 if boss else 0.0)) * (1 + .055 * steps)
 	a.recovery = maxf(1.15, pace.y - .065 * steps - (.12 if boss else 0.0))

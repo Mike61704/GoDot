@@ -19,7 +19,8 @@ ROUTES = {
     "fauna": ("fauna_test:FAUNA_OK", "fauna_review fauna_pasture"),
     # Script names and the actual success markers printed by each harness.
     "blocks": ("texture_test:TEXTURE_OK tile_edges:TILES_OK mesher_test:MESHER_OK frontier_test:FRONTIER_OK", "block_review frontier_review frontier_house fittings_review fittings_inn trades_review trades_mill trades_crops adventure_review adventure_hall adventure_grip castle_review castle_keep village_review village_square"),
-    "tools": ("arm_test:ARM_OK grip_test:GRIP_OK torch_probe:TORCH_PROBE_OK inventory_test:INV_OK", "tool_catalog grip_capture"),
+    "tools": ("arm_test:ARM_OK grip_test:GRIP_OK torch_probe:TORCH_PROBE_OK inventory_test:INV_OK held_draw:HELD_DRAW_OK held_contact:HELD_CONTACT_OK icon56_audit:ICON56", "tool_catalog grip_capture"),
+    "adventure": ("magic_input56:MAGIC_INPUT56_OK held_tools56:HELD_TOOLS56_OK enemy_tactics:ENEMY_TACTICS_OK archery_input:ARCHERY_INPUT_OK creature_audio_test:CREATURE_AUDIO_OK player_magic_test:PLAYER_MAGIC_OK skill_combat56:SKILL_COMBAT_OK skill_paths_test:SKILL_PATHS_OK agendas_day:AGENDAS_DAY_OK workshop56:WORKSHOP56_OK workshop56_world:WORKSHOP56_WORLD_OK", ""),
     "mining": ("mining_probe:MINING_PROBE_RESULT mining_clock_test:HOLD_OK inventory_test:INV_OK", "mining_capture"),
     "character": ("character_test:CHARACTER_OK gear_test:GEAR_OK", "gear_review"),
     "economy": ("economy_test:ECONOMY_OK", "economy_review"),
@@ -105,7 +106,7 @@ def run(exe, project, report, name, marker="", visual=False, silent=False):
     if name == "import":
         cmd.append("--import")
     else:
-        cmd += ["--max-fps" if name in ("small_life", "spell_duel_test", "warden_trial") else "--fixed-fps", "60", "--script", "res://tests/" + name + ".gd"]
+        cmd += ["--max-fps" if name in ("small_life", "spell_duel_test", "warden_trial", "creature_audio_test", "archery_input", "enemy_tactics", "player_magic_test", "magic_input56", "skill_combat56", "drop_input") else "--fixed-fps", "60", "--script", "res://tests/" + name + ".gd"]
         if visual:
             cmd += ["--windowed", "--resolution", "1280x720"]
             if silent:

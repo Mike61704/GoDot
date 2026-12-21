@@ -3,7 +3,7 @@
   "name": "Crimson Curtains",
   "category": "architecture",
   "stack": 64,
-  "icon": "res://items/crimson_curtains.svg",
+  "icon": "res://assets/icons/crimson_curtains.png",
   "props": {
     "display_mesh": true
   }

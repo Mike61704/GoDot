@@ -1,4 +1,10 @@
 id,phase,type,target_seconds,trigger,prompt,status
+creature56,5.6,effect,0.6,Encounter calls and attacks,"Nonverbal spider clicks and hiss; slime, dragon, troll, orc and goblin reactions routed to Effects",listening pending
+combat.warning,5.6,effect,0.7,Secondary windup,Positional warning paired with visible strike zone and impact,integrated
+combat.bow,5.6,effect,0.5,Arrow release,Only on committed shot; silent nock and draw with visual charge,integrated
+magic.player,5.6,effect,0.7,Spell cast,Reuse ember frost grove and cast_start; fizzle on obstruction or insufficient mana,integrated
+agenda56,5.6,effect,0.7,Foraging,Use species feed cues at destination; contextual errands use text only,integrated
+workshop56,5.6,effect,0.4,Station crafting,Reuse success and refusal cues; no autonomous workstation loop,integrated
 city.court,5.5,voice,3,Regional city interaction,Reuse court dialogue and existing guard response with subtitles,integrated
 region.grade,5.5,effect,0.4,Walk graded approaches,Existing step sounds only; no construction sounds on stream,integrated
 region.vault,5.5,effect,1,Variable tier traps and sentries,Reuse rune warnings and species cues; silent map labels,integrated

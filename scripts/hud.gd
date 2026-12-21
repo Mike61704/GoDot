@@ -553,7 +553,7 @@ func _tile_tex(id: int) -> Texture2D:
 		elif TexturesPBR.FACES_PBR.has(id):
 			var block_icon := AtlasTexture.new()
 			block_icon.atlas = TexturesPBR.albedo_tex()
-			block_icon.region = TexturesPBR.face_rect(id,2,true)
+			block_icon.region = TexturesPBR.face_rect(id,0 if id == Blocks.Id.HEWN_OAK else 2,true)
 			block_icon.filter_clip = true
 			tex = block_icon
 		else:

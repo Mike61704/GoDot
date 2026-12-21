@@ -200,6 +200,8 @@ var _anchor := Vector2i(99999, 99999)   # player's current region
 var _flush_t := 0.0
 var _cfg_seed := SEED
 var _living
+var _archery := preload("res://scripts/archery.gd").new()
+var _magic := preload("res://scripts/player_magic.gd").new()
 var _save_base := ""
 var _last_src := ""                       # provenance of the last _load_or_gen_cell
 # M5a pool pipeline (only meaningful when streaming && threaded_streaming)
@@ -323,8 +325,15 @@ func _update_fog(day: float, elevation: float, cover: float) -> void:
 
 func _process(_dt: float) -> void:
 	# The living HUD composes its interaction line in physics. Keep timed messages first.
-	if _living and _build_preview.prompt != "" and _living.until <= _living.clock:
-		_living.label.text = "    %d gold    " % _inventory.gold + _build_preview.prompt
+	if _living and _inventory and _living.until <= _living.clock:
+		var gold := "    %d gold    " % _inventory.gold
+		# Replace the generic ghost hint, but not F or a remapped interaction.
+		var ghost = _living.decor.ghost
+		if _living.label.text in ["", gold] or (ghost and ghost.visible):
+			var prompt := _build_preview.prompt
+			if prompt.is_empty(): prompt = _archery.prompt
+			if prompt.is_empty() and not _magic.prompt.is_empty(): prompt = "LMB   " + _magic.prompt
+			if not prompt.is_empty(): _living.label.text = gold + prompt
 	if _weather:
 		_weather.forecast(_day+_time)
 	_tick_daylight(_dt)
@@ -796,14 +805,22 @@ func _m9_tick(delta: float) -> void:
 	# captured()) so an ESC-lost-capture or focus loss can never leave the
 	# fist punching on its own in an uncaptured menu.
 	var defending:bool=_living!=null and _living.guarding
-	if not player.captured() or player.inventory_open or defending:
+	var ranged := _archery.equipped(_inventory)
+	var active := _inventory.active_item() if _inventory else -1
+	var casting := _magic.handles(active)
+	if not player.captured() or player.inventory_open or defending or (ranged and _lmb_held):
 		_cancel_world_input()
-	elif _living and _inventory and _press_item >= 0 and _press_item != _inventory.selected_id():
-		# Don't carry a dismantle/mining hold across a change in left-click meaning.
-		if _press_item in _living.decor.IDS or _inventory.selected_id() in _living.decor.IDS:
+	elif _living and _press_item >= 0 and _press_item != active:
+		# A tap still owns its pending contact after button release.
+		if casting or _magic.handles(_press_item) or _press_item in _living.decor.IDS or active in _living.decor.IDS:
 			_cancel_world_input()
-	if not _swing.is_swinging(): _cancel_contact = false
-	if _inventory: _swing.configure(_inventory.active_item())
+	if not _swing.is_swinging():
+		_cancel_contact = false
+		if not _lmb_held: _press_item = -1
+	if _inventory: _swing.configure(active)
+	if _living and _inventory:
+		_archery.tick(self, delta)
+		_magic.tick(_living, delta)
 	if _arm_view: _arm_view.set_guarding(defending)
 	_swing.set_held(_lmb_held and player.captured() and not defending)
 	_swing.tick(delta)
@@ -813,6 +830,7 @@ func _m9_tick(delta: float) -> void:
 		# M13l: show the held torch (+ warm light) iff the selected item is a torch.
 		if _inventory != null and _arm_view.has_method("set_held_item"):
 			_arm_view.set_held_item(_inventory.active_item())
+			_arm_view.set_draw(_archery.loaded, _archery.charge)
 	# 2) Hold-to-mine: accumulate while LMB is held and a block is aimed.
 	var held: bool = _lmb_held and player.captured() and not player.inventory_open and not defending
 	# M10: creative = NO hold-timer; every physics frame with LMB held
@@ -825,9 +843,13 @@ func _m9_tick(delta: float) -> void:
 	if cam9 != null:
 		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true, true)
 	_build_preview.update(self, cam9, ray)
+	if casting:
+		if _living and _swing.struck and not _cancel_contact and _press_item == active:
+			_magic.cast(_living, active)
+		return  # Refused casts are never melee strikes, dismantles or mining.
 	if held and _dismantle.finished:
 		return
-	if _living and not defending and cam9 and player.captured() and not player.inventory_open and (held or _swing.struck):
+	if _living and not ranged and not defending and cam9 and player.captured() and not player.inventory_open and (held or _swing.struck):
 		var reach: float = ray.get("dist", REACH)
 		var piece_hit := _dismantle.aim(_living.decor, cam9, reach)
 		if _living.strike(cam9, piece_hit.get("dist", reach), _swing.struck and not _cancel_contact):
@@ -2803,6 +2825,7 @@ func _build_environment() -> void:
 # ---- interactive controls (M2 gate 3 keyboard bindings, now world-aware) ---
 
 func _cancel_world_input() -> void:
+	_archery.cancel()
 	_press_item = -1
 	_lmb_held = false
 	_rmb_held = false
@@ -2811,6 +2834,14 @@ func _cancel_world_input() -> void:
 	_swing.set_held(false)
 	_cancel_contact = _swing.is_swinging()
 	_build_preview.clear(self)
+
+
+func _cancel_weapon_input() -> void:
+	# Catch even a swap away and back between two physics steps.
+	if _magic.handles(_press_item):
+		_cancel_world_input()
+	else:
+		_archery.cancel()
 
 
 func _rotate_preview() -> bool:
@@ -2825,6 +2856,14 @@ func _rotate_preview() -> bool:
 	return true
 
 
+# Contextual R must precede LivingWorld's unhandled Eat key, but not GUI input.
+func _shortcut_input(event: InputEvent) -> void:
+	if scripted_drive or not player or not _living or not _archery.equipped(_inventory): return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == Bindings.key("eat"):
+		_archery.nock(self)
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if scripted_drive or player == null:
 		return
@@ -2835,6 +2874,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	## my guard self-eating E via the HUD's _input stamp (11-21 00:41:
 	## first run with NO guard = panel opens/closes first try, ledger
 	## exact). Engine input cadence on this build is sound.
+	if event is InputEventMouseButton and _living and _archery.button(self, event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.pressed:
 		# M4: clicks only edit while the mouse is captured — the first
 		# click after ESC-release re-arms capture (player.gd) and must not
@@ -2848,7 +2890,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			if not event.shift_pressed and _rotate_preview():
 				get_viewport().set_input_as_handled()
 				return
-			_press_item = _inventory.selected_id() if _inventory else -1
+			_press_item = _inventory.active_item() if _inventory else -1
 			_lmb_held = true
 			_swing.set_held(true)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
@@ -2872,9 +2914,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			# InputEventKey branch after the release chain.
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 				_inventory.cycle_slot(-1)
+				_cancel_weapon_input()
 				get_viewport().set_input_as_handled()
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				_inventory.cycle_slot(1)
+				_cancel_weapon_input()
 				get_viewport().set_input_as_handled()
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			# Swing fires HERE on REAL LMB press only (proven by the same
@@ -2889,6 +2933,9 @@ func _unhandled_input(event: InputEvent) -> void:
 			if _living and _living.guarding: return
 			if _inventory: _swing.configure(_inventory.active_item())
 			_swing.begin_swing()
+			if _magic.handles(_press_item):
+				get_viewport().set_input_as_handled()
+				return
 			# M8-HOOK: sfx swing-whoosh
 			# If the aimed voxel has a break_time, _m9_tick owns the break
 			# (timer+crack+particles). Non-breakable targets (air/bedrock-
@@ -2941,7 +2988,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# button for pressed events — ignoring this left _lmb_held stuck on
 		# forever, turning every later aim() into a look-drag.
 		if event.button_index == MOUSE_BUTTON_LEFT or (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
-			_press_item = -1
+			if not _swing.is_swinging(): _press_item = -1
 			_lmb_held = false
 			_mine_cancel()
 			_dismantle.reset()
@@ -2962,11 +3009,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		and _inventory != null and player.captured()
 	):
 		if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+			if event.keycode - KEY_1 != _inventory.selected_index(): _cancel_weapon_input()
 			_inventory.select_slot(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
 		elif event.keycode == Bindings.key("rotate") and _rotate_preview():
 			get_viewport().set_input_as_handled()
 		elif event.keycode == Bindings.key("creative"):
+			_cancel_weapon_input()
 			_inventory.set_creative(not _inventory.is_creative())
 			print("WR M10_CREATIVE now=%s" % str(_inventory.is_creative()))
 			if hud != null and hud.has_method("set_creative_state"):
@@ -2974,6 +3023,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_inventory.mark_dirty()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == Bindings.key("torch"):
+			_cancel_weapon_input()
 			# M13l-G: the torch is a non-block ITEM now (was Blocks.Id.TORCH).
 			# Test-grant one. Already holding one -> T selects an empty slot
 			# to hide it (item kept); otherwise add a torch + select it. Toggles

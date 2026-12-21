@@ -1,6 +1,8 @@
 extends Node
 ## One-shot players belong to their scene, never the process or a save file.
 const DIR='res://assets/field_audio/'
+const CREATURE_DIR = 'res://assets/audio/creature56/'
+const NONVERBAL = ['giant_spider','slime','dragon','troll','orc','goblin']
 static var deadlines:Dictionary={}
 static var speaker:WeakRef
 static var random:=RandomNumberGenerator.new()
@@ -16,6 +18,15 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13):
 	if AudioServer.get_driver_name()=='Dummy' and not host.get_tree().has_meta('audio_probe'):return null
 	var now:=Time.get_ticks_msec()
 	var path:=DIR+('court/' if cue.begins_with('voice.court.') else '')+cue+'.ogg'
+	var effect := cue.trim_prefix('voice.')
+	var creature := effect.get_slice('.',0) in NONVERBAL
+	if creature:
+		# Enemy AI rolls dialogue separately. Never layer a taunt on the bite,
+		# or let the dialogue roll change the physical reaction's cooldown.
+		if effect.ends_with('.taunt'): return null
+		cue = effect
+		if cue.ends_with('.hurt'): delay = .55
+		path = CREATURE_DIR + cue + '.ogg'
 	if now<deadlines.get(cue,0) or not ResourceLoader.exists(path):return null
 	var voice:=cue.begins_with('voice.')
 	var alarm:=cue.ends_with('.alarm') and voice
@@ -38,7 +49,7 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13):
 	player.add_to_group('field_sound')
 	if at.is_finite():player.global_position=at
 	if voice:speaker=weakref(player)
-	elif cue.begins_with('steps.'):player.pitch_scale=random.randf_range(.95,1.05)
+	elif creature or cue.begins_with('steps.'):player.pitch_scale=random.randf_range(.95,1.05)
 	player.finished.connect(player.queue_free)
 	deadlines[cue]=now+int(delay*1000)
 	player.play()
@@ -176,10 +187,13 @@ func listen(live,p:Vector3,dark:bool):
 	elif a.group=='town':
 		options=['voice.'+a.kind+'.work','reaction.'+a.kind]
 		if a.node.task>=0 and ResourceLoader.exists(DIR+a.kind+'.work.ogg'):options.append(a.kind+'.work')
-	elif a.kind=='robin':options=['robin.dawn_song'] if not dark else ['robin.feed']
 	else:
-		options=[a.kind+'.feed']
+		var feed := preload('res://scripts/agendas.gd').feed_cue(a)
+		options = []
+		if feed != '': options.append(feed)
+		if a.kind == 'robin' and not dark: options.append('robin.dawn_song')
 		if ResourceLoader.exists(DIR+a.kind+'.idle.ogg'):options.append(a.kind+'.idle')
+		if options.is_empty(): return
 	if options.size()>1:options.erase(a.get('last_vocal',''))
 	var pick:String=options[random.randi_range(0,options.size()-1)]
 	if emit(self,pick,a.node.position+Vector3.UP,16):

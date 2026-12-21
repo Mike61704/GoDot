@@ -3,6 +3,6 @@
   "name": "Ember Ring",
   "category": "armor",
   "stack": 1,
-  "icon": "res://assets/icons/ember_ring.svg",
+  "icon": "res://assets/icons/ember_ring.png",
   "props": {}
 }

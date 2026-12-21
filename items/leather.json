@@ -2,7 +2,7 @@
   "id": 311,
   "name": "Leather",
   "category": "material",
-  "icon": "res://items/leather.svg",
+  "icon": "res://assets/icons/leather.png",
   "stack": 64,
   "props": {},
   "model": [

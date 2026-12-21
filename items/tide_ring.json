@@ -3,6 +3,6 @@
   "name": "Tide Ring",
   "category": "armor",
   "stack": 1,
-  "icon": "res://assets/icons/tide_ring.svg",
+  "icon": "res://assets/icons/tide_ring.png",
   "props": {}
 }

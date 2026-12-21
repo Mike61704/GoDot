@@ -3,6 +3,6 @@
   "name": "Ranger Cloak",
   "category": "armor",
   "stack": 1,
-  "icon": "res://assets/icons/ranger_cloak.svg",
+  "icon": "res://assets/icons/ranger_cloak.png",
   "props": {}
 }

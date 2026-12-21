@@ -27,6 +27,11 @@ static func all_recipes() -> Array:
 	return ensure_loaded()
 
 
+# Preserve all_recipes() as the validated hand set. The menu also includes stations.
+static func menu_recipes() -> Array:
+	return all_recipes() + preload("res://scripts/workshop56.gd").recipes()
+
+
 static func hand_recipes() -> Array:
 	var out: Array = []
 	for r in ensure_loaded():

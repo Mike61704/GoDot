@@ -3,7 +3,7 @@
   "name": "Spiral Stair",
   "category": "architecture",
   "stack": 64,
-  "icon": "res://items/spiral_stair.svg",
+  "icon": "res://assets/icons/spiral_stair.png",
   "props": {
     "display_mesh": true
   }

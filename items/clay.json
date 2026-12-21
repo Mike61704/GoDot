@@ -2,7 +2,7 @@
   "id": 313,
   "name": "Clay",
   "category": "material",
-  "icon": "res://items/clay.svg",
+  "icon": "res://assets/icons/clay.png",
   "stack": 64,
   "props": {},
   "model": [

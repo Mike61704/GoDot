@@ -13,7 +13,10 @@ static func hint(live, key: String, use: bool) -> String:
 	var id := int(record[0])
 	match id:
 		504, 506, 531, 532, 533, 534, 535, 536, 550, 551:
-			if use and live.world.hud != null: live.world.hud._toggle_craft()
+			if use and live.world.hud != null:
+				live.world.hud._toggle_craft()
+				if id in [504,506] and "_craft" in live.world.hud and live.world.hud._craft and live.world.hud._craft.is_open():
+					live.world.hud._craft.show_station(id)
 			return "Craft at " + Items.item_name(id)
 		516:
 			return _sleep(live, use)

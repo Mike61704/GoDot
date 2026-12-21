@@ -3,7 +3,7 @@
   "name": "Hanging Lantern",
   "category": "architecture",
   "stack": 64,
-  "icon": "res://items/hanging_lantern.svg",
+  "icon": "res://assets/icons/hanging_lantern.png",
   "props": {
     "display_mesh": true
   }

@@ -3,7 +3,7 @@
   "name": "Stone Fireplace",
   "category": "architecture",
   "stack": 64,
-  "icon": "res://items/stone_fireplace.svg",
+  "icon": "res://assets/icons/stone_fireplace.png",
   "props": {
     "display_mesh": true
   }

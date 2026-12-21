@@ -10,7 +10,20 @@ extends RefCounted
 ## no second stacking rule to drift out of sync.
 
 
-static func can_craft(inv: PlayerInventory, r: Dictionary) -> bool:
+const Workshop = preload("res://scripts/workshop56.gd")
+
+static func can_craft(inv: PlayerInventory, r: Dictionary, world = null) -> bool:
+	return ready(inv, r, Workshop.target(world, inv) if r.has("requires") else 0)
+
+
+# Panel previews share a single raycast. Never use that cached result for a transaction.
+static func ready(inv: PlayerInventory, r: Dictionary, station: int) -> bool:
+	if r.has("source") or r.inputs.is_empty():
+		return false
+	var required := Workshop.requirement(int(r.output.id))
+	if r.get("requires", 0) != required: return false
+	if required == 0 and r.get("station", "hand") != "hand": return false
+	if not inv.is_creative() and required != 0 and required != station: return false
 	if inv.is_creative():
 		return true
 	for inp in (r["inputs"] as Array):
@@ -71,10 +84,13 @@ static func short_of(inv: PlayerInventory, r: Dictionary) -> Array:
 	return rows
 
 
-## Returns "CRAFTED" | "REFUSED_INPUT" | "NO_SPACE". Creative skips
+## Returns "CRAFTED" | "REFUSED_INPUT" | "REFUSED_STATION" | "NO_SPACE". Creative skips
 ## consumption (infinite-mode rule), still respects output space.
-static func craft(inv: PlayerInventory, r: Dictionary) -> String:
-	if not can_craft(inv, r):
+static func craft(inv: PlayerInventory, r: Dictionary, world = null) -> String:
+	var station := Workshop.target(world, inv) if r.has("requires") else 0
+	if not inv.is_creative() and r.has("requires") and r.requires != station:
+		return "REFUSED_STATION"
+	if not ready(inv, r, station):
 		return "REFUSED_INPUT"
 	var snap := inv.snapshot_slots()
 	if not inv.is_creative():

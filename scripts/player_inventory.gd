@@ -80,11 +80,20 @@ func gear_slot(id:int) -> String:
 func compatible(slot:String,id:int) -> bool:
 	return slot in SLOTS and (slot==gear_slot(id) or (slot in ["ring1","ring2"] and id in [634,635]))
 
-func wear(slot:String,id:int) -> bool:
+func wear(slot:String,id:int,source:int = -1) -> bool:
 	var old := int(equipped.get(slot,0))
 	if _creative or old==id or slot not in SLOTS: return false
 	var before := _slots.duplicate(true)
-	if id!=0 and (not compatible(slot,id) or not remove(id)): return false
+	if id!=0:
+		if not compatible(slot,id): return false
+		if source == -1:
+			if not remove(id): return false
+		else:
+			if source < 0 or source >= _slots.size(): return false
+			var stack := _slots[source]
+			if stack.get("id") != id or stack.get("count",0) <= 0: return false
+			stack.count -= 1
+			if stack.count == 0: stack.clear()
 	if old and add(old)!=1:
 		_slots.assign(before)
 		return false

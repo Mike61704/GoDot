@@ -293,6 +293,12 @@ func _build_hotbar() -> void:
 		_hot_slots.append(_slot_widget(_hot_root, Vector2(x0 + i * (SLOT + GAP) * s, y0), SLOT * s))
 
 
+var touch_ui := OS.has_feature("android") or "--touch" in OS.get_cmdline_user_args()
+var _quick: Button
+var _equip: Button
+var _discard: Button
+var _all_items: Button
+var _reset_pick: Button
 var _veil: ColorRect
 var _heading: Label
 var _hint: Label
@@ -350,6 +356,7 @@ func _caption(text: String, x: int, y: int, font_size: int, tint := Color.WHITE)
 func _fit_panel() -> void:
 	var viewport := get_viewport().get_visible_rect().size
 	var factor := minf(viewport.x/970, viewport.y/700)
+	if touch_ui: factor = minf(viewport.x/868,viewport.y/450)
 	_panel.scale = Vector2.ONE * factor
 	_panel.position = (viewport - _panel.size * factor) * .5
 	_veil.size = viewport
@@ -363,7 +370,7 @@ func _build_panel() -> void:
 	_panel = ColorRect.new()
 	_panel.name = "InvPanel"
 	_panel.color = PanelTheme.BASE
-	_panel.size = Vector2(852,594)
+	_panel.size = Vector2(852,444 if touch_ui else 594)
 	_panel.hide()
 	_panel.z_index = 5
 	add_child(_panel)
@@ -382,12 +389,15 @@ func _build_panel() -> void:
 	_hover.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
 	_hint = _caption("",34,564,16,PanelTheme.SOFT)
 	_drop_hint = _caption("",34,537,19,GOLD)
-	_caption("HOTBAR",32,400,17,GOLD)
-	_caption("1 - 9",768,400,17,Color("a4bcd1"))
+	if not touch_ui:
+		_caption("HOTBAR",32,400,17,GOLD)
+		_caption("1 - 9",768,400,17,Color("a4bcd1"))
 	for r in 4:
 		for c in 9:
 			var idx := r*9+c+9 if r < 3 else c
-			var w := _slot_widget(_panel,Vector2(34+c*88,133+r*88 if r < 3 else 435),80)
+			var pos := Vector2(34+c*88,133+r*88 if r < 3 else 435)
+			if touch_ui: pos = Vector2(26+c*68,124+r*63 if r < 3 else 323)
+			var w := _slot_widget(_panel,pos,58 if touch_ui else 80)
 			w.bg.color = Color("1b3039") if r < 3 else Color("28474d")
 			w.lbl.add_theme_font_size_override("font_size",19)
 			w.sel.get_theme_stylebox("panel").border_color = GOLD
@@ -395,7 +405,9 @@ func _build_panel() -> void:
 			_panel_slots.append(w)
 	# These four legacy slots can contain overflow from pickups.
 	for a in 4:
-		var w := _slot_widget(_panel,Vector2(608+a*53,74),46)
+		var pos := Vector2(608+a*53,74)
+		if touch_ui: pos = Vector2(670+(a%2)*74,124+floori(a/2.0)*66)
+		var w := _slot_widget(_panel,pos,58 if touch_ui else 46)
 		w.map = 36+a
 		_panel_slots.append(w)
 	_caption("",235,21,19,GOLD).name = "Wallet"
@@ -478,6 +490,90 @@ func _build_panel() -> void:
 	_cursor.sw.z_index = 2
 	_cursor.lbl.z_index = 3
 
+	if touch_ui: _touch_layout()
+
+func _touch_layout() -> void:
+	# Keep the upper-right corner clear for the gameplay overlay's Back button.
+	var x := 410
+	for tag in ["CraftButton","CharacterButton","CloseButton"]:
+		var button := _panel.get_node(tag) as Button
+		button.position = Vector2(x,10)
+		button.size = Vector2(112,49)
+		button.text = "Crafting" if tag == "CraftButton" else tag.trim_suffix("Button")
+		x += 118
+	_panel.get_node("CraftHint").hide()
+	_panel.get_node("Reserve").position.x = 670
+	_hover.position = Vector2(160,84)
+	_hover.size.x = 456
+	_hint.position = Vector2(26,402)
+	_search.position.y = 10
+	_search.size.y = 49
+	for tab in _tabs.values():
+		tab.position.y = 68
+		tab.size.y = 48
+	for button in [_collection,_prev_page,_next_page]:
+		button.position.y = 389
+		button.size.y = 48
+	_page_info.position.y = 404
+	_all_items = PanelTheme.nav(_panel,"Browse all",_browse_all,656,162,"BrowseAll")
+	_reset_pick = PanelTheme.nav(_panel,"Reset slot",_inv.reset_pick,656,162,"ResetPick")
+	_all_items.position.y = 124
+	_reset_pick.position.y = 323
+	_all_items.size.y = 58
+	_reset_pick.size.y = 58
+	_quick = PanelTheme.nav(_panel,"Quick move",_quick_move,656,162,"QuickMove")
+	_equip = PanelTheme.nav(_panel,"Equip",_equip_stack,656,162,"Equip")
+	_discard = PanelTheme.nav(_panel,"Drop one",_drop_one,656,162,"DropOne")
+	for button in [_quick,_equip,_discard]: button.size.y = 50
+	_quick.position.y = 270
+	_equip.position.y = 329
+	_discard.position.y = 388
+
+func _browse_all() -> void:
+	_search.release_focus()
+	_search.text = ""
+	_collection.select(0)
+	_browse("")
+
+func _selected_stack() -> bool:
+	return _inv_open and not _inv.is_creative() and _drag_slot >= 0 and _inv._slots[_drag_slot] == _drag_stack
+
+func _quick_move() -> void:
+	if not _selected_stack(): return
+	var targets := range(9,36) if _drag_slot < 9 else range(9)
+	var dest := -1
+	for index in targets:
+		var stack := _inv._slots[index]
+		if stack.is_empty():
+			if dest == -1: dest = index
+		elif stack.id == _drag_stack.id and stack.count + _drag_stack.count <= PlayerInventory.MAX_STACK:
+			dest = index
+			break
+	if dest == -1:
+		_hint.text = "Not enough room. Tap a slot to swap instead."
+		return
+	_move_stack(_drag_slot,dest)
+	_hint.text = "Moved to hotbar." if dest < 9 else "Moved to backpack."
+	_cancel_drag()
+	_refresh_panel()
+
+func _equip_stack() -> void:
+	if not _selected_stack(): return
+	var id := int(_drag_stack.id)
+	if _inv.wear(_inv.gear_slot(id),id,_drag_slot):
+		_hint.text = "Equipped: " + PlayerInventory.item_name(id).capitalize()
+		_cancel_drag()
+		_refresh_panel()
+	else:
+		_hint.text = "Cannot equip this item. Check gear and pack space."
+
+func _drop_one() -> void:
+	if not _selected_stack(): return
+	var index := _drag_slot
+	_cancel_drag()
+	_toss(index,false)
+	_refresh_panel()
+
 func _choose_group(group: String) -> void:
 	_category = group
 	_search.release_focus()
@@ -496,6 +592,7 @@ func _hover_item() -> void:
 	_cursor.sw.position = pos + Vector2(9,9)
 	_cursor.lbl.position = pos + Vector2(0,31)
 	var idx := _panel_slot_at(_bag_pointer)
+	if touch_ui and not _inv.is_creative(): idx = _drag_slot
 	var id := 0
 	if idx >= 0:
 		if idx < 9: id = _inv.hotbar_display()[idx].id
@@ -606,6 +703,14 @@ func _refresh_panel() -> void:
 		else:
 			for part in ["bg","sw","lbl"]: w[part].visible = not creative
 			_inv_paint_slot(w,armor[idx-36],false)
+		if touch_ui:
+			w.sel.visible = idx == _drag_slot if not creative else idx == _inv.selected_index()
+	if touch_ui:
+		var active := _selected_stack()
+		_quick.disabled = not active
+		_discard.disabled = not active
+		_equip.disabled = not active or _inv.gear_slot(_drag_stack.id).is_empty()
+		return
 	_inv_paint_slot(_cursor, _drag_stack if _drag_slot >= 0 else _held_stack, false)
 
 func is_inventory_open() -> bool:
@@ -692,6 +797,21 @@ func _input(ev: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if not ev is InputEventMouseButton: return
+	if touch_ui and not _inv.is_creative():
+		if not ev.pressed or ev.button_index != MOUSE_BUTTON_LEFT: return
+		var target := _panel_slot_at(ev.position)
+		if target < 0: return
+		if _drag_slot >= 0:
+			if _selected_stack() and target != _drag_slot: _move_stack(_drag_slot,target)
+			_cancel_drag()
+		elif not _inv._slots[target].is_empty():
+			_drag_slot = target
+			_drag_stack = _inv._slots[target].duplicate()
+		if target < 9: _inv.select_slot(target)
+		_hint.text = "Tap a destination or tap the stack again to cancel." if _drag_slot >= 0 else "Tap a stack to move it. The bottom row is your hotbar."
+		_refresh_panel()
+		get_viewport().set_input_as_handled()
+		return
 	if _drag_slot >= 0:
 		if ev.button_index == MOUSE_BUTTON_LEFT and not ev.pressed:
 			_finish_drag(ev.position)
@@ -737,12 +857,15 @@ func _finish_drag(point: Vector2) -> void:
 		return
 	var dest := _panel_slot_at(point)
 	if dest < 0: return
+	_move_stack(source,dest)
+	_refresh_panel()
+	_refresh_hotbar()
+
+func _move_stack(source: int, dest: int) -> void:
 	_held_stack = _inv.op_slot(source, {}, 0)
 	if dest != source:
 		var remainder := _inv.op_slot(dest, _held_stack, 0)
 		_held_stack = _inv.op_slot(source, remainder, 0)
-	_refresh_panel()
-	_refresh_hotbar()
 
 func _toss(index: int, whole: bool) -> void:
 	if _drag_slot >= 0 or get_tree().paused or not _panel.is_visible_in_tree(): return
@@ -811,6 +934,15 @@ func _toggle_inv() -> void:
 	for b in _tabs.values(): b.visible = creative
 	for control in [_collection,_prev_page,_next_page,_page_info,_search]: control.visible=creative
 	_hint.visible=not creative
+	if touch_ui:
+		for button in [_quick,_equip,_discard]: button.visible = not creative
+		_all_items.visible = creative
+		_reset_pick.visible = creative
+		_drop_hint.hide()
+		_hint.text = "Tap a stack to move it. The bottom row is your hotbar."
+		_hover.position.y = 84 if not creative else 401
+		_hover.position.x = 160 if not creative else 222
+		_hover.size.x = 456 if not creative else 310
 	_panel.get_node("Bag").visible = not creative
 	_panel.get_node("Reserve").visible = not creative
 	_choose_group(_category)

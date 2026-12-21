@@ -24,6 +24,9 @@ const LOOK_KEY_RATE := 1.6  # rad/s camera steer for the RDP key cluster (12-18)
 @export var jump_velocity := 8.0
 @export var gravity := 22.0
 @export var step_height := 0.55  # auto-step assist, clears 0.5 m risers
+var touch_mode := false
+var touch_move := Vector2.ZERO
+
 @export var mouse_sensitivity := 0.0025
 @export var external_drive := false
 
@@ -83,7 +86,7 @@ func _ready() -> void:
 		window.size_changed.connect(_reset_pointer)
 		window.focus_exited.connect(_reset_pointer)
 		window.focus_entered.connect(_restore_look)
-		_capture_pointer(_remote_session())
+		_capture_pointer(false if touch_mode else _remote_session())
 	# M6 (t_ee253a23): user://settings.cfg lookups - NO file => block skipped,
 	# @export defaults stay exactly as pinned (0.0025 sensitivity, 75 fov).
 	if SettingsStore.file_loaded():
@@ -150,12 +153,18 @@ func _reset_pointer() -> void:
 
 
 func _look_active() -> bool:
-	if not captured() or inventory_open or Engine.get_process_frames() < _ignore_until_frame:
+	if touch_mode or not captured() or inventory_open or Engine.get_process_frames() < _ignore_until_frame:
 		return false
 	if not is_inside_tree() or DisplayServer.get_name() == "headless":
 		return true
 	var mode := Input.MOUSE_MODE_CONFINED_HIDDEN if _software_look else Input.MOUSE_MODE_CAPTURED
 	return get_window().has_focus() and Input.mouse_mode == mode
+
+
+func touch_look(delta: Vector2) -> void:
+	if touch_mode and captured() and not inventory_open and delta.is_finite():
+		view_yaw -= delta.x
+		view_pitch = clampf(view_pitch - delta.y, -LOOK_CLAMP, LOOK_CLAMP)
 
 
 func _look_by(motion: Vector2) -> void:
@@ -169,6 +178,8 @@ func _look_by(motion: Vector2) -> void:
 func _capture_pointer(software := false) -> void:
 	_reset_pointer()
 	_want_captured = true
+	if touch_mode:
+		return
 	_software_look = software
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN if software else Input.MOUSE_MODE_CAPTURED
 	if is_inside_tree():
@@ -319,12 +330,12 @@ func _physics_process(delta: float) -> void:
 	# M4: named actions (move_forward/back/left/right + jump; WASD, arrows,
 	# space — mapped in project.godot [input]) instead of raw keycodes, so
 	# tests/play_test.gd can drive the real game loop with Input.action_press.
-	var f := 0.0
+	var f := -touch_move.y
 	if Input.is_action_pressed("move_forward"):
 		f += 1.0
 	if Input.is_action_pressed("move_back"):
 		f -= 1.0
-	var s := 0.0
+	var s := touch_move.x
 	if Input.is_action_pressed("move_right"):
 		s += 1.0
 	if Input.is_action_pressed("move_left"):

@@ -54,6 +54,8 @@ var _detail_note_lbl: Label
 var _guide: Label
 var _craft_btn: Button
 var _open := false
+var _touch := OS.has_feature("android") or "--touch" in OS.get_cmdline_user_args()
+const TOUCH_ROW := 62
 
 
 func attach(h, inv: PlayerInventory) -> void:
@@ -166,16 +168,16 @@ func _build() -> void:
 	add_child(_veil)
 	_panel = Panel.new()
 	_panel.name = "CraftPanelBg"
-	_panel.size = PANEL_SIZE
+	_panel.size = Vector2(1020,564) if _touch else PANEL_SIZE
 	_panel.z_index = 5
 	_panel.hide()
 	_panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
 	add_child(_panel)
 	fit()
 	PanelTheme.frame(_panel)
-	PanelTheme.strip(_panel,463,150,1,374,PanelTheme.LINE)
+	PanelTheme.strip(_panel,463,196 if _touch else 150,1,310 if _touch else 374,PanelTheme.LINE)
 	_caption("Crafting",28,13,31,PanelTheme.IVORY)
-	_caption("%d RECIPES" % Recipes.menu_recipes().size(),225,23,16,GOLD)
+	if not _touch: _caption("%d RECIPES" % Recipes.menu_recipes().size(),225,23,16,GOLD)
 	PanelTheme.nav(_panel,PanelTheme.shortcut("inventory","Inventory"),_inventory,578,146,"InventoryButton")
 	PanelTheme.nav(_panel,PanelTheme.shortcut("character","Character"),_hud._to_character,733,145,"CharacterButton")
 	PanelTheme.nav(_panel,"Esc   Close",_hud._close_craft,887,106,"CloseButton")
@@ -197,6 +199,7 @@ func _build() -> void:
 			var tab := Button.new()
 			tab.name = "Tab_" + key
 			tab.text = Groups.TABS[key]
+			if _touch: tab.custom_minimum_size.x = 66
 			tab.focus_mode = Control.FOCUS_NONE
 			tab.add_theme_font_size_override("font_size", 16 if start else 17)
 			PanelTheme.skin(tab, key == _station)
@@ -305,9 +308,55 @@ func _build() -> void:
 	_craft_btn.pressed.connect(_do_craft)
 	_panel.add_child(_craft_btn)
 
+	if _touch: _touch_layout()
 	for r in Groups.ordered():
 		_add_row(r)
 
+
+func _touch_layout() -> void:
+	# Leave the result and recipe controls fixed while paging the list.
+	var x := 578
+	for tag in ["InventoryButton","CharacterButton","CloseButton"]:
+		var button := _panel.get_node(tag) as Button
+		button.position = Vector2(x,6)
+		button.size = Vector2(110,58)
+		x += 116
+		button.text = tag.trim_suffix("Button")
+	_filter.position = Vector2(185,6)
+	_filter.size = Vector2(272,58)
+	_only_toggle.position = Vector2(460,6)
+	_only_toggle.size = Vector2(115,58)
+	_tabs.size.y = 120
+	for tab in _tabs.get_children():
+		tab.position.y = 0 if tab.position.y == 0 else 62
+		tab.size.y = 58
+	_scroll.position.y = 196
+	_scroll.size.y = 4 * (TOUCH_ROW + 4) - 4
+	for direction in [-1,1]:
+		var title := "Prev" if direction < 0 else "Next"
+		var button := PanelTheme.nav(_panel,title + " recipes",_page_recipes.bind(direction),
+			LIST_X if direction < 0 else LIST_X + 214,206,title + "Recipes")
+		button.position.y = 462
+		button.size.y = 58
+	_detail_slot.position.y = 196
+	_detail_slot.size = Vector2(104,104)
+	_detail_sw_rect.position.y = 200
+	_detail_sw_rect.size = Vector2(96,96)
+	_sel_name.position.y = 191
+	_detail_note_lbl.position.y = 220
+	_guide.position.y = 244
+	_detail_props.position.y = 316
+	_panel.get_node("MaterialGuide").hide()
+	_hint.custom_minimum_size = Vector2(755,24)
+	_hint.size = _hint.custom_minimum_size
+	_hint.position.y = 528
+	_craft_btn.position.y = 499
+	_craft_btn.size.y = 58
+	_craft_btn.pivot_offset = _craft_btn.size * 0.5
+
+func _page_recipes(direction: int) -> void:
+	_filter.release_focus()
+	_scroll.scroll_vertical += direction * (int(_scroll.size.y) + 4)
 
 func _detail_sw() -> void:
 	_detail_sw_rect = TextureRect.new()
@@ -346,12 +395,13 @@ func _add_row(r: Dictionary) -> void:
 	var o: Dictionary = r["output"]
 	var row := Control.new()
 	row.name = "Row_%s" % String(r["recipe"])
-	row.custom_minimum_size = Vector2(LIST_W - 16, ROW_H)
+	var height := TOUCH_ROW if _touch else ROW_H
+	row.custom_minimum_size = Vector2(LIST_W - 16, height)
 	row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	row.mouse_filter = Control.MOUSE_FILTER_STOP
 	var bg := Panel.new()
 	bg.name = "RowBg"
-	bg.size = Vector2(LIST_W - 16, ROW_H)
+	bg.size = Vector2(LIST_W - 16, height)
 	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = ROW
@@ -386,7 +436,9 @@ func _add_row(r: Dictionary) -> void:
 	sel_sb.set_border_width_all(2)
 	sel_sb.corner_radius_top_left = 4
 	sel_sb.corner_radius_top_right = 4
-	sel.size = Vector2(LIST_W - 16, ROW_H)
+	sel.size = Vector2(LIST_W - 16, height)
+	if _touch:
+		for node in [sw,name_lbl,cnt,state]: node.position.y += 9
 	sel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	sel.add_theme_stylebox_override("panel", sel_sb)
 	sel.visible = false
@@ -584,6 +636,7 @@ func _refresh(msg: String, bad := false) -> void:
 	else:
 		var craft_key := OS.get_keycode_string(Bindings.key("craft"))
 		_hint.text = "Pick a recipe. Craft takes materials from your pack. %s or Esc closes." % craft_key
+		if _touch: _hint.text = "Tap a recipe, then Craft to use materials from your pack."
 		_hint.add_theme_color_override("font_color", TEXT_DIM)
 
 
@@ -730,6 +783,11 @@ func _render_detail() -> void:
 	for prop in _detail_props.get_children(): prop.visible = not compact or prop.get_index() == 0
 	_panel.get_node('MaterialsCaption').position.y=332 if compact else 402
 	_detail_mats.position.y=354 if compact else 424
+	if _touch:
+		_panel.get_node("PropertiesCaption").hide()
+		_detail_props.visible = not compact
+		_panel.get_node("MaterialsCaption").position.y = 316 if compact else 396
+		_detail_mats.position.y = 338 if compact else 418
 	_detail_mats.add_theme_constant_override('separation',0 if compact else 4)
 	var y := 0
 	for inp in (r["inputs"] as Array):

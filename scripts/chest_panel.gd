@@ -32,28 +32,37 @@ func open(host, storage_key: String) -> void:
 	add_child(veil)
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(card)
-	card.size = Vector2(852,594)
+	card.size = Vector2(852,444 if hud.touch_ui else 594)
 	card.mouse_force_pass_scroll_events = false
 	get_viewport().size_changed.connect(_fit)
 	get_window().focus_exited.connect(_cancel)
 	_fit()
 	PanelTheme.frame(card)
-	PanelTheme.nav(card,"Esc   Close",closed.emit,719,106,"Close")
+	var close := PanelTheme.nav(card,"Esc   Close",closed.emit,719,106,"Close")
+	if hud.touch_ui:
+		close.text = "Close"
+		close.position = Vector2(650,10)
+		close.size.y = 49
+	var header := 66 if hud.touch_ui else 98
+	var grid := 96 if hud.touch_ui else 141
+	var step := 64 if hud.touch_ui else 70
+	var belt := 320 if hud.touch_ui else 412
 
 	_label("Storage",28,12,31,PanelTheme.IVORY)
-	_label("CHEST",30,98,18,GOLD)
-	usage = _label("",138,98,17,SOFT)
-	PanelTheme.strip(card,232,88,1,414,PanelTheme.LINE)
-	_label("BACKPACK",254,98,18,GOLD)
-	_label("HOTBAR",254,372,18,GOLD)
-	_label("1 - 9",780,372,17,SOFT)
+	_label("CHEST",30,header,18,GOLD)
+	usage = _label("",138,header,17,SOFT)
+	PanelTheme.strip(card,232,header,1,card.size.y-header-84,PanelTheme.LINE)
+	_label("BACKPACK",254,header,18,GOLD)
+	_label("HOTBAR",254,290 if hud.touch_ui else 372,18,GOLD)
+	if not hud.touch_ui: _label("1 - 9",780,372,17,SOFT)
 	for i in Store.CAPACITY:
-		_slot(true,i,Vector2(30+64*(i%3),141+70*floori(i/3.0)))
+		_slot(true,i,Vector2(30+64*(i%3),grid+step*floori(i/3.0)))
 	for i in Store.CARRY:
-		var y := 412 if i < 9 else 141+70*floori((i-9)/9.0)
+		var y := belt if i < 9 else grid+step*floori((i-9)/9.0)
 		_slot(false,i,Vector2(254+64*(i%9),y))
 	hover = _label("",254,490,18,PanelTheme.IVORY)
-	status = _label("",30,550,18,SOFT)
+	status = _label("",30,398 if hud.touch_ui else 550,18,SOFT)
+	if hud.touch_ui: hover.position = Vector2(270,22)
 	preview = hud._slot_widget(card,Vector2.ZERO,54)
 	preview.bg.hide()
 	preview.lbl.add_theme_font_size_override("font_size",17)
@@ -62,6 +71,7 @@ func open(host, storage_key: String) -> void:
 func _fit() -> void:
 	var viewport := get_viewport().get_visible_rect().size
 	var factor := minf(viewport.x/970, viewport.y/700)
+	if hud.touch_ui: factor = minf(viewport.x/868,viewport.y/450)
 	card.scale = Vector2.ONE * factor
 	card.position = (viewport - card.size * factor) * .5
 
@@ -94,6 +104,8 @@ func _refresh() -> void:
 		hud._inv_paint_slot(cell,cell.stack,false)
 	if inv.is_creative():
 		status.text = "Creative: read-only. Switch to Survival to move items."
+	elif hud.touch_ui:
+		status.text = "Tap a stack to move it across. Drag to a specific slot to move or swap."
 	else:
 		status.text = "Drag a stack to move or swap it.     Shift + click to move it across."
 
@@ -128,7 +140,9 @@ func _input(event: InputEvent) -> void:
 	hover.text = PlayerInventory.item_name(id).capitalize() if id else ""
 
 func _click(event: InputEventMouseButton, cell: Dictionary) -> void:
-	if event.pressed:
+	if event.canceled:
+		_cancel()
+	elif event.pressed:
 		if cell.is_empty() or cell.stack.is_empty(): return
 		source = cell
 		if event.shift_pressed:
@@ -136,7 +150,9 @@ func _click(event: InputEventMouseButton, cell: Dictionary) -> void:
 		else:
 			hud._inv_paint_slot(preview,cell.stack,false)
 	elif not source.is_empty():
-		if cell.is_empty() or is_same(cell,source):
+		if hud.touch_ui and is_same(cell,source):
+			_move(not source.chest,-1)
+		elif cell.is_empty() or is_same(cell,source):
 			_cancel()
 		else:
 			_move(cell.chest,cell.index)

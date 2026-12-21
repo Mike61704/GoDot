@@ -27,6 +27,8 @@ const PLATE := Color(0.09, 0.11, 0.16, 0.92)
 const PLATE_HOVER := Color(0.15, 0.18, 0.25, 0.95)
 const PLATE_PRESS := Color(0.20, 0.16, 0.10, 0.98)
 
+var _touch := SettingsStore.touch_enabled()
+var _choices := {}
 var ready_built := false        # menu_test gates on this (deferred _ready)
 var last_boot_ms := -1          # MENU_BOOT_MS value printed this process
 var freeze_backdrop := false    # capture harness pins the drift pose
@@ -206,9 +208,9 @@ var controls_tab: Button
 var graphics_tab: Button
 var audio_tab: Button
 var audio_page := VBoxContainer.new()
-var rendering_page := VBoxContainer.new()
+var rendering_page: VBoxContainer
 var tab_pages := {}
-var driver_status := Label.new()
+var driver_status: Label
 # Keep the launch preference across trips into a world and back to the menu.
 static var _launch_driver := ""
 var pending := ""
@@ -279,8 +281,6 @@ func _build_layout() -> void:
 	settings_panel = VBoxContainer.new()
 	settings_panel.name = "SettingsPanel"
 	settings_panel.add_theme_constant_override("separation",7)
-	key_page = VBoxContainer.new()
-	key_page.add_theme_constant_override("separation",10)
 	resized.connect(_fit)
 	_fit()
 
@@ -294,6 +294,13 @@ func _fit() -> void:
 	stage.position = (size-stage.size*factor)*.5
 
 func _tabs() -> void:
+	if _touch:
+		_build_touch_tabs()
+		return
+	key_page = VBoxContainer.new()
+	key_page.add_theme_constant_override("separation",10)
+	rendering_page = VBoxContainer.new()
+	driver_status = Label.new()
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation",12)
 	pages.add_child(tabs)
@@ -307,10 +314,7 @@ func _tabs() -> void:
 		tab.pressed.connect(_switch.bind(tab))
 		pages.add_child(tab_pages[tab])
 	_build_rendering()
-	audio_page.add_theme_constant_override('separation',18)
-	for bus in Mixer.BUSES:
-		_add_slider_row(bus+'Volume',bus+':','audio/'+bus,0,100,1)
-	_add_toggle_row('AudioMute','Mute all sound','audio/mute')
+	_build_audio()
 	var grid := GridContainer.new()
 	grid.columns = 4
 	grid.add_theme_constant_override("h_separation",18)
@@ -357,8 +361,15 @@ func _tabs() -> void:
 	var back := _mk_button(pages, "SettingsBackButton", "Back")
 	back.pressed.connect(show_main)
 
+func _build_audio() -> void:
+	audio_page.add_theme_constant_override('separation',18)
+	for bus in Mixer.BUSES:
+		_add_slider_row(bus+'Volume',bus+':','audio/'+bus,0,100,1)
+	_add_toggle_row('AudioMute','Mute all sound','audio/mute')
+
 func _switch(selected: Button) -> void:
-	_listen("")
+	if not _touch:
+		_listen("")
 	for b in tab_pages:
 		tab_pages[b].visible = b == selected
 		if b == selected:
@@ -411,7 +422,7 @@ func _mk_button(parent: Node, btn_name: String, label: String) -> Button:
 	b.name = btn_name
 	b.text = label
 	b.size_flags_horizontal = SIZE_EXPAND_FILL
-	b.custom_minimum_size.y = 44
+	b.custom_minimum_size.y = 68 if _touch else 44
 	if parent == main_box:
 		b.custom_minimum_size.y = 68
 		b.add_theme_font_size_override("font_size",26)
@@ -517,8 +528,10 @@ func _view(home: bool, worlds: bool) -> void:
 	_fit()
 	for child in pages.get_children():
 		child.visible = (child == single_panel) == worlds
-	_switch(graphics_tab)
-	settings_panel.visible = not home and not worlds
+	_switch(controls_tab if _touch else graphics_tab)
+	if home or worlds:
+		for page in tab_pages.values():
+			page.hide()
 
 func show_main() -> void:
 	_view(true,false)
@@ -587,6 +600,9 @@ func _build_single_player() -> void:
 	seed_input.name = "SeedInput"
 	seed_input.text = str(WorldConfig.DEFAULT_SEED)
 	seed_input.max_length = 19
+	if _touch:
+		seed_input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
+		seed_input.custom_minimum_size.y = 64
 	seed_input.text_changed.connect(_on_seed_changed)
 	single_panel.add_child(seed_input)
 	var row := HBoxContainer.new()
@@ -601,7 +617,7 @@ func _build_single_player() -> void:
 	single_panel.add_child(svl)
 	saves_list = ItemList.new()
 	saves_list.name = "SavesList"
-	saves_list.custom_minimum_size = Vector2(440, 245)
+	saves_list.custom_minimum_size = Vector2(440, 188 if _touch else 245)
 	saves_list.add_theme_constant_override("v_separation",10)
 	saves_list.item_selected.connect(_on_save_activated)
 	saves_list.item_activated.connect(_on_save_activated)
@@ -753,15 +769,70 @@ func _update_driver_status() -> void:
 	driver_status.text = "Active: %s   •   %s" % [active, "Restart needed. Saved for next normal launch." if changed else "Driver changes require a restart."]
 
 
+func _build_touch_tabs() -> void:
+	var tabs := HBoxContainer.new()
+	tabs.add_theme_constant_override("separation", 12)
+	pages.add_child(tabs)
+	controls_tab = _mk_button(tabs, "TouchTab", "Touch")
+	graphics_tab = _mk_button(tabs, "GraphicsTab", "Game & graphics")
+	audio_tab = _mk_button(tabs, "AudioTab", "Audio")
+	var touch_page := VBoxContainer.new()
+	touch_page.add_theme_constant_override("separation", 18)
+	tab_pages = {controls_tab: touch_page, graphics_tab: settings_panel, audio_tab: audio_page}
+	for tab in tab_pages:
+		tab.pressed.connect(_switch.bind(tab))
+		var page: VBoxContainer = tab_pages[tab]
+		page.custom_minimum_size.y = 446
+		pages.add_child(page)
+	_choice_row(touch_page, "Size", "Control size", "touch/size")
+	_choice_row(touch_page, "Opacity", "Control opacity", "touch/opacity")
+	_choice_row(touch_page, "Sensitivity", "Look sensitivity", "touch/sensitivity")
+	_choice_row(touch_page, "LeftHanded", "Left-handed", "touch/left_handed")
+	_choice_row(touch_page, "InvertY", "Invert vertical look", "touch/invert_y")
+	_build_audio()
+	_mk_button(pages, "SettingsBackButton", "Back").pressed.connect(show_main)
+
+
+# Direct choices keep every value visible without opening a native popup.
+func _choice_row(page: VBoxContainer, id: String, title: String, key: String) -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 8)
+	page.add_child(row)
+	var label := Label.new()
+	label.text = title
+	label.custom_minimum_size.x = 220
+	row.add_child(label)
+	var group := ButtonGroup.new()
+	_choices[key] = {}
+	var values: Array = SettingsStore.TOUCH_CHOICES.get(key, SettingsStore.RENDER_PERCENTAGES)
+	for value in values:
+		var caption := str(value) + "%"
+		if value is bool:
+			caption = "On" if value else "Off"
+		elif value == 0:
+			caption = "Auto"
+		var button := _mk_button(row, id + caption.trim_suffix("%"), caption)
+		button.toggle_mode = true
+		button.button_group = group
+		button.add_theme_stylebox_override("pressed", _sb_btn_accent)
+		button.add_theme_stylebox_override("hover_pressed", _sb_btn_accent)
+		button.pressed.connect(_on_setting_changed.bind(key, value, null))
+		_choices[key][value] = button
+
+
 func _build_settings() -> void:
-	_header("PLAYER", "PlayerGroupLabel")
-	_add_slider_row("SensSlider", "Mouse look:", "player/mouse_sensitivity",
-		SENS_MIN, SENS_MAX, SENS_STEP)
+	if _touch:
+		_choice_row(settings_panel, "Resolution", "3D resolution", "graphics/render_percent")
+	else:
+		_header("PLAYER", "PlayerGroupLabel")
+		_add_slider_row("SensSlider", "Mouse look:", "player/mouse_sensitivity",
+			SENS_MIN, SENS_MAX, SENS_STEP)
 	_add_slider_row("FovSlider", "Field of view:", "player/fov",
 		FOV_MIN, FOV_MAX, 1.0)
 	_add_slider_row("ViewDistSlider", "View distance:", "player/view_distance_blocks",
 		0.0, VD_MAX, VD_STEP)
-	_add_toggle_row("FullscreenToggle", "Fullscreen", "window/fullscreen")
+	if not _touch:
+		_add_toggle_row("FullscreenToggle", "Fullscreen", "window/fullscreen")
 	_header("GRAPHICS", "GraphicsGroupLabel")
 	_add_toggle_row("TexturesToggle", "Block textures", "graphics/textures")
 	_add_toggle_row("FogToggle", "Dynamic fog", "graphics/fog")
@@ -773,6 +844,8 @@ func _build_settings() -> void:
 		["LightingToggle","Enhanced lighting","graphics/enhanced_lighting"],
 		["ShaftsToggle","Volumetric rays","graphics/shafts"],
 		["RaysToggle","Water reflections","graphics/ray_reflections"]]:
+		if _touch and option[0] != "SkyToggle":
+			continue
 		_add_toggle_row(option[0],option[1],option[2])
 		var toggle:CheckBox = _rows[option[2]][0]
 		toggle.reparent(lighting,false)
@@ -784,6 +857,9 @@ func _build_settings() -> void:
 		60.0, 1800.0, 30.0)
 	_add_slider_row("CaveDarknessSlider", "Cave darkness:", "graphics/cave_darkness",
 		0.0, 1.0, 0.05)
+	if _touch:
+		_tabs()
+		return
 	_header("PRESETS", "PresetLabel")
 	var prow := HBoxContainer.new()
 	prow.add_theme_constant_override("separation", 8)
@@ -907,8 +983,11 @@ func _refresh_preset_highlight() -> void:
 ## Programmatic same-value assignments do NOT re-emit signals, and any
 ## change that does fire re-saves the identical value — idempotent.
 func _sync_rows() -> void:
-	_update_driver_status()
+	if not _touch:
+		_update_driver_status()
 	var cur := SettingsStore.current()
+	for key in _choices:
+		_choices[key][cur[key]].button_pressed = true
 	for key in _rows:
 		var pair: Array = _rows[key]
 		var c = pair[0]

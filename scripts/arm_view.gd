@@ -58,6 +58,19 @@ var _held_id := -1
 const HELD_SPRITE_SIZE := .42
 
 
+func _ready() -> void:
+	if OS.has_feature('android') or '--touch' in OS.get_cmdline_user_args():
+		get_viewport().size_changed.connect(_fit_mobile)
+		_fit_mobile()
+
+func _fit_mobile() -> void:
+	# Leave the grip and swing in local space. Pull the complete viewmodel
+	# away from the lens on square displays, keeping the sleeve below frame.
+	var aspect := get_viewport().get_visible_rect().size.aspect()
+	var blend := clampf((1.65 - aspect) / .65,0,1)
+	scale = Vector3.ONE * lerpf(.29,.21,blend)
+	position = Vector3(0,-.04,-.075) * blend
+
 func setup() -> void:
 	# Keep the viewmodel inside the player collision radius at full extension.
 	# Uniform camera-space scaling preserves projection and the grip transform.

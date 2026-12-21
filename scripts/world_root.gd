@@ -469,6 +469,7 @@ func _ready() -> void:
 			sp = Vector3(128.5, float(tt) + 2.45, 128.5)
 		player = PLAYER_SCENE.instantiate()
 		player.external_drive = scripted_drive
+		player.touch_mode = show_hud and not scripted_drive and (OS.has_feature("android") or "--touch" in OS.get_cmdline_user_args())
 		player.block_at = get_block_world
 		player.position = sp
 		player.view_yaw = _m13f_yaw
@@ -543,6 +544,11 @@ func _ready() -> void:
 		_living = preload("res://scripts/living_world.gd").new()
 		add_child(_living)
 		preload('res://scripts/mini_map.gd').attach(self)
+
+	if player and player.touch_mode:
+		var controls := preload("res://scripts/touch_controls.gd").new()
+		controls.name = "TouchControls"
+		add_child(controls)
 
 	var _win: Window = get_window()  # M6e-WIN-SENSOR: correlate resets with resize churn
 	print("M6E_WIN boot size=%s" % str(_win.size))

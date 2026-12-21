@@ -51,6 +51,27 @@ func run() -> void:
 	w._lmb_held = false
 	w._m9_tick(1.0/60)
 	ok = ok and w._mine_progress == 0 and w._crack_stage == 0
+	# Read the actual interaction line without overriding urgent messages.
+	var line := Label.new()
+	for ore in [Blocks.Id.COAL_ORE, Blocks.Id.IRON_ORE, Blocks.Id.GOLD_ORE, Blocks.Id.DIAMOND_ORE, Blocks.Id.STONE]:
+		WorldGen.set_block(w.rd,8,9,6,ore)
+		w._lmb_held = true
+		w._m9_tick(1.0/60)
+		w._living = {"label":line,"until":0.0,"clock":1.0,"decor":{"ghost":null}}
+		line.text = ""
+		w._process(0.0)
+		var expected_label := "" if ore == Blocks.Id.STONE else Blocks.NAMES[ore].capitalize()
+		if not line.text.ends_with(expected_label) or (expected_label.is_empty() and not line.text.is_empty()):
+			print("Wrong mining label: ", line.text, " wanted ", expected_label)
+			ok = false
+		line.text = "Take cover"
+		w._living.until = 2.0
+		w._process(0.0)
+		ok = ok and line.text == "Take cover"
+		w._living = null
+		w._lmb_held = false
+		w._m9_tick(1.0/60)
+	line.free()
 	w._inventory.set_creative(true)
 	w._lmb_held = true
 	w._m9_tick(1.0/60)

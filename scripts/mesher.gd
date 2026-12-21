@@ -194,7 +194,7 @@ static func _sample_light(hm: PackedByteArray, x: int, y: int, z: int) -> int:
 
 
 static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
-		nbrs: Dictionary = {}) -> Array:
+		nbrs: Dictionary = {}, column_flags: Dictionary = {}) -> Array:
 	# M5a: PURE data entry — returns [opaque_arrays, water_arrays] (an
 	# _surface_arrays-shaped Array each, [] when that surface is empty).
 	# No ArrayMesh / material / server touch, so WorkerThreadPool column tasks
@@ -405,6 +405,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					if not hm.is_empty():
 						fl = _sample_light(hm, x + int(n.x), y + int(n.y), z + int(n.z))
 					var lf: float = lcurve[fl]
+					if id >= Blocks.Id.COAL_ORE and id <= Blocks.Id.DIAMOND_ORE and fl < 15:
+						column_flags["mineral"] = true
 					var tint_v: Color = face[1]
 					# 12-18 (Mike: "mining was as bright as above ground"): the
 					# PBR verdict (v13-v15) killed vertex-color-as-albedo to

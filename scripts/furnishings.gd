@@ -115,7 +115,7 @@ func stream(p:Vector3) -> void:
 			pieces.erase(key)
 		elif dist<76 and not pieces.has(key):
 			mount(key)
-			if int(data[0]) == RoofGables.SLATE: mounted_slate = true
+			if RoofGables.applies(int(data[0])): mounted_slate = true
 	if mounted_slate: RoofGables.sync(self)
 
 func occupied(cell:Vector3i, floor_check:=false) -> bool:
@@ -231,7 +231,7 @@ func place(id:int,cell:Vector3i,look:Vector3,p:Vector3,face:=Vector3i.UP) -> boo
 	if face!=Vector3i.UP: supports_by_key[key]=str(cell-face)
 	records[key] = data
 	mount(key)
-	if id == RoofGables.SLATE: RoofGables.sync(self)
+	if RoofGables.applies(id): RoofGables.sync(self)
 	return true
 
 func target(cam:Camera3D) -> String:
@@ -258,7 +258,7 @@ func take(key:String) -> bool:
 	pieces[key].queue_free()
 	pieces.erase(key)
 	supports_by_key.erase(key)
-	var was_slate := int(records[key][0]) == RoofGables.SLATE
+	var was_slate := RoofGables.applies(int(records[key][0]))
 	records.erase(key)
 	if was_slate: RoofGables.sync(self)
 	return true

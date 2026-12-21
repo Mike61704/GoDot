@@ -107,6 +107,23 @@ static func albedo_tex() -> Texture2D:
 		_albedo = _load(ALBEDO_PATH)
 	return _albedo
 
+# Keep the original opaque/depth pass intact. A shared, depth-tested mineral
+# response for point lights only; the vertex stage rejects non-ore tiles.
+static var _source: StandardMaterial3D
+static var _ore_surface: StandardMaterial3D
+
+static func terrain_material(base: StandardMaterial3D) -> StandardMaterial3D:
+	if base != _source:
+		_source = base
+		_ore_surface = base.duplicate() as StandardMaterial3D
+		var mineral := ShaderMaterial.new()
+		mineral.shader = preload("res://scripts/ore_light.gdshader")
+		mineral.set_shader_parameter("atlas", albedo_tex())
+		mineral.set_shader_parameter("columns", float(COUNT))
+		mineral.set_shader_parameter("first_ore", float(tile_for(Blocks.Id.COAL_ORE, 0)))
+		_ore_surface.next_pass = mineral
+	return _ore_surface
+
 static func normal_tex() -> Texture2D:
 	if _normal == null:
 		_normal = _load(NORMAL_PATH)

@@ -336,6 +336,8 @@ func _process(_dt: float) -> void:
 			var prompt := _build_preview.prompt
 			if prompt.is_empty(): prompt = _archery.prompt
 			if prompt.is_empty() and not _magic.prompt.is_empty(): prompt = "LMB   " + _magic.prompt
+			if prompt.is_empty() and _mine_progress > 0.0 and _mine_block_id in [Blocks.Id.COAL_ORE, Blocks.Id.IRON_ORE, Blocks.Id.GOLD_ORE, Blocks.Id.DIAMOND_ORE]:
+				prompt = Blocks.NAMES[_mine_block_id].capitalize()
 			if not prompt.is_empty(): _living.label.text = gold + prompt
 	if _weather:
 		_weather.forecast(_day+_time)
@@ -1191,8 +1193,9 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 			for x in range(cx*16,cx*16+16):
 				highest = maxi(highest,heights[x+z*256])
 		layers = mini(layers,((highest+1)>>4)+1)
+	var column_flags := {}
 	for cy in layers:
-		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs)
+		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs, column_flags)
 		var off := Vector3(cx * 16.0, cy * 16.0, cz * 16.0)
 		# Clean bucket split (t_5325e276): surface 0 -> opaque bucket,
 		# surface 1 -> water bucket, ALWAYS. Pre-fix (pre-M5a rule,
@@ -1289,7 +1292,7 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 			lu.append_array(luu)
 			for k in lxx.size():
 				li.append(lxx[k] + lb)
-	return {"ov": ov, "on": on, "oc": oc, "ou": ou, "oi": oi,
+	return {"mineral": column_flags.has("mineral"), "ov": ov, "on": on, "oc": oc, "ou": ou, "oi": oi,
 		"wv": wv, "wn": wn, "wc": wc, "wu": wu, "wi": wi,
 		"lv": lv, "ln": ln, "lc": lc, "lu": lu, "li": li,
 		"pv": pv, "pn": pn, "pc": pc, "pu": pu, "pi": pi, "pvid": pvid}
@@ -1352,7 +1355,8 @@ static func commit_column_arrays(a: Dictionary,
 	if a["ov"].size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
 			_arrays(a["ov"], a["on"], a["oc"], a["ou"], a["oi"]))
-		mesh.surface_set_material(0, _mat_opaque())
+		var base := _mat_opaque()
+		mesh.surface_set_material(0, TexturesPBR.terrain_material(base) if a.get("mineral", false) else base)
 	if has_water:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
 			_arrays(a["wv"], a["wn"], a["wc"], a["wu"], a["wi"]))
@@ -2534,6 +2538,8 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 	print("M6E_EDIT pre x=%d y=%d z=%d id=%d pre=%d" % [x, y, z, id, _pre])
 	_edit_counter += 1  # M6e-GLOBAL-EDIT-LAW (see _apply_col)
 	var cols_local := apply_edit_static(rdata, x & 255, y, z & 255, id)
+	if _living and _living.decor.records.has(str(Vector3i(x, y + 1, z))):
+		preload("res://scripts/roof_gables.gd").sync(_living.decor)
 	if streaming:
 		_flow.edited(self, Vector3i(x, y, z), _pre, id)
 	# M10: EVERY break path (hold-mine, legacy instant, creative, harness
@@ -3126,7 +3132,7 @@ func _apply_ray_edit(new_id: int) -> void:
 		if _inventory and _build_preview.actor_in_front(self, cam, hit.dist): return
 		var t := _build_cell(new_id, b, n)
 		if _living and new_id in _living.decor.IDS:
-			if _living.decor.place(new_id,t,-cam.global_basis.z,player.global_position-Vector3.UP*.85,n):
+			if _living.decor.place(new_id,t,hit.get("roof_look", -cam.global_basis.z),player.global_position-Vector3.UP*.85,n):
 				preload("res://scripts/play_audio.gd").emit(self, "mining.placement")
 				_living.save()
 			else: _living.say("Choose a clear, supported space")

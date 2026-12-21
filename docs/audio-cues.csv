@@ -1,4 +1,6 @@
 id,phase,type,target_seconds,trigger,prompt,status
+shingles581,5.8.1,effect,,Roof course extension,Reuse successful placement once; snapping and automatic end boards are silent,reuse
+ore581,5.8.1,effect,,Identify ore in torchlight,Keep mining impact and break cues; visual mineral contrast and ore name are silent,reuse
 bloomery58,5.8,effect,,Batch smelting,Reuse furnace ignition once per paid batch and trade pickup once per successful claim; progress and quantity changes silent; flame shows active heat,reuse
 seams58,5.8,effect,,Mixed copper seam,Reuse iron break and pickup sounds; no second strike for a byproduct,reuse
 graphics572,5.7.2,ui,,Graphics controls,Reuse menu clicks; automatic backend selection and ray strength are silent,reuse

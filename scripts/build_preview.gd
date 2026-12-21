@@ -62,7 +62,7 @@ func update(world, cam: Camera3D, ray: Dictionary) -> void:
 	if furnishing:
 		var decor = live.decor
 		var feet: Vector3 = world.player.global_position - Vector3.UP * .85
-		valid = decor.preview(id, cell, look, feet, ray.normal)
+		valid = decor.preview(id, cell, ray.get("roof_look", look), feet, ray.normal)
 		if decor.current_id == id:
 			if ghost: ghost.hide()
 			decor.tint.albedo_color = GREEN if valid else RED

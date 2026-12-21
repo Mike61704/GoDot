@@ -1,4 +1,5 @@
 id,phase,type,target_seconds,trigger,prompt,status
+graphics572,5.7.2,ui,,Graphics controls,Reuse menu clicks; automatic backend selection and ray strength are silent,reuse
 vault.candles571,5.7.1,ambience,,Dungeon candles and candelabras,Flickering wax flames stay quiet so footsteps and enemy warnings carry,intentional silence
 rain.shelter571,5.7.1,ambience,,Rain above shelter,Keep outdoor rain audible while sheltered without extra impact layers,reuse
 guard.defense571,5.7.1,effect,,Guards engage a hostile,Reuse weapon cues with readable strike motion,reuse

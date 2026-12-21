@@ -22,7 +22,7 @@ ROUTES = {
     "tools": ("arm_test:ARM_OK grip_test:GRIP_OK torch_probe:TORCH_PROBE_OK inventory_test:INV_OK held_draw:HELD_DRAW_OK held_contact:HELD_CONTACT_OK icon56_audit:ICON56", "tool_catalog grip_capture"),
     "adventure": ("talk57:TALK57_OK town_lines57:TOWN_LINES57 social57_test:SOCIAL57_OK resident_poses57:RESIDENT_POSES57_OK magic57:MAGIC57_OK held_actions57:HELD_ACTIONS57_OK bard57:BARD57_OK magic_input56:MAGIC_INPUT56_OK held_tools56:HELD_TOOLS56_OK enemy_tactics:ENEMY_TACTICS_OK archery_input:ARCHERY_INPUT_OK creature_audio_test:CREATURE_AUDIO_OK player_magic_test:PLAYER_MAGIC_OK skill_combat56:SKILL_COMBAT_OK skill_paths_test:SKILL_PATHS_OK agendas_day:AGENDAS_DAY_OK workshop56:WORKSHOP56_OK workshop56_world:WORKSHOP56_WORLD_OK", ""),
     "mining": ("mining_probe:MINING_PROBE_RESULT mining_clock_test:HOLD_OK inventory_test:INV_OK", "mining_capture"),
-    "watch": ("guard_encounters:GUARD_ENCOUNTERS lighting571_test:LIGHTING571_OK light_options:LIGHT_OPTIONS_OK vault_candles_test:VAULT_CANDLES_OK", "rain_shelter water_rays"),
+    "watch": ("driver_startup:DRIVER_BOOT_OK guard_encounters:GUARD_ENCOUNTERS lighting571_test:LIGHTING571_OK light_options:LIGHT_OPTIONS_OK vault_candles_test:VAULT_CANDLES_OK", "rain_shelter water_rays"),
     "shops": ("shop_shift_test:SHOP_SHIFT_OK stag_shift_test:STAG_SHIFT_OK social_poses:SOCIAL_POSES_OK street_conversations:STREET_CONVERSATIONS_OK", ""),
     "character": ("character_test:CHARACTER_OK gear_test:GEAR_OK", "gear_review"),
     "economy": ("economy_test:ECONOMY_OK", "economy_review"),

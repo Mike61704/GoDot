@@ -43,6 +43,9 @@ const DEFAULTS := {
 	"player/view_distance_blocks": 192.0,
 	"window/fullscreen": false,
 	"graphics/textures": true,
+	"graphics/driver": "auto",
+	"graphics/shaft_strength": 2,
+	"graphics/render_percent": 0,
 	"graphics/fog": false,
 	"graphics/enhanced_lighting": false,
 	"graphics/shafts": false,
@@ -113,6 +116,11 @@ static func load_cfg(path: String = DEFAULT_PATH) -> Dictionary:
 	for sec in cf.get_sections():
 		for key in cf.get_section_keys(sec):
 			d["%s/%s" % [sec, key]] = cf.get_value(sec, key)
+	var choices := {"graphics/driver":["auto","vulkan","d3d12","gl_compatibility"],
+		"graphics/shaft_strength":[1,2,3], "graphics/render_percent":[0,60,70,85,100]}
+	for key in choices:
+		if d.has(key) and (typeof(d[key]) != typeof(DEFAULTS[key]) or not choices[key].has(d[key])):
+			d[key] = DEFAULTS[key]
 	return d
 
 

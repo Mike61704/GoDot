@@ -31,7 +31,8 @@ static func setup(world, enhanced: bool, shafts: bool) -> void:
 	env.volumetric_fog_ambient_inject = 0.0
 	env.volumetric_fog_anisotropy = 0.65
 	env.volumetric_fog_temporal_reprojection_amount = 0.78
-	env.volumetric_fog_albedo = Color("fff1da")
+	var subtle: bool = SettingsStore.current().get("graphics/shaft_strength", 2) == 1
+	env.volumetric_fog_albedo = Color("fff1da") if subtle else Color("ffdda6")
 	world._moon.light_volumetric_fog_energy = 0.0
 
 
@@ -56,5 +57,9 @@ static func update(world, day: float, overcast: float) -> void:
 		# there rather than raising extinction across the entire landscape.
 		var sun: DirectionalLight3D = world._sun
 		var low := 1.0 - smoothstep(25.0,60.0,-sun.rotation_degrees.x)
-		sun.light_volumetric_fog_energy = lerpf(2.0,22.0,low)
+		var level := clampi(int(SettingsStore.current().get("graphics/shaft_strength", 2)), 1, 3)
+		var gain := 1.0
+		if level > 1:
+			gain = lerpf(1.6, 4.0, low) if level == 2 else lerpf(2.6, 8.0, low)
+		sun.light_volumetric_fog_energy = lerpf(2.0,22.0,low) * gain
 		env.volumetric_fog_density = 0.002 * strength

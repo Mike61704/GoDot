@@ -205,7 +205,12 @@ var key_page: VBoxContainer
 var controls_tab: Button
 var graphics_tab: Button
 var audio_tab: Button
-var audio_page:=VBoxContainer.new()
+var audio_page := VBoxContainer.new()
+var rendering_page := VBoxContainer.new()
+var tab_pages := {}
+var driver_status := Label.new()
+# Keep the launch preference across trips into a world and back to the menu.
+static var _launch_driver := ""
 var pending := ""
 var key_buttons := {}
 var key_hint: Label
@@ -293,19 +298,15 @@ func _tabs() -> void:
 	tabs.add_theme_constant_override("separation",12)
 	pages.add_child(tabs)
 	graphics_tab = _mk_button(tabs,"GraphicsTab","Game & graphics")
+	var rendering_tab := _mk_button(tabs, "RenderingTab", "Rendering")
 	controls_tab = _mk_button(tabs,"ControlsTab","Key bindings")
-	audio_tab = _mk_button(tabs,"AudioTab","Audio")
-	audio_tab.pressed.connect(func():
-		_switch(false)
-		settings_panel.hide()
-		graphics_tab.remove_theme_stylebox_override('normal')
-		audio_page.show()
-		audio_tab.add_theme_stylebox_override('normal',_sb_btn_accent))
-	graphics_tab.pressed.connect(_switch.bind(false))
-	controls_tab.pressed.connect(_switch.bind(true))
-	pages.add_child(settings_panel)
-	pages.add_child(key_page)
-	pages.add_child(audio_page)
+	audio_tab = _mk_button(tabs, "AudioTab", "Audio")
+	tab_pages = {graphics_tab: settings_panel, rendering_tab: rendering_page,
+		controls_tab: key_page, audio_tab: audio_page}
+	for tab in tab_pages:
+		tab.pressed.connect(_switch.bind(tab))
+		pages.add_child(tab_pages[tab])
+	_build_rendering()
 	audio_page.add_theme_constant_override('separation',18)
 	for bus in Mixer.BUSES:
 		_add_slider_row(bus+'Volume',bus+':','audio/'+bus,0,100,1)
@@ -356,14 +357,11 @@ func _tabs() -> void:
 	var back := _mk_button(pages, "SettingsBackButton", "Back")
 	back.pressed.connect(show_main)
 
-func _switch(keys: bool) -> void:
-	audio_page.hide()
-	audio_tab.remove_theme_stylebox_override('normal')
+func _switch(selected: Button) -> void:
 	_listen("")
-	settings_panel.visible = not keys
-	key_page.visible = keys
-	for b in [graphics_tab,controls_tab]:
-		if (b == controls_tab) == keys:
+	for b in tab_pages:
+		tab_pages[b].visible = b == selected
+		if b == selected:
 			b.add_theme_stylebox_override("normal",_sb_btn_accent)
 		else:
 			b.remove_theme_stylebox_override("normal")
@@ -519,7 +517,7 @@ func _view(home: bool, worlds: bool) -> void:
 	_fit()
 	for child in pages.get_children():
 		child.visible = (child == single_panel) == worlds
-	_switch(false)
+	_switch(graphics_tab)
 	settings_panel.visible = not home and not worlds
 
 func show_main() -> void:
@@ -689,6 +687,72 @@ func _header(text: String, nm: String) -> void:
 	settings_panel.add_child(hl)
 
 
+func _build_rendering() -> void:
+	rendering_page.name = "RenderingPanel"
+	rendering_page.custom_minimum_size.y = 482
+	rendering_page.add_theme_constant_override("separation", 10)
+	if _launch_driver.is_empty():
+		_launch_driver = SettingsStore.current().get("graphics/driver", "auto")
+	_render_choice("DriverChoice", "Graphics driver", "graphics/driver",
+		{"Auto": "auto", "Vulkan": "vulkan", "DirectX 12": "d3d12", "Compatibility": "gl_compatibility"},
+		"Auto prefers DirectX 12 on Windows with Adreno and Vulkan elsewhere.")
+	driver_status.name = "DriverStatus"
+	driver_status.add_theme_color_override("font_color", ACCENT)
+	rendering_page.add_child(driver_status)
+	_render_choice("ResolutionChoice", "3D render resolution", "graphics/render_percent",
+		{"Auto": 0, "60%": 60, "70%": 70, "85%": 85, "100%": 100},
+		"Auto uses 70% on high-resolution Adreno displays and native resolution elsewhere.\nLower values improve performance without shrinking the interface.")
+	_render_choice("StrengthChoice", "Ray strength", "graphics/shaft_strength",
+		{"Subtle": 1, "Strong": 2, "Dramatic": 3},
+		"Adjusts sunlight through mist. Turn on Volumetric rays in Game & graphics.\nRequires Forward+ (Vulkan or DirectX 12).")
+
+
+func _render_choice(node_name: String, title: String, key: String, options: Dictionary, hint: String) -> void:
+	if rendering_page.get_child_count() > 0:
+		rendering_page.add_child(_spacer(14))
+		rendering_page.add_child(HSeparator.new())
+	var row := HBoxContainer.new()
+	rendering_page.add_child(row)
+	var label := Label.new()
+	label.text = title
+	label.add_theme_font_size_override("font_size", 24)
+	label.size_flags_horizontal = SIZE_EXPAND_FILL
+	row.add_child(label)
+	var choice := OptionButton.new()
+	choice.name = node_name
+	choice.custom_minimum_size = Vector2(300, 48)
+	for caption in options:
+		choice.add_item(caption)
+		choice.set_item_metadata(choice.item_count - 1, options[caption])
+	row.add_child(choice)
+	var popup := choice.get_popup()
+	popup.add_theme_stylebox_override("panel", _flat(Color("102232"), ACCENT, 5, 8))
+	popup.add_theme_stylebox_override("hover", _sb_btn_accent)
+	popup.add_theme_constant_override("v_separation", 10)
+	choice.mouse_entered.connect(_sfx_hover)
+	choice.item_selected.connect(func(index: int) -> void:
+		_sfx_click()
+		_on_setting_changed(key, choice.get_item_metadata(index), null)
+		if key == "graphics/driver":
+			_update_driver_status())
+	_rows[key] = [choice, null]
+	var help := Label.new()
+	help.text = hint
+	help.add_theme_color_override("font_color", Color("bed2e2"))
+	help.add_theme_font_size_override("font_size", 19)
+	help.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	rendering_page.add_child(help)
+
+
+func _update_driver_status() -> void:
+	var driver := RenderingServer.get_current_rendering_driver_name()
+	var active: String = {"vulkan": "Vulkan", "d3d12": "DirectX 12"}.get(driver, driver)
+	if RenderingServer.get_current_rendering_method() == "gl_compatibility":
+		active = "Compatibility (%s)" % driver
+	var changed: bool = SettingsStore.current().get("graphics/driver", "auto") != _launch_driver
+	driver_status.text = "Active: %s   •   %s" % [active, "Restart needed. Saved for next normal launch." if changed else "Driver changes require a restart."]
+
+
 func _build_settings() -> void:
 	_header("PLAYER", "PlayerGroupLabel")
 	_add_slider_row("SensSlider", "Mouse look:", "player/mouse_sensitivity",
@@ -843,12 +907,18 @@ func _refresh_preset_highlight() -> void:
 ## Programmatic same-value assignments do NOT re-emit signals, and any
 ## change that does fire re-saves the identical value — idempotent.
 func _sync_rows() -> void:
+	_update_driver_status()
 	var cur := SettingsStore.current()
 	for key in _rows:
 		var pair: Array = _rows[key]
 		var c = pair[0]
 		if c is HSlider:
 			c.set_value_no_signal(float(cur.get(key, c.value)))
+		elif c is OptionButton:
+			for index in c.item_count:
+				if c.get_item_metadata(index) == cur.get(key):
+					c.select(index)
+					break
 		elif c is CheckBox:
 			c.set_pressed_no_signal(bool(cur.get(key, c.button_pressed)))
 		if pair[1] != null:

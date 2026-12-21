@@ -38,10 +38,16 @@ func run() -> void:
 		["forest",wood,Vector3(-9,1,7),.32],
 		["night",lane,Vector3(-12,0,-7),.0],
 		["inn",inn+Vector3(0,1.65,-.64),Vector3(-3,-.4,2),.0],
+		["bakery",base+live.Street.center(3)+Vector3(1,1.65,0),Vector3(3,0,1),.712],
+		["chapel",base+live.Street.center(4)+Vector3(-.8,1.65,.4),Vector3(-3,0,1),.288],
 		["window",inn+Vector3(1,1.65,0),Vector3(-4,0,1),.298]]
-	for mode in ["base","detail","full"]:
+	var references := {}
+	var previous := {}
+	var ok := true
+	for mode in ["base","detail","subtle","full","dramatic"]:
+		settings["graphics/shaft_strength"] = {"subtle":1,"dramatic":3}.get(mode,2)
 		settings["graphics/enhanced_lighting"] = mode != "base"
-		settings["graphics/shafts"] = mode == "full"
+		settings["graphics/shafts"] = mode not in ["base","detail"]
 		var w := WorldRoot.new()
 		w.scripted_drive = true
 		w._build_environment()
@@ -66,6 +72,16 @@ func run() -> void:
 			times.sort()
 			var out := "%s_%s" % [mode,view[0]]
 			var image := root.get_texture().get_image()
+			if mode == "detail":
+				references[view[0]] = image
+			elif settings["graphics/shafts"]:
+				var delta := brightness_delta(image, references[view[0]])
+				print(out, " luma lift vs off (median/p95): ", delta)
+				if view[0] in ["forest", "window"]:
+					ok = ok and delta.y > previous.get(view[0], 0.0) + 4.0 and delta.x < 12.0
+					previous[view[0]] = delta.y
+				elif view[0] == "night":
+					ok = ok and delta.y < 1.0
 			if image.save_png("user://"+out+".png") != OK:
 				quit(1)
 				return
@@ -75,5 +91,15 @@ func run() -> void:
 	await process_frame
 	town.free()
 	await process_frame
-	print("LIGHTING571_CAPTURE_OK")
-	quit()
+	print("LIGHTING571_CAPTURE_OK" if ok else "LIGHTING571_CAPTURE_FAIL")
+	quit(int(not ok))
+
+# Sample identical pixels on a grid. A uniform veil lifts the median along with the beams.
+func brightness_delta(image: Image, reference: Image) -> Vector2:
+	var samples := PackedFloat32Array()
+	for y in range(0, image.get_height(), 4):
+		for x in range(0, image.get_width(), 4):
+			var diff := image.get_pixel(x, y) - reference.get_pixel(x, y)
+			samples.append(255.0 * diff.get_luminance())
+	samples.sort()
+	return Vector2(samples[samples.size() >> 1], samples[int(samples.size() * .95)])

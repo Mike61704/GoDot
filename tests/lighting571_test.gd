@@ -8,6 +8,24 @@ func run() -> void:
 	SettingsStore._file_existed = true
 	var forward := RenderingServer.get_current_rendering_method() == "forward_plus"
 	var ok := true
+	if forward:
+		var energies: Array[float] = []
+		settings["graphics/shafts"] = true
+		settings.erase("graphics/shaft_strength")
+		for level in [0,1,2,3]:
+			if level:
+				settings["graphics/shaft_strength"] = level
+			var scene := WorldRoot.new()
+			scene.scripted_drive = true
+			scene._build_environment()
+			scene._time = .298
+			scene._apply_daylight()
+			energies.append(scene._sun.light_volumetric_fog_energy)
+			ok = ok and scene._sun.shadow_enabled and scene._env.volumetric_fog_density <= .00201
+			scene.free()
+		print("low sun default/subtle/strong/dramatic: ", energies)
+		ok = ok and energies[0] == energies[2] and energies[1] == 22.0
+		ok = ok and energies[2] > energies[1] and energies[3] > energies[2]
 	for enhanced in [false,true]:
 		for shafts in [false,true]:
 			settings["graphics/enhanced_lighting"] = enhanced
@@ -37,6 +55,19 @@ func run() -> void:
 				ok = ok and p._camera.environment == env and env.volumetric_fog_enabled
 				w.player = null
 				p.free()
+				w.hud = Control.new()
+				var atlas := preload("res://scripts/world_map.gd").new()
+				atlas.name = "WorldMap"
+				w.hud.add_child(atlas)
+				root.add_child(w.hud)
+				atlas.chart.dungeon.inside = true
+				w._apply_daylight()
+				ok = ok and not env.volumetric_fog_enabled
+				atlas.chart.dungeon.inside = false
+				w._apply_daylight()
+				ok = ok and env.volumetric_fog_enabled
+				w.hud.free()
+				w.hud = null
 				w._lighting571.update(w,1.0,1.0)
 				ok = ok and not env.volumetric_fog_enabled
 				w._time = 0

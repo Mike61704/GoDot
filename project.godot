@@ -7,9 +7,14 @@ config/name="VoxelCraft"
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7")
 
+[autoload]
+
+GraphicsBoot="*res://scripts/graphics_boot.gd"
+
 [rendering]
 
 renderer/rendering_method="forward_plus"
+rendering_device/driver.arm64="d3d12"
 
 [display]
 

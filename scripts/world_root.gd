@@ -364,7 +364,18 @@ func _dbg(m: String) -> void:
 		print(m)
 
 
+func _sync_render_scale() -> void:
+	preload('res://scripts/graphics_boot.gd').apply_scale(get_viewport())
+
 func _ready() -> void:
+	if get_viewport() == get_tree().root:
+		var view := get_viewport()
+		var original := view.scaling_3d_scale
+		_sync_render_scale()
+		view.size_changed.connect(_sync_render_scale)
+		tree_exiting.connect(func():
+			view.size_changed.disconnect(_sync_render_scale)
+			view.scaling_3d_scale = original, CONNECT_ONE_SHOT)
 	# M5a: WorkerThreadPool geometry building is enabled ONLY when a real
 	# rendering server backs ArrayMesh RIDs. The headless DUMMY server refuses
 	# mesh resource construction off the main thread (measured: 'Parameter m

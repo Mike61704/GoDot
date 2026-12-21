@@ -7,7 +7,7 @@ var center: Vector3i
 var footprint := {}
 
 # A site plan can be recovered from the seed even after a player edits its blocks.
-static func plan(gen, rx: int, rz: int) -> Dictionary:
+static func plan(gen, rx: int, rz: int, version:int=3) -> Dictionary:
 	var roll: int = gen._hash2(gen._seed+306,rx,rz)
 	var home := rx==0 and rz==0
 	var hamlet:=not home and roll%5==3 and roll%2==0
@@ -20,14 +20,25 @@ static func plan(gen, rx: int, rz: int) -> Dictionary:
 		for dx in [-11,0,11]:
 			for dz in [-10,0,10]:
 				if absi(gen.surface_height(rx*256+x+dx,rz*256+z+dz)-h)>4: return {}
-		return {'center':Vector3i(x,h,z),'variety':roll,'hamlet':true,'town':false,'keep':false,'style':0}
+		return {'center':Vector3i(x,h,z),'variety':roll,'expansion':version>=3,'hamlet':true,'town':false,'keep':false,'style':0}
 	var town := home or roll%5==0
 	for dx in range(-28,49,8):
 		for dz in range(-51 if town else -16,17,8):
 			var y: int = gen.surface_height(rx*256+x+dx,rz*256+z+dz)
 			if not home and (y<89 or abs(y-h)>5): return {}
 	var result:={"center":Vector3i(x,h,z),"town":town,"keep":home or roll%2==0,"style":roll%3,"prototype":home}
-	if not home: result.variety=roll
+	if home and version>=3: result.turrets=1+(roll>>11)%15
+	if not home:
+		result.variety=roll
+		result.expansion=version>=3
+		if version>=3 and town and h<=220 and gen._hash2(gen._seed+551,rx,rz)%3==0:
+			var safe:=true
+			for dx in range(-60,61,12):
+				for dz in range(-60,61,12):
+					if absi(gen.surface_height(rx*256+x+dx,rz*256+z+dz)-h)>9: safe=false
+			if safe:
+				result.city=true
+				result.keep=true
 	return result
 
 
@@ -37,8 +48,12 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 	footprint.clear()
 	blocks = data
 	hm = heights
+	if site.get('city',false):
+		preload('res://scripts/city55.gd').build(self,site)
+		return
 	if site.get('hamlet',false):
 		preload('res://scripts/borderlands.gd').hamlet(self,site)
+		preload('res://scripts/local_grade.gd').apply(self,site)
 		if site.has("variety"): put(0,-4,0,B.SMOOTH_STONE)
 		return
 	if site.town:
@@ -66,7 +81,10 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 		for x in range(24,40):
 			for z in range(-1,2): level(x,z,B.GRAVEL)
 		if modern:
-			if site.keep: preload('res://scripts/royal_keep.gd').build(self)
+			if site.keep:
+				var keep=preload('res://scripts/royal_keep.gd')
+				keep.build(self)
+				if site.has('turrets'): keep.crowns(self,site.turrets,site.style)
 			preload('res://scripts/borderlands.gd').outskirts(self)
 		if site.has("variety"):
 			preload("res://scripts/borderlands.gd").town(self,site)
@@ -79,6 +97,7 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 				for dz in range(-5,6): level(x+dx,dz,B.GRAVEL)
 			house(x,0,site.style,true)
 	crypt()
+	if site.town: preload('res://scripts/local_grade.gd').apply(self,site)
 	if site.get('prototype',false):
 		preload('res://scripts/town_grade.gd').apply(self)
 

@@ -22,6 +22,8 @@ static func setup(a:Dictionary,level:int,world_seed:int,minimum:int,strength:=0)
 	var distance:=Vector2(a.home.x,a.home.z).distance_to(Vector2(128,128))
 	var rank:=1+floori(distance/450)
 	if distance>220 and hash([world_seed,a.key])%4==0: rank+=1
+	# The marked tier is the encounter rank, even far from spawn.
+	if a.key.begins_with('vault/'): rank=minimum
 	a.rank=clampi(maxi(rank,minimum),1,5)
 	var boss:bool=a.group=='boss'
 	var base:int=BASE.get(a.kind,25)

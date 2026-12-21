@@ -12,6 +12,7 @@ static func hamlet(site,plan:Dictionary={}):
 	for x in range(-11,12):
 		for z in range(-10,11): site.level(x,z,B.GRAVEL if absi(z)<=1 or absi(x)<=1 else B.GRASS)
 	if plan.has("variety"):
+		if plan.get("expansion",false): return Expansion.hamlet(site,null,plan.variety)
 		Variety.hamlet(site,plan.variety)
 		return
 	for c in HUTS: hut(site,c)
@@ -43,11 +44,13 @@ static func furnish(village,lots):
 		village.prop(1002+posmod(c.x,9),p+Vector3(1.5,0,3*front))
 		village.prop(519,p+Vector3(-1.4,0,3*front))
 
+const Expansion = preload("res://scripts/outlands55.gd")
 const Variety = preload("res://scripts/settlement_variety.gd")
 
 # LivingWorld strips variety if the saved region lacks the generation marker.
 static func dress_hamlet(village,plan:Dictionary={}):
 	if plan.has("variety"):
+		if plan.get("expansion",false): return Expansion.hamlet(null,village,plan.variety)
 		furnish(village,Variety.crofts(plan.variety))
 		Variety.dress_hamlet(village,plan.variety)
 		return
@@ -57,12 +60,16 @@ static func dress_hamlet(village,plan:Dictionary={}):
 
 static func town(site,plan:Dictionary):
 	if plan.has("variety") and not plan.get("prototype",false):
+		if plan.get("expansion",false): return Expansion.town(site,null,plan)
 		Variety.town(site,plan)
 
 static func dress_town(village,plan:Dictionary):
-	if plan.has("variety") and not plan.get("prototype",false): Variety.dress_town(village,plan)
+	if plan.has("variety") and not plan.get("prototype",false):
+		if plan.get("expansion",false): return Expansion.town(null,village,plan)
+		Variety.dress_town(village,plan)
 
 static func ruin(site,plan:Dictionary):
+	if plan.get("expansion",false): return Expansion.ruin(site,plan.variety)
 	Variety.ruin(site,plan.variety)
 
 static func outskirts(site):

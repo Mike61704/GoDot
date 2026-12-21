@@ -52,6 +52,24 @@ static func build(site) -> void:
 			site.put(x,5 if x<8 else 4,z,B.OAK_SHINGLES)
 	for y in range(4,9): site.put(6,y,18,B.BRICK)
 
+# Open sentry galleries: keep four blocks clear over all stair landings.
+static func crowns(site,mask:int,style:int) -> void:
+	for i in TOWERS.size():
+		if not (mask & (1<<i)): continue
+		var c:Vector2i=TOWERS[i]
+		var tile:int=[B.OAK_SHINGLES,B.BRICK,B.STONE_BRICKS][style]
+		for x in range(-3,4):
+			for z in range(-3,4):
+				var r:=maxi(absi(x),absi(z))
+				if absi(x)==3 and absi(z)==3:
+					for y in range(15,18): site.put(c.x+x,y,c.y+z,B.HEWN_OAK)
+				if r==3: site.put(c.x+x,17,c.y+z,B.TIMBER_FRAME)
+				var height:=18+(3-r)*(1+style%2)
+				for y in range(height-style%2,height+1): site.put(c.x+x,y,c.y+z,tile)
+		var tip:=22+3*(style%2)
+		for y in range(tip,tip+3): site.put(c.x,y,c.y,B.HEWN_OAK)
+		site.put(c.x,tip+3,c.y,B.ASHLAR)
+
 static func _tower(site,c:Vector2i) -> void:
 	var inward := 1 if c.x==6 else -1
 	var run := 1 if c.y==7 else -1

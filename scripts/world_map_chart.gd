@@ -66,7 +66,7 @@ func begin(world: WorldRoot) -> void:
 		if not world.regions.has(key): continue
 		_pending.push_back(key)
 		var plan:Dictionary=world._living.vaults.plans.get(key,{})
-		if not plan.is_empty(): vaults[key]=plan.entry
+		if not plan.is_empty(): vaults[key]=plan
 		var site: Dictionary = world._living.sites.get(key,{})
 		if site.get("town",false) or site.get("hamlet",false): sites[key] = site
 	set_process(not _pending.is_empty())
@@ -162,15 +162,15 @@ func _draw_surface(origin: Vector2, here: Vector2) -> void:
 		var corner := origin+Vector2(key)*256*zoom
 		draw_texture_rect(tiles[key],Rect2(corner,Vector2.ONE*256*zoom),false)
 	for key in vaults:
-		var entry:Vector3i=vaults[key]
+		var entry:Vector3i=vaults[key].entry
 		var at:=origin+(Vector2(key)*256+Vector2(entry.x+.5,entry.z+.5))*zoom
 		draw_circle(at,8,INK)
 		draw_arc(at,5,0,TAU,16,Color('eb8564'),3)
-		_tag(at+Vector2.DOWN*22,"Vault")
+		_tag(at+Vector2.DOWN*22,"Vault %d/5" % vaults[key].tier)
 	for key in sites:
 		var site: Dictionary = sites[key]
 		var point := origin+(Vector2(key)*256+Vector2(site.center.x+.5,site.center.z+.5))*zoom
-		var title := "Hamlet" if site.get("hamlet",false) else ("Castle town" if site.keep else "Town")
+		var title := "Royal city" if site.get("city",false) else "Hamlet" if site.get("hamlet",false) else ("Castle town" if site.keep else "Town")
 		var direction := Vector2.UP if here.y >= point.y else Vector2.DOWN
 		draw_line(point,point+direction*30,GOLD,2)
 		draw_circle(point,7,INK)

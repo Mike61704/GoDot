@@ -31,7 +31,9 @@ func check() -> void:
 		quit(1)
 		return
 	var legacy := Vault.plan(gen,-5,1,1)
-	for key in legacy: assert(p[key]==legacy[key])
+	var crossing_era := Vault.plan(gen,-5,1,2)
+	for key in legacy: assert(crossing_era[key]==legacy[key])
+	assert(p.entry==legacy.entry and p.rooms!=legacy.rooms)
 	var bends := 0
 	for link in p.links:
 		var mid:Vector3i = (link[0]+link[1])/2

@@ -116,7 +116,7 @@ func legacy():
 	for i in range(1,3000):
 		var cell := Vector2i(i%51-25,floori(i/51.0)-25)
 		var plan := Sites.plan(gen,cell.x,cell.y)
-		if not plan.has("variety"): continue
+		if not plan.has("variety") or plan.get("city",false): continue
 		var hamlet:bool = plan.get("hamlet",false)
 		if seen.has(hamlet) or (not hamlet and not plan.town): continue
 		if hamlet and plan.variety%3==0: continue

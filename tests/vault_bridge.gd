@@ -10,7 +10,7 @@ func run():
 	var cell:=Vector2i.ZERO
 	var rd=w.regions[cell]
 	var path='user://bridge'+str(Time.get_ticks_usec())+'.gdr'
-	for version in [2,1]:
+	for version in [3,1]:
 		assert(rd.get('vault_version',1)==version,'wrong generation')
 		assert(RegionIO.save_region(path,rd)==OK)
 		w.regions[cell]=RegionIO.load_region(path)

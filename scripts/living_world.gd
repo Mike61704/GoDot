@@ -29,6 +29,9 @@ var label: Label
 const Homes = preload("res://scripts/village_homes.gd")
 var homes := {}
 var hamlets := {}
+var cities := {}
+const City = preload('res://scripts/city55.gd')
+const LocalGrade = preload('res://scripts/local_grade.gd')
 const Border=preload('res://scripts/borderlands.gd')
 var farms := {}
 var decor := preload("res://scripts/furnishings.gd").new()
@@ -476,6 +479,7 @@ func dress_square(key:String,base:Vector3,prototype:=false,layout:Dictionary={})
 			break
 	village.build()
 	Border.dress_town(village,layout)
+	LocalGrade.dress(village,world,layout)
 	if village.modern:
 		Border.furnish(village,Border.COTTAGES)
 		Border.dress_towers(village)
@@ -499,7 +503,34 @@ func dress_square(key:String,base:Vector3,prototype:=false,layout:Dictionary={})
 			crop.position = Vector3(x,0,z)
 			crop.rotation.y = z*1.7
 
+func _city(key:String,base:Vector3,site:Dictionary,p:Vector3) -> void:
+	if not cities.has(key):
+		var district:=Homes.new()
+		add_child(district)
+		district.position=base
+		City.dress(district,world,site)
+		district.set_meta('posts',City.stations(site))
+		cities[key]=district
+		homes[key]=district
+	cities[key].refresh(world)
+	var posts:Dictionary=cities[key].get_meta('posts')
+	for role:String in posts:
+		var kind:String={'archer':'hunter','smith':'blacksmith','king':'villager','squire':'villager','servant':'villager'}.get(role,role)
+		for i in posts[role].size():
+			var pos:Vector3=posts[role][i]
+			if (base+pos).distance_to(p)>90: continue
+			var route:=[pos]
+			if role=='guard' and absf(pos.x)>20: route.append(pos+Vector3.FORWARD*18)
+			if role=='villager': route.append(Vector3(pos.x,0,0))
+			Life.recruit(self,key,base,'city/'+role+str(i),kind,role.capitalize(),route,
+				{'blacksmith':0,'knight':6,'guard':6,'hunter':6,'farmer':3,'merchant':2}.get(kind,-1))
+
 func populate(p:Vector3) -> void:
+	for key in cities.keys():
+		if cities[key].position.distance_to(p)>138:
+			cities[key].queue_free()
+			homes.erase(key)
+			cities.erase(key)
 	vaults.scan(self,p)
 	for key in hamlets.keys():
 		if hamlets[key].position.distance_to(p)>84:
@@ -521,7 +552,9 @@ func populate(p:Vector3) -> void:
 			part.visible = Blocks.is_solid(world.get_block_world(at.x,at.y-1,at.z)) and world.get_block_world(at.x,at.y,at.z)==B.AIR
 	for cell:Vector2i in world.regions:
 		if not sites.has(cell):
-			var layout:=Sites.plan(gen,cell.x,cell.y)
+			var loaded:Variant=world.regions[cell]
+			if not loaded is Dictionary: continue
+			var layout:=Sites.plan(gen,cell.x,cell.y,loaded.get('vault_version',1))
 			if layout.has('variety') and not world.regions[cell].get('sites53',false):
 				layout.erase('variety')
 			sites[cell]=layout
@@ -529,6 +562,9 @@ func populate(p:Vector3) -> void:
 		if site.is_empty(): continue
 		var base := Vector3(site.center)+Vector3(cell.x*256+.5,1,cell.y*256+.5)
 		var key := str(cell)+"/"
+		if site.get('city',false):
+			if base.distance_to(p)<125: _city(key,base,site,p)
+			continue
 		if site.get('hamlet',false):
 			if base.distance_to(p)<60 and world.get_block_world(floori(base.x),floori(base.y)-1,floori(base.z))==B.GRAVEL:
 				if not hamlets.has(key):
@@ -536,6 +572,7 @@ func populate(p:Vector3) -> void:
 					add_child(hamlets[key])
 					hamlets[key].position=base
 					Border.dress_hamlet(hamlets[key],site)
+					LocalGrade.dress(hamlets[key],world,site)
 				Life.populate(self,key,base,true)
 			continue
 		if site.town and base.distance_to(p)<82:

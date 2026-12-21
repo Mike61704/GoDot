@@ -1,4 +1,7 @@
 id,phase,type,target_seconds,trigger,prompt,status
+city.court,5.5,voice,3,Regional city interaction,Reuse court dialogue and existing guard response with subtitles,integrated
+region.grade,5.5,effect,0.4,Walk graded approaches,Existing step sounds only; no construction sounds on stream,integrated
+region.vault,5.5,effect,1,Variable tier traps and sentries,Reuse rune warnings and species cues; silent map labels,integrated
 vault.cache,5.4,effect,1,Guarded crossing cache,Reuse reliquary coin jingle on successful claim,integrated
 vault.bridge,5.4,effect,1,Lower drawbridge once,Reuse village.door with visible deck movement,integrated
 warden.return,5.4,music,6,Warden defeated once,Original rising plucked cadence over ducked score with gold exit beacon,integrated

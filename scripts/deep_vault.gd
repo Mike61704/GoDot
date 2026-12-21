@@ -4,7 +4,7 @@ extends RefCounted
 const B = Blocks.Id
 const Sites = preload("res://scripts/realm_sites.gd")
 const Traversal = preload("res://scripts/vault_traversal.gd")
-const GEOMETRY_VERSION := 2
+const GEOMETRY_VERSION := 3
 const DEPTH := 18
 const STRIDE := 12
 const SIDE := 5
@@ -12,7 +12,8 @@ const SIDE := 5
 static func plan(gen, rx:int, rz:int, geometry_version:int = GEOMETRY_VERSION) -> Dictionary:
 	var roll:int = gen._hash2(gen._seed+5381,rx,rz)
 	if roll%4==0 and (rx!=0 or rz!=0): return {}
-	var site:Dictionary = Sites.plan(gen,rx,rz)
+	var site:Dictionary = Sites.plan(gen,rx,rz,geometry_version)
+	if site.get('city',false): return {}
 	var rng := RandomNumberGenerator.new()
 	rng.seed = roll
 	for attempt in 36:
@@ -42,15 +43,25 @@ static func plan(gen, rx:int, rz:int, geometry_version:int = GEOMETRY_VERSION) -
 		if not suitable: continue
 		var entry := Vector3i(x,h+1,z)
 		var start := entry+Vector3i(0,-DEPTH,24)
-		var boss := start+Vector3i(0,0,66)
+		# Independent profile roll keeps legacy streams and the tutorial wing intact.
+		var profile:int=gen._hash2(gen._seed+552,rx,rz)
+		var frontier:=rx!=0 or rz!=0
+		var regional:=geometry_version>=3 and (frontier or profile%4 in [1,2])
+		var rows:=3+profile%3 if regional else SIDE
+		var boss := start+Vector3i(0,0,(rows-1)*STRIDE+18)
 		var p := {"entry":entry,"marker":entry+Vector3i(0,-3,-1),"marker_id":B.TIMBER_FRAME,
 			"boss":boss,"loot":boss+Vector3i(0,0,6),"gate":boss-Vector3i(0,0,11),
 			"grade":clampi(gen.surface_height(wx,wz-15)-h,-5,5),
 			"tier":clampi(maxi(absi(rx),absi(rz))+1,1,5),"style":rng.randi_range(0,3),
 			"spawns":[],"traps":[],"switches":[],"rooms":[start],"links":[]}
+		if regional:
+			p.tier=1+(profile>>8)%(5 if frontier else 2)
+			p.rows=rows
+			p.trim=(profile>>16)%15
 		_maze(p,rng)
 		# Never advance the original stream before encounter positions are fixed.
 		if geometry_version>=2: Traversal.plan(p,rng,STRIDE)
+		if geometry_version>=3: p.geometry_version=geometry_version
 		return p
 	return {}
 
@@ -64,7 +75,10 @@ static func _maze(p:Dictionary,rng:RandomNumberGenerator) -> void:
 		var choices := []
 		for dir in [Vector3i.LEFT,Vector3i.RIGHT,Vector3i.BACK,Vector3i.FORWARD]:
 			var b:Vector3i = a+dir*STRIDE
-			if absi(b.x-start.x)<=2*STRIDE and b.z>=start.z and b.z<start.z+SIDE*STRIDE and not p.rooms.has(b):
+			if absi(b.x-start.x)<=2*STRIDE and b.z>=start.z and b.z<start.z+p.get('rows',SIDE)*STRIDE and not p.rooms.has(b):
+				if p.has('trim') and absi(b.x-start.x)==2*STRIDE and b.z in [start.z,p.boss.z-18]:
+					var bit:=int(b.x>start.x)+2*int(b.z>start.z)
+					if p.trim & (1<<bit): continue
 				choices.append(b)
 		if choices.is_empty():
 			if a==p.rooms.back(): leaves.append(a)
@@ -78,9 +92,9 @@ static func _maze(p:Dictionary,rng:RandomNumberGenerator) -> void:
 	for room in leaves+p.rooms.slice(7):
 		if not p.switches.has(room): p.switches.append(room)
 		if p.switches.size()==2: break
-	for i in range(2,p.rooms.size(),3):
+	for i in range(2,p.rooms.size(),[4,3,3,2,2][p.tier-1] if p.has("rows") else 3):
 		p.spawns.append(p.rooms[i]+Vector3i.RIGHT*2)
-	for i in range(2,p.links.size(),5):
+	for i in range(2,p.links.size(),8-p.tier if p.has("rows") else 5):
 		var edge:Array = p.links[i]
 		p.traps.append((edge[0]+edge[1])/2)
 

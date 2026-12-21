@@ -14,7 +14,7 @@ static func plan(p:Dictionary,rng:RandomNumberGenerator,stride:int) -> void:
 	# Open loops through previously solid walls. Keep every original edge as
 	# a level alternative, including the pressure plates and both seal routes.
 	p.shortcuts = []
-	for i in rng.randi_range(5,8):
+	for i in mini(candidates.size(),rng.randi_range(5,8)):
 		var edge:Array = candidates.pop_at(rng.randi_range(0,candidates.size()-1))
 		edge.append(BREACH if i%2==0 else SLALOM)
 		p.shortcuts.append(edge)

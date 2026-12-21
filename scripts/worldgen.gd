@@ -457,7 +457,7 @@ func _generate(rx: int, rz: int) -> Dictionary:
 	return {
 		"seed": _seed, "rx": rx, "rz": rz,
 		"sites53": true,
-		"vault_version": 2,
+		"vault_version": 3,
 		"size": REGION_SIZE, "height": REGION_HEIGHT, "sea": SEA_LEVEL,
 		"blocks": blocks, "heightmap": hm, "biomes": biomes,
 	}

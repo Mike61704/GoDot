@@ -25,22 +25,7 @@ static func hamlet(site, roll:int) -> void:
 	for i in lots.size():
 		var c:Vector2i = lots[i]
 		var wide := 3 if kind==1 and i==0 else 2
-		var front := -signi(c.y)
-		for z in range(2,absi(c.y)-2): site.put(c.x,0,-z*front,B.GRAVEL)
-		for x in range(-wide,wide+1):
-			for z in range(-2,3):
-				site.put(c.x+x,0,c.y+z,B.PLANKS)
-				if absi(x)<wide and absi(z)<2: continue
-				for y in range(1,4):
-					if x==0 and z==2*front and y<=2: continue
-					var id:int = WALLS[posmod(i+(roll>>3),3)]
-					if y==3 or (absi(x)==wide and absi(z)==2): id = B.HEWN_OAK
-					elif y==1: id = B.COBBLESTONE
-					elif z==0 or (wide==3 and absi(x)==2): id = B.GLASS
-					site.put(c.x+x,y,c.y+z,id)
-		roof(site,c,wide,2,3,B.THATCH,i==kind,kind==2 and i==0)
-		if i==0:
-			for y in range(1,9): site.put(c.x-1,y,c.y-2*front,B.BRICK)
+		croft(site,c,wide,WALLS[posmod(i+(roll>>3),3)],i==kind,kind==2 and i==0,i==0)
 	var yard:Vector2i = YARDS[kind]
 	if kind!=0:
 		# Orchard and threshing green share a narrow irrigated kitchen garden.
@@ -52,6 +37,24 @@ static func hamlet(site, roll:int) -> void:
 			if kind==1: id = B.GRAVEL if absi(x)<=1 or absi(z)<=1 else B.COBBLESTONE
 			if kind==2: id = B.GRASS if absi(x)>0 else B.GRAVEL
 			site.put(yard.x+x,0,yard.y+z,id)
+
+static func croft(site,c:Vector2i,wide:int,wall:int,crossed:bool,hip:bool,chimney:bool,height:=3):
+	var front := -signi(c.y)
+	for z in range(2,absi(c.y)-2): site.put(c.x,0,-z*front,B.GRAVEL)
+	for x in range(-wide,wide+1):
+		for z in range(-2,3):
+			site.put(c.x+x,0,c.y+z,B.PLANKS)
+			if absi(x)<wide and absi(z)<2: continue
+			for y in range(1,height+1):
+				if x==0 and z==2*front and y<=2: continue
+				var id:int = wall
+				if y==height or (absi(x)==wide and absi(z)==2): id = B.HEWN_OAK
+				elif y==1: id = B.COBBLESTONE
+				elif z==0 or (wide==3 and absi(x)==2): id = B.GLASS
+				site.put(c.x+x,y,c.y+z,id)
+	roof(site,c,wide,2,height,B.THATCH,crossed,hip)
+	if chimney:
+		for y in range(1,height+6): site.put(c.x-1,y,c.y-2*front,B.BRICK)
 
 # Ridged, cross-gabled or hipped roofs. Fill both ends right up to the
 # pitch, including the corner beneath each overhanging course.
@@ -100,19 +103,8 @@ static func town(site,plan:Dictionary) -> void:
 	for i in HOMES.size():
 		var c:Vector2i = HOMES[i]
 		var style := posmod(i+kind+(roll>>5),3)
-		for x in range(-4,5):
-			for z in range(-4,5):
-				var r := maxi(absi(x),absi(z))
-				for y in range(5,9): site.put(c.x+x,y,c.y+z,B.AIR)
-				if r==4: site.put(c.x+x,4,c.y+z,B.AIR)
-				if r!=3: continue
-				var beam := absi(x)==3 and absi(z)==3
-				if not (x==0 and z==-3*signi(c.y)):
-					site.put(c.x+x,1,c.y+z,B.ASHLAR if style==2 else B.COBBLESTONE)
-				site.put(c.x+x,3,c.y+z,B.HEWN_OAK if beam else WALLS[style])
-				site.put(c.x+x,4,c.y+z,B.HEWN_OAK)
-		roof(site,c,3,3,4,ROOFS[style],style==1,style==2)
-		for y in range(5,10): site.put(c.x+2,y,c.y+1,B.BRICK)
+		resident(site,c,style,style,style)
+
 	# The rear lane joins the central road, never crossing resident thresholds.
 	var north:Vector2i = NORTH[kind]
 	var west:Vector2i = WEST[kind]
@@ -145,6 +137,21 @@ static func town(site,plan:Dictionary) -> void:
 			pavilion(site,Vector2i(16,10),3,5,B.THATCH)
 			for x in range(4,9):
 				for z in [6,7,8,12,13,14]: site.put(x,0,z,B.DIRT)
+
+static func resident(site,c:Vector2i,style:int,tile:int,pitch:int):
+	for x in range(-4,5):
+		for z in range(-4,5):
+			var r := maxi(absi(x),absi(z))
+			for y in range(5,9): site.put(c.x+x,y,c.y+z,B.AIR)
+			if r==4: site.put(c.x+x,4,c.y+z,B.AIR)
+			if r!=3: continue
+			var beam := absi(x)==3 and absi(z)==3
+			if not (x==0 and z==-3*signi(c.y)):
+				site.put(c.x+x,1,c.y+z,B.ASHLAR if style==2 else B.COBBLESTONE)
+			site.put(c.x+x,3,c.y+z,B.HEWN_OAK if beam else WALLS[style])
+			site.put(c.x+x,4,c.y+z,B.HEWN_OAK)
+	roof(site,c,3,3,4,ROOFS[tile],pitch==1,pitch==2)
+	for y in range(5,10): site.put(c.x+2,y,c.y+1,B.BRICK)
 
 static func pavilion(site,c:Vector2i,w:int,d:int,tile:int):
 	for x in range(-w,w+1):
@@ -199,13 +206,7 @@ static func dress_town(village,plan:Dictionary):
 static func ruin(site,roll:int):
 	var kind := posmod(roll,3)
 	var side := 1 if (roll&8)==0 else -1
-	for x in range(-18,39):
-		var edge := 2 if x>18 else (13 if absi(x)<15 else 10)
-		for z in range(-edge,edge+1):
-			var road := absi(z)<=1 or (absi(x)<=1 and x<=18)
-			var wear := hash(Vector3i(x,roll,z))
-			var ground := B.GRASS if posmod(wear,9)>0 else B.DIRT
-			site.level(x,z,B.GRAVEL if road else ground)
+	ruins_ground(site,roll)
 	match kind:
 		0: # Fallen abbey: cloister, broken nave and high west window.
 			for x in [-10,-5,0,5,10]:
@@ -237,6 +238,15 @@ static func ruin(site,roll:int):
 						broken_wall(site,c.x+x,c.y+z,3,roll,B.TIMBER_FRAME)
 				for y in range(1,5+posmod(c.x+roll,3)):
 					site.put(c.x+1,y,c.y+2*signi(c.y),B.BRICK)
+
+static func ruins_ground(site,roll:int):
+	for x in range(-18,39):
+		var edge := 2 if x>18 else (13 if absi(x)<15 else 10)
+		for z in range(-edge,edge+1):
+			var road := absi(z)<=1 or (absi(x)<=1 and x<=18)
+			var wear := hash(Vector3i(x,roll,z))
+			var ground := B.GRASS if posmod(wear,9)>0 else B.DIRT
+			site.level(x,z,B.GRAVEL if road else ground)
 
 static func broken_wall(site,x:int,z:int,height:int,roll:int,wall:int):
 	var wear := posmod(hash(Vector3i(x,roll,z)),5)

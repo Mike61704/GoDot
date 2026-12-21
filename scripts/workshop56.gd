@@ -34,24 +34,23 @@ const JOINERY := {
 	580: {405:1, 574:1, 304:3, 303:6}, 581: {405:1, 575:1, 304:4, 305:2},
 }
 const FORGE := {
-	# The mined ore is a block, not the similarly named merchant item.
-	302: {B.IRON_ORE:1, 301:1}, 303: {B.GOLD_ORE:1, 301:1},
-	304: {B.DIAMOND_ORE:1}, 310: {302:2, 301:2},
+	304: {B.DIAMOND_ORE:1},
 	B.IRON_BLOCK: {302:9}, B.GOLD_BLOCK: {303:9}, B.DIAMOND_BLOCK: {304:9},
 	B.OBSIDIAN: {B.STONE:2, B.GLASS:2, 301:2, B.WATER:1},
-	103: {302:3, 100:2}, 104: {303:3, 100:2}, 105: {304:3, 100:2},
-	108: {302:3, 100:2}, 109: {303:3, 100:2}, 110: {304:3, 100:2},
-	113: {302:1, 100:2}, 114: {303:1, 100:2}, 115: {304:1, 100:2},
-	202: {302:2, 100:1}, 203: {303:2, 100:1}, 204: {304:2, 100:1},
+	# Copper fittings on forged tools; steel backs diamond edges and armor.
+	103: {302:3, 309:1, 100:2}, 104: {303:3, 309:1, 100:2}, 105: {304:3, 310:1, 309:1, 100:2},
+	108: {302:3, 309:1, 100:2}, 109: {303:3, 309:1, 100:2}, 110: {304:3, 310:1, 309:1, 100:2},
+	113: {302:1, 309:1, 100:2}, 114: {303:1, 309:1, 100:2}, 115: {304:1, 310:1, 309:1, 100:2},
+	202: {302:2, 309:1, 100:1}, 203: {303:2, 309:1, 100:1}, 204: {304:2, 310:1, 309:1, 100:1},
 	254: {302:5}, 255: {302:8}, 256: {302:7}, 257: {302:4},
 	258: {303:5}, 259: {303:8}, 260: {303:7}, 261: {303:4},
-	262: {304:5}, 263: {304:8}, 264: {304:7}, 265: {304:4},
+	262: {304:5, 310:1}, 263: {304:8, 310:1}, 264: {304:7, 310:1}, 265: {304:4, 310:1},
 	400: {302:3}, 402: {310:1, B.GRAVEL:1}, 403: {302:4, 306:1},
 	554: {302:2, 100:1}, 555: {302:3, 100:3},
 	563: {302:4, 100:3}, 564: {310:3, 100:2}, 565: {310:2, 100:2},
 	566: {302:1, 311:1}, 567: {302:4, 100:1}, 569: {568:1, 302:2, 407:1},
 	570: {302:5, 311:2}, 571: {205:1, 310:2, B.PLANKS:3},
-	582: {204:1, 305:2, 306:4}, 583: {570:1, 304:2, 305:2},
+	582: {204:1, 305:2, 306:4, 310:1}, 583: {570:1, 304:2, 305:2, 310:1},
 	585: {303:3, 306:2}, 634: {303:2, 306:2}, 635: {303:2, 304:1},
 }
 
@@ -68,12 +67,14 @@ const GATHER := {
 	B.DIRT:"Dig soil or grass blocks.", B.SAND:"Dig sand on a beach.",
 	B.LOG:"Chop a tree trunk.", B.SAPLING:"Break leaves for a chance of a sapling.",
 	B.GRAVEL:"Dig a gravel bank.", B.COAL_ORE:"Mine coal ore. The block also works for torches.",
-	B.IRON_ORE:"Mine iron ore with a pickaxe.", B.GOLD_ORE:"Mine gold ore with a pickaxe.",
-	B.DIAMOND_ORE:"Mine diamond ore deep underground.",
+	B.IRON_ORE:"Mine iron veins with a pickaxe. Smelt the ore in a Bloomery.",
+	B.GOLD_ORE:"Mine gold with a pickaxe at Y 8–56. Smelt the ore in a Bloomery.",
+	B.DIAMOND_ORE:"Mine at Y 2–30 with a pickaxe. Cut the ore at a Smithing Anvil.",
+	638:"Mine iron veins with a pickaxe. Some drop Copper Ore alongside loose iron.",
 }
-const HUNT := {305:"witches", 306:"slimes", 309:"goblins", 311:"cows or deer", 312:"skeletons",
+const HUNT := {305:"witches", 306:"slimes", 311:"cows or deer", 312:"skeletons",
 	352:"cows", 354:"pigs", 358:"chickens"}
-const TRADE := {300:"blacksmith", 307:"blacksmith", 308:"blacksmith", 350:"farmer", 357:"farmer"}
+const TRADE := {300:"blacksmith", 350:"farmer", 357:"farmer"}
 
 
 static func _source(id: int, kind: String, hint: String) -> Dictionary:
@@ -85,6 +86,15 @@ static func sources() -> Array:
 	for input in Kiln.PRODUCTS:
 		result.append(_source(Kiln.PRODUCTS[input], "kiln",
 			"Use a placed furnace: one %s plus separate fuel (wood, coal or charcoal)." % Items.item_name(input).capitalize()))
+	for id in [307, 308]:
+		var hint := "Buy from a blacksmith or mine iron veins for loose ore." if id == 307 else "Buy from a blacksmith or mine gold ore blocks instead."
+		result.append(_source(id, "trade", hint + " Smelt in a Bloomery."))
+	for id in [302, 303, 309, 310]:
+		var input := Items.item_name(Kiln.METALS.find_key(id)).capitalize()
+		var hint := "Bloomery: smelt %s with coal ore, coal or charcoal." % input
+		if id == 309: hint += " Goblins also drop ingots."
+		if id == 310: hint = "Bloomery: refine 1 Iron Ingot with 1 coal ore, coal or charcoal."
+		result.append(_source(id, "bloomery", hint))
 	for id in GATHER: result.append(_source(id, "gather", GATHER[id]))
 	for id in range(B.GRASS_TUFT, B.FLOWER_ORANGE + 1):
 		result.append(_source(id, "gather", "Break the plant in a meadow."))

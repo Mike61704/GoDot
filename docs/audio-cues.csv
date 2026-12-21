@@ -1,4 +1,6 @@
 id,phase,type,target_seconds,trigger,prompt,status
+bloomery58,5.8,effect,,Batch smelting,Reuse furnace ignition once per paid batch and trade pickup once per successful claim; progress and quantity changes silent; flame shows active heat,reuse
+seams58,5.8,effect,,Mixed copper seam,Reuse iron break and pickup sounds; no second strike for a byproduct,reuse
 graphics572,5.7.2,ui,,Graphics controls,Reuse menu clicks; automatic backend selection and ray strength are silent,reuse
 vault.candles571,5.7.1,ambience,,Dungeon candles and candelabras,Flickering wax flames stay quiet so footsteps and enemy warnings carry,intentional silence
 rain.shelter571,5.7.1,ambience,,Rain above shelter,Keep outdoor rain audible while sheltered without extra impact layers,reuse

@@ -36,7 +36,7 @@ static func section(id: int) -> String:
 			or (id >= 516 and id <= 523) or (id >= 940 and id <= 948):
 		return "furniture"
 	if (id >= 504 and id <= 506) or (id >= 531 and id <= 536) or (id >= 548 and id <= 551) \
-			or (id >= 628 and id <= 630) or (id >= 960 and id <= 979) or id in [904, 905, 987]:
+			or (id >= 628 and id <= 630) or (id >= 960 and id <= 979) or id in [637, 904, 905, 987]:
 		return "workshop"
 	if (id >= 610 and id <= 627) or id in [538, 539, 540]:
 		return "outdoors"
@@ -54,17 +54,27 @@ static func section(id: int) -> String:
 static func ordered() -> Array:
 	var front := {}
 	var rest := []
+	var stations := []
 	for recipe in Recipes.menu_recipes():
 		var id := int(recipe.output.id)
 		if id in FIRST and not front.has(id):
 			front[id] = recipe
+		elif recipe.has("requires"):
+			stations.append(recipe)
 		else:
 			rest.append(recipe)
 	var result := []
 	for id in FIRST:
 		if front.has(id):
 			result.append(front[id])
-	return result + rest + preload("res://scripts/workshop56.gd").sources()
+	# List smelting before forged products so "steel" opens the ingot guide,
+	# not Flint and Steel. Keep the starter page and other source cards in place.
+	var smelting := []
+	var sources := []
+	for source in preload("res://scripts/workshop56.gd").sources():
+		if source.station == "bloomery": smelting.append(source)
+		else: sources.append(source)
+	return result + rest + smelting + stations + sources
 
 static func label(output: Dictionary) -> String:
 	if int(output.id) == Blocks.Id.PLANKS:
@@ -83,6 +93,9 @@ static func keywords(recipe: Dictionary) -> String:
 		words += " " + Items.item_name(recipe.requires)
 	if id in [574,580]: words += " fire magic spell"
 	if id in [575,581]: words += " ice magic spell"
+	if recipe.get("station") == "bloomery": words += " smelt smelting metal refine"
+	if id in [Blocks.Id.IRON_ORE, Blocks.Id.GOLD_ORE, Blocks.Id.DIAMOND_ORE, 638]: words += " mine mining vein"
+	if id == 637: words += " metal smelter smelting forge"
 	if id == 206: words += " arrows ammunition"
 	if group in STRUCTURES:
 		words += " building structures"

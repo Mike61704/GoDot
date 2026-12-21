@@ -52,6 +52,13 @@ func run() -> void:
 	for id in preload('res://scripts/furnishings.gd').IDS:
 		_chk(outs.has(id),'Uncraftable fitting '+str(id))
 	_chk(outs.has_all([15,100,101,106,111,200,102,107,112,201,116]),'Lost starter recipe')
+	var expected := {637:{Blocks.Id.STONE:8, Blocks.Id.PLANKS:4, 301:2}, 506:{Blocks.Id.STONE:2, 302:5}}
+	for id in expected:
+		var costs := {}
+		for row in list:
+			if int(row.output.id) == id:
+				for cost in row.inputs: costs[int(cost.id)] = int(cost.count)
+		_chk(costs == expected[id], "Station costs %s: %s" % [id,costs])
 	# any_of honesty: at least one option droppable in Survival. stone
 	# tools accept mined stone (id 3, drops itself); torch accepts the
 	# COAL ORE BLOCK (id 26, mine-with-pickaxe drops the block itself —

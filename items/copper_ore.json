@@ -1,0 +1,10 @@
+{
+  "id": 638,
+  "name": "Copper Ore",
+  "category": "material",
+  "icon": "res://assets/icons/copper_ore.png",
+  "stack": 64,
+  "props": {
+    "material": true
+  }
+}

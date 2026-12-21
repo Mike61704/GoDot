@@ -6,7 +6,7 @@ const Eaves=preload('res://scripts/eave_mount.gd')
 const Gear = preload("res://scripts/frontier_assets.gd")
 const Homes = preload("res://scripts/village_homes.gd")
 const FLOATS = [1092,1093,1094,1099,1149,1170,1180,1181,1182,1188]
-static var IDS:Array = range(800,1190) + range(1200,1280) + Shapes.IDS + [730,731,732,733,734,735,500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 538, 539, 540, 548, 549, 550, 551, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630]
+static var IDS:Array = range(800,1190) + range(1200,1280) + Shapes.IDS + [730,731,732,733,734,735,500, 501, 502, 503, 504, 505, 506, 507, 508, 509, 510, 511, 512, 513, 514, 515, 516, 517, 518, 519, 520, 521, 522, 523, 524, 525, 526, 527, 528, 529, 530, 531, 532, 533, 534, 535, 536, 538, 539, 540, 548, 549, 550, 551, 586, 587, 588, 589, 590, 591, 592, 593, 594, 595, 596, 597, 598, 599, 600, 601, 602, 603, 604, 605, 606, 607, 608, 609, 610, 611, 612, 613, 614, 615, 616, 617, 618, 619, 620, 621, 622, 623, 624, 625, 626, 627, 628, 629, 630, 637]
 var turns:=0
 var ghost:MeshInstance3D
 var tint:StandardMaterial3D
@@ -201,6 +201,8 @@ func can_place(data:Array,cell:Vector3i,p:Vector3,face:Vector3i) -> bool:
 		if RoofEdge.extended(records[str(support)]): return false
 	elif ground<0 or (not afloat and not Blocks.is_solid(ground)): return false
 	if records.has(str(cell)): return false
+	var required:=preload('res://scripts/kiln.gd').required_station(world._inventory,str(cell))
+	if required!=0 and data[0]!=required: return false
 	var box := box_for(data).grow(-.009)
 	if box.intersects(AABB(p-Vector3(.36,0,.36),Vector3(.72,1.75,.72))): return false
 	for x in range(floori(box.position.x),ceili(box.end.x)):
@@ -248,8 +250,9 @@ func target(cam:Camera3D) -> String:
 
 func take(key:String) -> bool:
 	if not pieces.has(key): return false
-	if world._inventory.kilns.has(key) or key in supports_by_key.values(): return false
-	if pieces[key].has_meta('moving') or not world._inventory.storage.get(key,[]).is_empty(): return false
+	if key in supports_by_key.values(): return false
+	if pieces[key].has_meta('moving'): return false
+	if preload('res://scripts/homestead.gd').contents_at(world._inventory,key,records[key]): return false
 	if not world._inventory.is_creative() and world._inventory.add(int(records[key][0]))!=1: return false
 	hide_preview()
 	pieces[key].queue_free()

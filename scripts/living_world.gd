@@ -837,12 +837,14 @@ func interact(p:Vector3,use:bool) -> String:
 		if picked!="":
 			var bind:=OS.get_keycode_string(Bindings.key('interact'))
 			if not Input.is_key_pressed(KEY_SHIFT):
+				var needed := preload('res://scripts/kiln.gd').replacement(world._inventory,picked,decor.records[picked])
+				if needed != '': return 'Shift+%s   Pick up, then place a %s here to recover batch' % [bind,needed]
 				var action:=preload('res://scripts/build_mechanisms.gd').hint(self,picked,use)
 				if action!='': return action
 				action=preload('res://scripts/homestead.gd').hint(self,picked,use)
 				if action!='': return bind+'   '+action+'   Shift+'+bind+'   Pick up'
-			if world._inventory.kilns.has(picked): return 'Collect furnace output before pickup'
-			if preload('res://scripts/homestead.gd').has_contents(self,picked): return 'Empty storage before pickup'
+			if preload('res://scripts/homestead.gd').has_contents(self,picked):
+				return 'Collect furnace output before pickup' if world._inventory.kilns.has(picked) else 'Empty storage before pickup'
 			var title := Items.item_name(int(decor.records[picked][0]))
 			if use:
 				if decor.take(picked):

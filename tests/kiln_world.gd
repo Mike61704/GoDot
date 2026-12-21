@@ -69,7 +69,68 @@ func run():
 	assert(inv.load_from_disk())
 	assert(kiln.claim(live,key)=='' and inv.has(301))
 	assert(inv.load_from_disk() and inv.has(301) and inv.kilns.is_empty())
+	# A stale furnishing save puts a Bloomery over a paid furnace batch.
+	inv.add(6,4)
+	assert(kiln.start(live,key,6,6,2)=='')
+	live.tick_furnaces(24.0)
+	d.stream(Vector3(200,0,0))
+	await physics_frame
+	live.state=JSON.parse_string(FileAccess.get_file_as_string(live.path))
+	d.setup(w,live.state)
+	d.records[key][0]=637
+	d.stream(w.player.position)
+	await physics_frame
+	assert(inv.load_from_disk() and kiln.claim(live,key)=='Wrong station')
+	piece=d.pieces[key]
+	cam.look_at(piece.global_transform*piece.mesh.get_aabb().get_center())
+	var prompt=live.interact(w.player.position,false)
+	assert('Furnace' in prompt and 'here' in prompt and 'Shift+' in prompt,prompt)
+	var shift=InputEventKey.new()
+	shift.keycode=KEY_SHIFT
+	shift.pressed=true
+	Input.parse_input_event(shift)
+	Input.flush_buffered_events()
+	press(Bindings.key('interact'))
+	shift=shift.duplicate()
+	shift.pressed=false
+	Input.parse_input_event(shift)
+	Input.flush_buffered_events()
+	assert(not d.records.has(key) and inv.has(637) and inv.kilns.has(key),'recover wrong station')
+	await physics_frame
+	assert(inv.load_from_disk() and inv.kilns.has(key))
+	inv.add(504)
+	inv.select_item(504)
+	assert(not d.place(504,Cell,Vector3.FORWARD,w.player.position),'table cannot block furnace recovery')
+	assert(inv.has(504) and not d.records.has(key))
+	inv.select_item(637)
+	assert(not d.place(637,Cell,Vector3.FORWARD,w.player.position),'cannot replace wrong Bloomery')
+	inv.add(505)
+	inv.select_item(505)
+	assert(d.place(505,Cell,Vector3.FORWARD,w.player.position))
+	assert(not d.take(key) and kiln.claim(live,key)=='')
+	assert(kiln.claim(live,key)!='' and inv.count_of(301)==3)
 	assert(d.take(key))
+	await physics_frame
+	# Reverse mismatch: a stale furnace covers a paid metal job.
+	inv.select_item(637)
+	assert(d.place(637,Cell,Vector3.FORWARD,w.player.position))
+	inv.add(307)
+	assert(kiln.start(live,key,307,301)=='')
+	assert(not d.take(key))
+	d.records[key][0]=505
+	assert(d.take(key) and inv.kilns.has(key))
+	await physics_frame
+	inv.select_item(505)
+	assert(not d.place(505,Cell,Vector3.FORWARD,w.player.position),'metal job requires Bloomery')
+	inv.add(637)
+	inv.select_item(637)
+	assert(d.place(637,Cell,Vector3.FORWARD,w.player.position))
+	live.tick_furnaces(2.0)
+	assert(not d.take(key) and kiln.claim(live,key)=='' and inv.has(302))
+	assert(d.take(key))
+	await physics_frame
+	inv.select_item(504)
+	assert(d.place(504,Cell,Vector3.FORWARD,w.player.position),'collection releases tile')
 	for path in [live.path,inv.save_path_override,w._seed_save_dir(),w._save_base]:DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 	w.free()
 	print('KILN_WORLD_OK')

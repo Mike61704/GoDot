@@ -96,8 +96,7 @@ static func error_for(r: Dictionary) -> String:
 	return ""
 
 
-# Additional hand-built pieces. Ingredients: planks, stone, iron ore, sand, coal ore.
-# All are gathered directly or made without a station. Keep the original file recipes.
+# Hand assembly costs: planks, stone, smelted iron, sand, coal ore.
 const BUILD_COSTS:={
 	Blocks.Id.LOG_WALL: [2], Blocks.Id.HEWN_OAK: [2],
 	Blocks.Id.TIMBER_FRAME: [1], Blocks.Id.OAK_SHINGLES: [1],
@@ -117,7 +116,7 @@ static func building_recipe(id:int,costs:Array) -> Dictionary:
 	var inputs:=[]
 	for i in costs.size():
 		if not costs[i]: continue
-		var mat:int=[Blocks.Id.PLANKS,Blocks.Id.STONE,Blocks.Id.IRON_ORE,Blocks.Id.SAND,Blocks.Id.COAL_ORE][i]
+		var mat:int=[Blocks.Id.PLANKS,Blocks.Id.STONE,302,Blocks.Id.SAND,Blocks.Id.COAL_ORE][i]
 		inputs.append({'id':mat,'count':costs[i],'label':_display(mat)})
 	return {'recipe':_display(id).to_snake_case(),'station':'hand','inputs':inputs,'output':{'id':id,'count':1,'label':_display(id)}}
 

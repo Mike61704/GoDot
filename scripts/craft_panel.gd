@@ -533,7 +533,11 @@ func _refresh(msg: String, bad := false) -> void:
 		c["sel"].visible = i == _sel
 		if r.has("source") or _locked(r):
 			c["state"].text = "Locked"
-			if r.has("source"): c["state"].text = "Info" if r.station == "creative" else String(r.station).capitalize()
+			if r.has("source"):
+				match r.station:
+					"bloomery": c["state"].text = "Smelt"
+					"creative": c["state"].text = "Info"
+					_: c["state"].text = String(r.station).capitalize()
 			c["state"].add_theme_color_override("font_color", GOLD)
 		elif creative:
 			c["state"].text = "free"
@@ -703,11 +707,16 @@ func _render_detail() -> void:
 		580: _guide.text = "Fire spellbook. Bind an Ember Staff into a book with gold and diamonds."
 		581: _guide.text = "Ice spellbook. Bind a Frost Staff into a book with diamonds and emeralds."
 		205: _guide.text = "Craft arrows at the table using sticks and gravel."
-		302, 303: _guide.text = "Use the ore block from mining and charcoal from a furnace."
+		637: _guide.text = "Char a log in a furnace using a plank. Place the Bloomery to smelt ore or refine iron into steel."
+		304: _guide.text = "Mine Diamond Ore at Y 2–30. Aim at a Smithing Anvil to cut it."
 		506:
-			_guide.text = "Place it and aim at it to forge metal tools, weapons and armor."
+			_guide.text = "Smelt iron in a Bloomery first. Place the anvil and aim at it to forge gear."
 		_:
 			_guide.text = ""
+			if r.inputs.any(func(cost): return cost.get("id") == 309):
+				_guide.text = "Mine iron veins for copper fittings. Smelt both ores in a Bloomery."
+			if r.inputs.any(func(cost): return cost.get("id") == 310):
+				_guide.text = "For steel, smelt an Iron Ingot again in the Bloomery with coal or charcoal."
 	if r.has("source"): _guide.text = r.source
 	_panel.get_node("MaterialsCaption").visible = not r.has("source")
 	for pl in _detail_props.get_children():

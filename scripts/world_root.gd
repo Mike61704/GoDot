@@ -584,13 +584,21 @@ func _spawn_block_drop(cell: Vector3i, broken_id: int) -> void:
 	var item_id := int(d[0])
 	if item_id <= 0:
 		return
+	# Loose ore cannot be placed again to farm the copper byproduct.
+	if broken_id == Blocks.Id.IRON_ORE and (cell.x + cell.y - cell.z) % 3 == 0 and not _inventory.is_creative():
+		_spawn_mined_stack(cell, 307, 1, -.16)
+		_spawn_mined_stack(cell, 638, 1, .16)
+		return
+	_spawn_mined_stack(cell, item_id, int(d[1]), 0.0)
+
+func _spawn_mined_stack(cell: Vector3i, item_id: int, amount: int, offset_x: float) -> void:
 	var drop := ItemDrop.new()
 	add_child(drop)
 	# y+0.55: spawns just above the (now empty) cell center so the bob
 	# floor sits inside the former block's space, never buried in stone.
-	drop.setup(item_id, int(d[1]), Vector3(float(cell.x) + 0.5, float(cell.y) + 0.55, float(cell.z) + 0.5))
+	drop.setup(item_id, amount, Vector3(float(cell.x) + 0.5 + offset_x, float(cell.y) + 0.55, float(cell.z) + 0.5))
 	_drops.append(drop)
-	print("M10_DROP item=%d n=%d at (%d,%d,%d)" % [item_id, int(d[1]), cell.x, cell.y, cell.z])
+	print("M10_DROP item=%d n=%d at (%d,%d,%d)" % [item_id, amount, cell.x, cell.y, cell.z])
 
 
 # Sparse timers in the seed save. Only loaded regions advance.

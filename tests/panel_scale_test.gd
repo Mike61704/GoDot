@@ -59,9 +59,20 @@ func run() -> void:
 	assert(hud._craft.is_open())
 	await inspect_card("craft", hud._craft._panel)
 	key(KEY_ESCAPE)
-	hud.open_furnace(live,"test")
-	await inspect_card("furnace", hud._furnace.card)
-	key(KEY_ESCAPE)
+	for id in [505,637]:
+		var cam = world.player.get_node("Camera3D")
+		var pos = cam.global_position - cam.global_basis.z * 2
+		live.decor.records["test"] = [id,pos.x,pos.y-.5,pos.z,0]
+		live.decor.mount("test")
+		assert(live.decor.target(cam) == "test")
+		hud.open_furnace(live,"test")
+		assert(hud._furnace and hud._furnace.card)
+		await inspect_card("furnace" if id == 505 else "bloomery", hud._furnace.card)
+		key(KEY_ESCAPE)
+		live.decor.pieces["test"].queue_free()
+		live.decor.pieces.erase("test")
+		live.decor.records.erase("test")
+		await process_frame
 	await process_frame
 	var sheet = preload("res://scripts/character_sheet.gd").new()
 	live.add_child(sheet)

@@ -11,6 +11,18 @@ func run() -> void:
 		var id := int(r.output.id)
 		assert(not rows.has(id), str(id))
 		rows[id] = r
+	for metal in [302, 303, 309, 310]:
+		if rows[metal].station != "bloomery" or not rows[metal].has("source"):
+			print("WORKSHOP_FAIL missing Bloomery guide for ", metal)
+			quit(1)
+			return
+	for tool in [103, 104, 105, 108, 109, 110, 113, 114, 115, 202, 203, 204]:
+		var metals := {}
+		for cost in rows[tool].inputs: metals[cost.id] = cost.count
+		assert(metals.get(309) == 1, "Missing copper fitting: %s" % tool)
+		if tool in [105, 110, 115, 204]: assert(metals.has(304) and metals.get(310) == 1)
+		elif tool in [103, 108, 113, 202]: assert(metals.has(302))
+		else: assert(metals.has(303))
 	if not rows.has(205):
 		print("WORKSHOP_FAIL Bow missing from menu")
 		quit(1)
@@ -137,6 +149,9 @@ func run() -> void:
 		last = reachable.size()
 		for ingredient in kiln.PRODUCTS:
 			if reachable.has_all([505, Blocks.Id.LOG, ingredient]): reachable[kiln.PRODUCTS[ingredient]] = true
+		for ingredient in kiln.METALS:
+			if reachable.has_all([637, ingredient]) and kiln.METAL_FUELS.any(func(f): return reachable.has(f)):
+				reachable[kiln.METALS[ingredient]] = true
 		for id in rows:
 			var r: Dictionary = rows[id]
 			if r.has("source") or (r.has("requires") and not reachable.has(r.requires)): continue
@@ -159,6 +174,36 @@ func run() -> void:
 	panel._filter.text = "ice moon"
 	panel._apply_filter("ice moon")
 	assert(panel._craft_btn.disabled and "Ice" in panel._guide.text)
+	await capture_guide("moon")
+	click(panel._tabs.get_node("Tab_sources"))
+	panel._filter.text = "glass"
+	panel._apply_filter("glass")
+	assert(panel._craft_btn.disabled and "fuel" in panel._guide.text)
+	for term in ["iron ore", "gold ore", "copper ore", "diamond ore", "iron ingot", "gold ingot", "copper ingot", "steel ingot"]:
+		panel._filter.text = term
+		panel._apply_filter(term)
+		assert(panel._is_visible_sel() and panel._craft_btn.disabled, term)
+		var guide := panel._guide.text.to_lower()
+		if "ingot" in term:
+			assert("bloomery" in guide and "coal" in guide and "charcoal" in guide, term)
+			assert(("iron ingot" if "steel" in term else "ore") in guide, term)
+		else:
+			assert("mine" in guide, term)
+		assert(panel._guide.get_visible_line_count() == panel._guide.get_line_count(), term)
+	assert(groups.section(637) == "workshop")
+	click(panel._tabs.get_node("Tab_all"))
+	panel._filter.text = "steel"
+	panel._apply_filter("steel")
+	assert(panel._cards[panel._sel].r.output.id == 310, "Steel should lead to smelting before Flint and Steel")
+	assert(panel._cards[panel._sel].state.text == "Smelt")
+	await capture_guide("steel")
+	print("WORKSHOP56_OK")
+	hud.world = null
+	world.free()
+	await create_timer(0.3).timeout
+	quit()
+
+func capture_guide(prefix: String) -> void:
 	if OS.has_environment("WORKSHOP_VIEW"):
 		for size in [Vector2i(577,360), Vector2i(1280,720), Vector2i(1920,1080)]:
 			root.size = size
@@ -166,15 +211,6 @@ func run() -> void:
 			await RenderingServer.frame_post_draw
 			var image := root.get_texture().get_image()
 			assert(image.get_size() == size)
-			var path := OS.get_environment("WORKSHOP_VIEW").path_join("moon_%d.png" % size.x)
+			var path := OS.get_environment("WORKSHOP_VIEW").path_join("%s_%d.png" % [prefix, size.x])
 			assert(image.save_png(path) == OK)
 			print("CAPTURE_OK ", path)
-	click(panel._tabs.get_node("Tab_sources"))
-	panel._filter.text = "glass"
-	panel._apply_filter("glass")
-	assert(panel._craft_btn.disabled and "fuel" in panel._guide.text)
-	print("WORKSHOP56_OK")
-	hud.world = null
-	world.free()
-	await create_timer(0.3).timeout
-	quit()

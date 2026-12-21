@@ -1,11 +1,16 @@
 extends RefCounted
 
 const Audio = preload("res://scripts/play_audio.gd")
+const Kiln = preload("res://scripts/kiln.gd")
 const CAPACITY := 12
 
 # Loaded containers cannot be removed.
 static func has_contents(live, key: String) -> bool:
-	return live.world._inventory.kilns.has(key) or not live.world._inventory.storage.get(key, []).is_empty()
+	return contents_at(live.world._inventory, key, live.decor.records.get(key, []))
+
+static func contents_at(inv, key: String, record: Array) -> bool:
+	if not inv.storage.get(key, []).is_empty(): return true
+	return inv.kilns.has(key) and Kiln.replacement(inv,key,record).is_empty()
 
 static func hint(live, key: String, use: bool) -> String:
 	var record: Array = live.decor.records.get(key, [])
@@ -20,11 +25,15 @@ static func hint(live, key: String, use: bool) -> String:
 			return "Craft at " + Items.item_name(id)
 		516:
 			return _sleep(live, use)
-		505:
-			var batch=preload('res://scripts/kiln.gd').status(live,key)
+		505, 637:
+			var station := "Bloomery" if id == 637 else "Furnace"
+			var needed := Kiln.replacement(live.world._inventory,key,record)
+			if needed != '': return 'Place a %s here to recover batch' % needed
+			var batch=Kiln.status(live,key)
 			if use and live.world.hud!=null: live.world.hud.open_furnace(live,key)
-			if batch.remaining>0: return 'Furnace - %ds' % ceili(batch.remaining)
-			if batch.output: return 'Collect '+Items.item_name(batch.output)
+			if batch.remaining>0: return '%s - %ds' % [station, ceili(batch.remaining)]
+			if batch.output: return 'Collect %d x %s' % [batch.get('count',1),Items.item_name(batch.output)]
+			if id == 637: return 'Bloomery - Ore or iron ingots + coal or charcoal'
 			return 'Furnace - Charcoal or food + fuel'
 		548, 549, 628, 734:
 			return _cook(live, key, use)

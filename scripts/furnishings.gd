@@ -2,6 +2,7 @@ extends Node3D
 
 const Mechanism=preload('res://scripts/build_mechanisms.gd')
 const Shapes=preload('res://scripts/builder_shapes.gd')
+const Eaves=preload('res://scripts/eave_mount.gd')
 const Gear = preload("res://scripts/frontier_assets.gd")
 const Homes = preload("res://scripts/village_homes.gd")
 const FLOATS = [1092,1093,1094,1099,1149,1170,1180,1181,1182,1188]
@@ -28,15 +29,19 @@ func setup(host, state:Dictionary) -> void:
 	if not state.has('mounts'): state.mounts={}
 	supports_by_key=state.mounts
 
+func placement_mesh(data:Array) -> Mesh:
+	if Eaves.is_side(data): return Eaves.model(int(data[0]))
+	return Gear.model(int(data[0]))
+
 func box_for(data:Array) -> AABB:
-	var mesh:Mesh = Gear.model(int(data[0]))
+	var mesh := placement_mesh(data)
 	var at := Vector3(data[1],data[2],data[3])
 	return Transform3D(Basis(Vector3.UP,float(data[4])),at)*mesh.get_aabb()
 
 func mount(key:String) -> void:
 	var data:Array = records[key]
 	var item := MeshInstance3D.new()
-	item.mesh = Gear.model(int(data[0]))
+	item.mesh = placement_mesh(data)
 	item.position = Vector3(data[1],data[2],data[3])
 	item.rotation.y = data[4]
 	add_child(item)
@@ -97,33 +102,43 @@ func mount(key:String) -> void:
 	preload('res://scripts/candle_fx.gd').mount(item,id)
 	pieces[key] = item
 
+const RoofGables = preload("res://scripts/roof_gables.gd")
+
 func stream(p:Vector3) -> void:
+	var mounted_slate := false
 	for key in records:
 		var data:Array = records[key]
 		var dist := Vector3(data[1],data[2],data[3]).distance_to(p)
 		if dist>88 and pieces.has(key):
 			pieces[key].queue_free()
 			pieces.erase(key)
-		elif dist<76 and not pieces.has(key): mount(key)
+		elif dist<76 and not pieces.has(key):
+			mount(key)
+			if int(data[0]) == RoofGables.SLATE: mounted_slate = true
+	if mounted_slate: RoofGables.sync(self)
 
-func occupied(cell:Vector3i) -> bool:
+func occupied(cell:Vector3i, floor_check:=false) -> bool:
 	var bounds := AABB(Vector3(cell),Vector3.ONE).grow(-.01)
 	for key in pieces:
+		if floor_check and Eaves.is_side(records[key]): continue
 		if bounds.intersects(box_for(records[key]).grow(-.009)): return true
 	return false
 
 func supports(cell:Vector3i) -> bool:
-	return str(cell) in supports_by_key.values() or occupied(cell+Vector3i.UP)
+	return str(cell) in supports_by_key.values() or occupied(cell+Vector3i.UP,true)
 
 func accepts(id:int,face:Vector3i) -> bool:
 	if face==Vector3i.UP: return true
 	if face==Vector3i.DOWN: return id==735
+	if id in Eaves.IDS: return face.length_squared()==1
 	return face.length_squared()==1 and id in [502,503,514,515,523,526,590,594,596,597,608,609,630,732,733]
 
 func plan(id:int,cell:Vector3i,look:Vector3,face:=Vector3i.UP) -> Array:
 	var yaw := snappedf(atan2(-look.x,-look.z),PI*.5)+turns*PI*.5
 	if id in [598,599,600]: yaw+=PI*.5
 	var pos:=Vector3(cell)+Vector3(.5,0,.5)
+	if id in Eaves.IDS and face.y==0:
+		return [id,pos.x,pos.y,pos.z,atan2(face.x,face.z),Eaves.SIDE]
 	var bounds:=Gear.model(id).get_aabb()
 	var center:=bounds.get_center()
 	if id not in [507,516,517,518,519,520,521,524,525,527,528]:
@@ -138,6 +153,9 @@ func plan(id:int,cell:Vector3i,look:Vector3,face:=Vector3i.UP) -> Array:
 func hide_preview() -> void:
 	if ghost: ghost.hide()
 	current_id=-1
+
+func eave_snapped() -> bool:
+	return current_id in Eaves.IDS and last_face.y==0
 
 func preview(id:int,cell:Vector3i,look:Vector3,p:Vector3,face:=Vector3i.UP) -> bool:
 	if id not in IDS or not accepts(id,face) or not Gear.model(id):
@@ -157,8 +175,8 @@ func preview(id:int,cell:Vector3i,look:Vector3,p:Vector3,face:=Vector3i.UP) -> b
 	current_id=id
 	preview_cell=cell
 	preview_yaw=data[4]
-	refresh_at=Time.get_ticks_msec()+80
-	ghost.mesh=Gear.model(id)
+	refresh_at=0 if Eaves.is_side(data) else Time.get_ticks_msec()+80
+	ghost.mesh=placement_mesh(data)
 	ghost.position=Vector3(data[1],data[2],data[3])
 	ghost.rotation.y=data[4]
 	valid=can_place(data,cell,p,face)
@@ -170,7 +188,7 @@ func can_place(data:Array,cell:Vector3i,p:Vector3,face:Vector3i) -> bool:
 	var support:=cell-face
 	var ground:int=world.get_block_world(support.x,support.y,support.z)
 	var afloat:bool=int(data[0]) in FLOATS and ground==Blocks.Id.WATER and face==Vector3i.UP
-	if not afloat and not Blocks.is_solid(ground): return false
+	if ground<0 or (not afloat and not Blocks.is_solid(ground)): return false
 	if records.has(str(cell)): return false
 	var box := box_for(data).grow(-.009)
 	if box.intersects(AABB(p-Vector3(.36,0,.36),Vector3(.72,1.75,.72))): return false
@@ -200,6 +218,7 @@ func place(id:int,cell:Vector3i,look:Vector3,p:Vector3,face:=Vector3i.UP) -> boo
 	if face!=Vector3i.UP: supports_by_key[key]=str(cell-face)
 	records[key] = data
 	mount(key)
+	if id == RoofGables.SLATE: RoofGables.sync(self)
 	return true
 
 func target(cam:Camera3D) -> String:
@@ -225,5 +244,7 @@ func take(key:String) -> bool:
 	pieces[key].queue_free()
 	pieces.erase(key)
 	supports_by_key.erase(key)
+	var was_slate := int(records[key][0]) == RoofGables.SLATE
 	records.erase(key)
+	if was_slate: RoofGables.sync(self)
 	return true

@@ -182,6 +182,9 @@ var _inventory: PlayerInventory = null
 var _drops: Array[ItemDrop] = []
 var _inv_autosave_t := 0.0
 var _inv_loaded := false  # one-shot deferred disk read (first _m9_tick)
+var _build_preview := preload("res://scripts/build_preview.gd").new()
+var _press_item := -1
+var _cancel_contact := false
 var _lmb_held := false                 # real LMB state, fed by _unhandled_input (no "break_block" action exists)
 var _rmb_held := false                 # real RMB state, same source (place = instant on press; swing on either edge)
 
@@ -319,6 +322,9 @@ func _update_fog(day: float, elevation: float, cover: float) -> void:
 
 
 func _process(_dt: float) -> void:
+	# The living HUD composes its interaction line in physics. Keep timed messages first.
+	if _living and _build_preview.prompt != "" and _living.until <= _living.clock:
+		_living.label.text = "    %d gold    " % _inventory.gold + _build_preview.prompt
 	if _weather:
 		_weather.forecast(_day+_time)
 	_tick_daylight(_dt)
@@ -781,6 +787,13 @@ func _m9_tick(delta: float) -> void:
 	# captured()) so an ESC-lost-capture or focus loss can never leave the
 	# fist punching on its own in an uncaptured menu.
 	var defending:bool=_living!=null and _living.guarding
+	if not player.captured() or player.inventory_open or defending:
+		_cancel_world_input()
+	elif _living and _inventory and _press_item >= 0 and _press_item != _inventory.selected_id():
+		# Don't carry a dismantle/mining hold across a change in left-click meaning.
+		if _press_item in _living.decor.IDS or _inventory.selected_id() in _living.decor.IDS:
+			_cancel_world_input()
+	if not _swing.is_swinging(): _cancel_contact = false
 	if _inventory: _swing.configure(_inventory.active_item())
 	if _arm_view: _arm_view.set_guarding(defending)
 	_swing.set_held(_lmb_held and player.captured() and not defending)
@@ -802,22 +815,13 @@ func _m9_tick(delta: float) -> void:
 	var ray: Dictionary = {}
 	if cam9 != null:
 		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true, true)
-	# A tap commits the swing even when released before its contact frame.
-	if _living and _inventory:
-		var builder=_living.decor
-		var piece:=_inventory.selected_id()
-		var aimed:Dictionary=ray
-		if cam9 and piece in builder.FLOATS:
-			aimed=raycast_voxel(cam9.global_position,-cam9.global_basis.z,REACH,true,true,true)
-		if player.captured() and not player.inventory_open and piece in builder.IDS and not aimed.is_empty():
-			builder.preview(piece,aimed.block+aimed.normal,-cam9.global_basis.z,player.global_position-Vector3.UP*.85,aimed.normal)
-		else: builder.hide_preview()
+	_build_preview.update(self, cam9, ray)
 	if held and _dismantle.finished:
 		return
 	if _living and not defending and cam9 and player.captured() and not player.inventory_open and (held or _swing.struck):
 		var reach: float = ray.get("dist", REACH)
 		var piece_hit := _dismantle.aim(_living.decor, cam9, reach)
-		if _living.strike(cam9, piece_hit.get("dist", reach), _swing.struck):
+		if _living.strike(cam9, piece_hit.get("dist", reach), _swing.struck and not _cancel_contact):
 			ray.clear()
 		elif held and piece_hit.has("key"):
 			if _mine_block_id != 0: _mine_cancel()
@@ -2555,19 +2559,19 @@ func _make_torch_entity(pos: Vector3i) -> void:
 	var phase := float(pos.x)*.7 + float(pos.z)*1.3 + float(pos.y)*.37
 	var node := TorchModel.new(false, phase)
 	node.name = "Torch_%d_%d_%d" % [pos.x, pos.y, pos.z]
-	# orientation from neighbors (MC-style): solid below -> floor torch standing
-	# straight up; else a solid horizontal side -> wall torch tilted 45 deg out
-	# from that wall; else default upright.
-	var center := Vector3(pos.x + 0.5, pos.y, pos.z + 0.5)
-	node.position = center
+	node.transform = _torch_pose(pos)
+	node.animate(_torch_flicker_t, node.basis)
+	root.add_child(node)
+	_torch_entities[pos] = node
+
+
+func _torch_pose(pos: Vector3i) -> Transform3D:
+	var center := Vector3(pos) + Vector3(.5, 0, .5)
 	if not Blocks.is_solid(get_block_world(pos.x, pos.y - 1, pos.z)):
 		var n := _torch_wall_normal(pos)
 		if n != Vector3i.ZERO:
-			node.rotation = _torch_wall_rot(n)
-			node.position = center + Vector3(n) * .5 + Vector3.UP * .12
-			node.animate(_torch_flicker_t, node.basis)
-	root.add_child(node)
-	_torch_entities[pos] = node
+			return Transform3D(Basis.from_euler(_torch_wall_rot(n)), center + Vector3(n) * .5 + Vector3.UP * .12)
+	return Transform3D(Basis.IDENTITY, center)
 
 
 func _torch_wall_normal(pos: Vector3i) -> Vector3i:
@@ -2789,6 +2793,29 @@ func _build_environment() -> void:
 
 # ---- interactive controls (M2 gate 3 keyboard bindings, now world-aware) ---
 
+func _cancel_world_input() -> void:
+	_press_item = -1
+	_lmb_held = false
+	_rmb_held = false
+	_mine_cancel()
+	_dismantle.reset()
+	_swing.set_held(false)
+	_cancel_contact = _swing.is_swinging()
+	_build_preview.clear(self)
+
+
+func _rotate_preview() -> bool:
+	if not _living or not _inventory or _inventory.selected_id() not in _living.decor.IDS:
+		return false
+	var cam := player.get_node("Camera3D") as Camera3D
+	var ray := raycast_voxel(cam.global_position, -cam.global_basis.z, REACH, true, true)
+	_build_preview.update(self, cam, ray)
+	if not _build_preview.rotatable: return false
+	_living.decor.turns = (_living.decor.turns + 1) % 4
+	_build_preview.update(self, cam, ray)
+	return true
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if scripted_drive or player == null:
 		return
@@ -2806,18 +2833,18 @@ func _unhandled_input(event: InputEvent) -> void:
 		# authoritative (headless dummy server never reports engine CAPTURED).
 		# M6e-TRACE: fires on EVERY click, both capture states (MUST stay unconditional)
 		print("M6E_CLICK btn=%d captured=%s engine_cap=%s" % [event.button_index, str(player.captured()), str(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)])
-		# M9-FIX v3 (orchestrator 11-20): feed real mouse state to _m9_tick.
-		# player.captured() is the INTENT flag: false after ESC until the
-		# first click re-arms it (player.gd) — so gating held-flags on it IS
-		# the M4 first-click law (re-arm click never arms held-mining).
-		if player.captured():
-			if event.button_index == MOUSE_BUTTON_LEFT:
-				_lmb_held = true
-				_swing.set_held(true)
-			elif event.button_index == MOUSE_BUTTON_RIGHT:
-				_rmb_held = true
-		if not player.captured():
-			return
+		if not player.captured() or player.inventory_open: return
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if _living and _living.guarding: return
+			if not event.shift_pressed and _rotate_preview():
+				get_viewport().set_input_as_handled()
+				return
+			_press_item = _inventory.selected_id() if _inventory else -1
+			_lmb_held = true
+			_swing.set_held(true)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			if _living and _living.guarding: return
+			_rmb_held = true
 		# ---- M10 (solo-run forensics 11-20 22:11): wheel + hotbar keys +
 		# creative toggle act on PRESS (Minecraft idiom). They were dead
 		# code under the release branch's elif: that chain only evaluates
@@ -2905,6 +2932,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		# button for pressed events — ignoring this left _lmb_held stuck on
 		# forever, turning every later aim() into a look-drag.
 		if event.button_index == MOUSE_BUTTON_LEFT or (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			_press_item = -1
 			_lmb_held = false
 			_mine_cancel()
 			_dismantle.reset()
@@ -2927,9 +2955,7 @@ func _unhandled_input(event: InputEvent) -> void:
 		if event.keycode >= KEY_1 and event.keycode <= KEY_9:
 			_inventory.select_slot(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
-		elif event.keycode==Bindings.key('rotate') and _living and player.captured() and _inventory.selected_id() in _living.decor.IDS:
-			_living.decor.turns=(_living.decor.turns+1)%4
-			_living.say('Rotation   %d°'%(_living.decor.turns*90))
+		elif event.keycode == Bindings.key("rotate") and _rotate_preview():
 			get_viewport().set_input_as_handled()
 		elif event.keycode == Bindings.key("creative"):
 			_inventory.set_creative(not _inventory.is_creative())
@@ -2966,6 +2992,25 @@ func _eye_pos() -> Vector3:
 	return Vector3.ZERO  # no player node
 
 
+func _build_cell(id: int, block: Vector3i, normal: Vector3i) -> Vector3i:
+	if id == Blocks.Id.SAPLING and get_block_world(block.x, block.y, block.z) == Blocks.Id.GRASS_TUFT:
+		return block
+	return block + normal
+
+
+# Shared by the preview and the fresh ray on right-click. No inventory or world writes.
+func _can_build_cell(id: int, cell: Vector3i) -> bool:
+	if cell.y <= 0 or cell.y >= CHUNKS_Y * 16 or _torch_cells.has(cell): return false
+	if _living and _living.decor.occupied(cell): return false
+	var target := get_block_world(cell.x, cell.y, cell.z)
+	if Items.place_entity(id) == "torch":
+		return target == Blocks.Id.AIR and _torch_supported(cell)
+	if id <= 0 or id >= Blocks.COUNT or _intersects_player(cell): return false
+	if id == Blocks.Id.SAPLING:
+		return target in [Blocks.Id.AIR, Blocks.Id.GRASS_TUFT] and _soil(cell)
+	return target == Blocks.Id.AIR or (target == Blocks.Id.WATER and Blocks.is_solid(id))
+
+
 func _apply_ray_edit(new_id: int) -> void:
 	var cam := player.get_node("Camera3D") as Camera3D
 	if cam == null:
@@ -2988,35 +3033,16 @@ func _apply_ray_edit(new_id: int) -> void:
 		edit_block(b.x, b.y, b.z, Blocks.Id.AIR)
 	else:
 		var n: Vector3i = hit["normal"]
-		var t := b + n
+		if _inventory and _build_preview.actor_in_front(self, cam, hit.dist): return
+		var t := _build_cell(new_id, b, n)
 		if _living and new_id in _living.decor.IDS:
 			if _living.decor.place(new_id,t,-cam.global_basis.z,player.global_position-Vector3.UP*.85,n):
 				preload("res://scripts/play_audio.gd").emit(self, "mining.placement")
 				_living.save()
-			else: _living.say("Choose a clear, level floor")
+			else: _living.say("Choose a clear, supported space")
 			return
-		if _living and _living.decor.occupied(t): return
-		# Plant directly in a tuft rather than trying to stack above it.
-		if new_id == Blocks.Id.SAPLING and get_block_world(b.x,b.y,b.z) == Blocks.Id.GRASS_TUFT:
-			t = b
-		# M13l-G: "placeable" items (torch, props.place.entity) spawn an
-		# ENTITY, never a voxel. Walkable: the player-capsule check that
-		# governs blocks does not apply; support + occupancy do.
-		var ent := Items.place_entity(new_id)
-		if ent != "":
-			if ent != "torch":
-				print("M13LG_PLACE denied unknown_entity=%s id=%d" % [ent, new_id])
-				return
-			if get_block_world(t.x, t.y, t.z) != Blocks.Id.AIR:
-				print("M6E_CLICK PLACE_BLOCKED occupied t=%s" % str(t))
-				return
-			if _torch_cells.has(t):
-				print("M13LG_PLACE blocked torch_exists t=%s" % str(t))
-				return
-			if not _torch_supported(t):
-				print("M13LG_PLACE blocked no_support t=%s" % str(t))
-				return
-			# Consume BEFORE spawning (creative consume = no-op true, pinned).
+		if not _can_build_cell(new_id, t): return
+		if Items.place_entity(new_id) == "torch":
 			if _inventory != null and not _inventory.consume_place(new_id):
 				print("M10_PLACE denied id=%d (no item)" % new_id)
 				return
@@ -3025,26 +3051,10 @@ func _apply_ray_edit(new_id: int) -> void:
 			print("M13LG_PLACE ok torch=(%d,%d,%d) item=%d left=%d" % [
 				t.x, t.y, t.z, new_id, _inventory.count_of(new_id) if _inventory != null else -1])
 			return
-		var target := get_block_world(t.x,t.y,t.z)
-		var dam := target == Blocks.Id.WATER and new_id > 0 and new_id < Blocks.COUNT and Blocks.is_solid(new_id)
-		if target != Blocks.Id.AIR and not dam and not (new_id == Blocks.Id.SAPLING and target == Blocks.Id.GRASS_TUFT):
-			print("M6E_CLICK PLACE_BLOCKED occupied t=%s" % str(t))
-			return
-		if _intersects_player(t):
-			print("M6E_CLICK PLACE_BLOCKED capsule t=%s" % str(t))
-			return
-		# M10 GATE (root-cause fix, not undo-band-aid): only world blocks
-		# may hit edit_block — invalid ids (empty hand=0, creative sentinel
-		# -999) never enter the voxel grid (M10 hotfix 11-21: sapling=8 is a
-		# real block now, COUNT=9, so it passes this gate and places), and
-		# the pre-place check also means a denied place can never spawn the
-		# undo's ghost drop entity.
-		if _inventory != null and (new_id <= 0 or new_id >= Blocks.COUNT):
-			print("M10_PLACE denied id=%d (item-only / empty hand)" % new_id)
-			return
-		if new_id == Blocks.Id.SAPLING and (not _soil(t) or _torch_cells.has(t)): return
+		var target := get_block_world(t.x, t.y, t.z)
 		var prior_flow: int = _flow.levels.get(t, -1)
 		edit_block(t.x, t.y, t.z, new_id)
+		if get_block_world(t.x, t.y, t.z) != new_id: return
 		# M10: consume AFTER the edit lands (blocked paths never consume).
 		# Creative consume_place = always-true, no decrement (pinned rule).
 		if _inventory != null:
@@ -3283,6 +3293,8 @@ static func _flat_sky() -> Sky:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_cancel_world_input()
 
 	if not streaming:
 		return

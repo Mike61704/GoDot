@@ -1012,9 +1012,9 @@ func body_bounds(a:Dictionary,local:=false) -> AABB:
 		bounds=box if not bounds.has_volume() else bounds.merge(box)
 	return bounds if local else bounds.grow(.18)
 
-func strike(cam:Camera3D,reach:float,struck:bool) -> bool:
+func strike(cam:Camera3D,reach:float,struck:bool,placement_probe:bool=false) -> bool:
 	var id:int = world._inventory.active_item()
-	var best := minf(16 if id in [205,571] else 4,reach)
+	var best := reach if placement_probe and not struck else minf(16 if id in [205,571] else 4,reach)
 	var picked := {}
 	var eye := cam.global_position
 	var dir := -cam.global_basis.z

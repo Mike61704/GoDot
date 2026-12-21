@@ -48,6 +48,15 @@ static func resident(live,a:Dictionary,dt:float) -> bool:
 		preload('res://scripts/social57.gd').tick(live,a,dt)
 		return true
 	var t:float = live.world._time
+	if live.ShopShift.keeper(a):
+		if live.alarms.get(a.village,0) > live.clock or not _loaded(live,a.node.position):
+			_release(a)
+			live.ShopShift.stop(a)
+			return true
+		if a.group == 'citizen':
+			live.ShopShift.city_tick(live,a,dt)
+			return true
+		if live.ShopShift.duty(t): return _release(a)
 	if a.group == 'town':
 		# Leave shift(), the concert, sleep and the dedicated doorway route intact.
 		if a.kind in ['guard','bard'] or a.routine != 'work' or a.sleeping or a.has('route'):
@@ -100,7 +109,13 @@ static func resident(live,a:Dictionary,dt:float) -> bool:
 	a.activity = LABEL[a.agenda]
 	if a.group == 'citizen': a.node.task = (1 if a.agenda == 'meal' else a.job) if arrived and a.agenda in ['work','meal'] else -1
 	if arrived and plan.has('peer'):
-		var delta:Vector3 = live.actors[plan.peer].node.position - a.node.position
+		var shop:Dictionary = live.actors[plan.peer]
+		var delta:Vector3 = shop.node.position - a.node.position
+		if a.agenda in ['market','errand'] and not plan.has('served') and delta.length()<3.25:
+			if live.ShopShift.keeper(shop) and live.ShopShift.available(live,shop):
+				shop.customer = a.key
+				shop.customer_until = live.clock+3
+				plan.served = true
 		a.node.rotation.y = lerp_angle(a.node.rotation.y,atan2(delta.x,delta.z),minf(1,dt*6))
 	return true
 

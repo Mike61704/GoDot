@@ -1,4 +1,11 @@
 id,phase,type,target_seconds,trigger,prompt,status
+vault.candles571,5.7.1,ambience,,Dungeon candles and candelabras,Flickering wax flames stay quiet so footsteps and enemy warnings carry,intentional silence
+rain.shelter571,5.7.1,ambience,,Rain above shelter,Keep outdoor rain audible while sheltered without extra impact layers,reuse
+guard.defense571,5.7.1,effect,,Guards engage a hostile,Reuse weapon cues with readable strike motion,reuse
+street571,5.7.1,dialogue,,Distinct nearby conversational pairs,Reuse lane57 takes with priority for direct player speech and alarms; caption the foreground exchange,reuse
+shop571,5.7.1,effect,,Staff at work,Retain role-specific work cues; shelf and service gestures do not play an inventory transaction,reuse
+stag571,5.7.1,effect,,Red Stag service,Reuse inn dining sounds and real conversation beats; no repeating crowd bed,reuse
+reaction571,5.7.1,gesture,,Brief amused response or idle gesture,Keep gestures silent under dialogue so punchlines remain audible,intentional silence
 voice.court.lane57,5.7,dialogue,,Nearby conversation or direct talk,208 personal responses and 150 street turns keyed by subtitle; yield to alarms and direct speech,listening pending
 voice.court.young,5.7,dialogue,,Child greeting,Two processed existing performances instead of adult villager cues,listening pending
 bard57,5.7,music,,Lute performance,Positional changing melody with fretted chords and plucked accompaniment,listening pending

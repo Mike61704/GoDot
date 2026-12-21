@@ -245,6 +245,11 @@ func add_actor(key:String,group:String,kind:String,p:Vector3,minimum:=1) -> void
 		"goal":p,"phase":float(key.hash()%17),"timer":0.0,"attack":0.0,
 		"hp":9,"max_hp":9,"hit":0.0}
 	Threat.setup(actors[key],level,gen._seed,minimum,stats.Strength)
+	# The watch can intercept hostile spells on the way to civilians.
+	if group in ['town','citizen'] and kind in ['guard','knight','hunter']:
+		var endurance:int = {'guard':36,'knight':48,'hunter':24}[kind]
+		actors[key].max_hp=endurance
+		actors[key].hp=endurance
 
 func remove_actor(key:String) -> void:
 	actors[key].node.queue_free()
@@ -551,6 +556,7 @@ func populate(p:Vector3) -> void:
 	for key in farms.keys():
 		var farm:Node3D = farms[key]
 		if farm.position.distance_to(p)>96:
+			Life.Stag.unload(self,key)
 			homes[key].queue_free()
 			homes.erase(key)
 			farm.queue_free()
@@ -600,6 +606,7 @@ func populate(p:Vector3) -> void:
 					actors[id].sleeping = false
 			add_actor(key+"dog","animal","dog",base+Vector3(-11,0,2))
 			add_actor(key+"chicken","animal","chicken",base+Vector3(-12,0,4))
+			Life.inn(self,key,base)
 			if homes[key].modern: Life.populate(self,key,base,false)
 			else: Life.Social.populate(self,key,base,false)
 		var chest := base+Vector3(54,-9,0)
@@ -613,6 +620,7 @@ func populate(p:Vector3) -> void:
 				damage(5,"Spike trap")
 				save()
 
+const ShopShift = preload("res://scripts/shop_shift.gd")
 const Street = preload("res://scripts/guild_street.gd")
 const TASKS = ["Hammering","Serving","Weighing goods","Baking","Leading prayers","Feeding animals","Standing watch","Brewing"]
 const STATIONS = [Vector3(-.55,0,.2),Vector3(0,0,-.75),Vector3(0,0,-.85),Vector3(-.77,0,.4),
@@ -622,6 +630,7 @@ func shift(a:Dictionary,dt:float,t:float) -> bool:
 	var i := Street.JOBS.find(a.kind)
 	if i<0: return false
 	var duty := (t>.50 and t<.74) if i==6 else (t>.30 and t<.57)
+	if ShopShift.keeper(a): duty = ShopShift.duty(t)
 	if not a.has("route"):
 		if not duty or a.routine!="work": return false
 		var lot := Street.center(i)
@@ -632,6 +641,7 @@ func shift(a:Dictionary,dt:float,t:float) -> bool:
 		a.step = 0
 		a.back = false
 	if not duty and not a.back:
+		if ShopShift.keeper(a): ShopShift.stop(a)
 		a.tending=false
 		a.erase('next_round')
 		a.back = true
@@ -639,6 +649,9 @@ func shift(a:Dictionary,dt:float,t:float) -> bool:
 		a.node.task = -1
 		a.node.rotation.z = 0
 	a.goal = a.square+a.route[a.step]
+	if not a.back and a.step==a.route.size()-1 and ShopShift.keeper(a):
+		ShopShift.work(self,a,dt)
+		return true
 	if not a.back and a.get('tending',false):
 		Life.tend(self,a,dt,i)
 		return true
@@ -698,13 +711,14 @@ func respond(a:Dictionary,dt:float) -> void:
 const Agendas = preload('res://scripts/agendas.gd')
 
 func resident(a:Dictionary,dt:float) -> void:
+	if a.has("stag"):
+		Life.Stag.tick(self,a,dt)
+		return
 	if Agendas.resident(self,a,dt): return
 	if a.group=='citizen':
 		Life.tick(self,a,dt)
 		return
-	if a.kind=="guard" and alarms.get(a.village,0)>clock:
-		respond(a,dt)
-		return
+	if a.kind=="guard" and Life.defend(self,a,dt): return
 	if not homes.has(a.village): return
 	var village:Homes = homes[a.village]
 	var t:float = world._time
@@ -740,11 +754,6 @@ func resident(a:Dictionary,dt:float) -> void:
 		"return": target = Vector3(pos.x,pos.y,a.square.z)
 		"work":
 			if guard:
-				var threat := nearest(a,["enemy"],22)
-				if not threat.is_empty():
-					hunt(a,threat)
-					if pos.distance_to(a.goal)>=1.6 or not unobstructed(pos+Vector3.UP,a.goal+Vector3.UP): walk(a,dt,4)
-					return
 				target = a.square+Vector3(18*sin(t*TAU*5),0,0)
 			elif t>.59 and t<.76 and a.kind in CONCERT:
 				target=a.square+CONCERT[a.kind]
@@ -797,7 +806,6 @@ func sync_packs(p:Vector3) -> void:
 			add_child(pack_nodes[i])
 
 func interact(p:Vector3,use:bool) -> String:
-	if use and not street.pair.is_empty(): street.stop(clock)
 	var rune:String=vaults.hint(self,p,use)
 	if rune!="": return rune
 	var packs:Array=world._inventory.packs
@@ -856,7 +864,10 @@ func interact(p:Vector3,use:bool) -> String:
 	for a in actors.values():
 		if a.group not in ["town","loot","citizen"] or a.get("sleeping",false) or not a.node.visible: continue
 		var d:float = p.distance_to(a.node.position)
-		if d<best and a.group=='citizen' and not unobstructed(p+Vector3.UP*.55,a.node.position+Vector3.UP): continue
+		if d<3.3 and a.get('stag')=='tap' and Life.Stag.at_bar(a,p) and unobstructed(p+Vector3.UP*1.55,a.node.position+Vector3.UP*1.5):
+			chosen = a
+			break
+		if d<best and a.group in ['citizen','town'] and not unobstructed(p+Vector3.UP*.55,a.node.position+Vector3.UP*1.35): continue
 		if d<best:
 			best = d
 			chosen = a
@@ -878,21 +889,29 @@ func interact(p:Vector3,use:bool) -> String:
 			else: say("Inventory full")
 		return bind+"   Open the reliquary"
 	if alarms.get(chosen.village,0)>clock: return "Guards alerted — trading suspended"
-	if chosen.group=='citizen':
+	if use and not street.pair.is_empty(): street.stop(clock)
+	var staff:bool = chosen.has('stag') and chosen.kind=='innkeeper'
+	var keeper := ShopShift.keeper(chosen)
+	if keeper and not ShopShift.available(self,chosen):
+		if use: preload('res://scripts/court_dialogue.gd').talk(self,chosen)
+		return bind+'   Talk to '+chosen.kind.capitalize()+' · Shop hours 8 am–4 pm'
+	if chosen.group=='citizen' and not staff and not keeper:
 		if use and not Agendas.talk(self,chosen):
 			preload('res://scripts/court_dialogue.gd').talk(self,chosen)
 		var role := preload('res://scripts/court_dialogue.gd').display_role(chosen)
 		var activity:String = '' if chosen.activity==chosen.title else ' · '+chosen.activity
 		return bind+'   Talk to '+role+activity
-	var title:String = chosen.kind.capitalize()
-	if chosen.has('agenda'): title += ' · '+chosen.activity
+	var title:String = chosen.title if staff else chosen.kind.capitalize()
+	if chosen.has('shop_label'): title += ' · '+chosen.shop_label
+	elif chosen.has('agenda'): title += ' · '+chosen.activity
 	elif chosen.node.task>=0: title += " · "+TASKS[chosen.node.task]
 	if use and Input.is_key_pressed(KEY_SHIFT):
 		preload('res://scripts/court_dialogue.gd').talk(self,chosen)
 	elif use:
 		var panel := Market.new()
 		add_child(panel)
-		panel.show_shop(self,chosen)
+		# The Red Stag trades from one stock ledger, even across shifts.
+		panel.show_shop(self,{"kind":"innkeeper","key":chosen.village+"innkeeper"} if staff else chosen)
 		var voice_pos:Vector3=chosen.node.position+Vector3.UP
 		Audio.emit(field,'voice.'+chosen.kind+'.greet',voice_pos,10)
 		panel.tree_exiting.connect(func():
@@ -1015,6 +1034,7 @@ func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 		var fall:='animal.small_fall' if a.kind in ['rabbit','chicken','robin'] else 'animal.fall'
 		Audio.emit(field,fall if amount>=a.hp else a.kind+'.injury',at,.75)
 	elif a.group in ['enemy','boss']:
+		if by_player: a.guard_assist=true
 		if amount>=a.hp:Audio.emit(field,a.sound+'.death',at)
 		elif by_player and Audio.random.randf()<.35:Audio.emit(field,'voice.'+a.sound+'.hurt',at,9)
 		else:Audio.emit(field,a.sound+'.hurt',at,.55)
@@ -1084,19 +1104,26 @@ func contact(a:Dictionary,target:String) -> bool:
 	a.erase("aim")
 	return true
 
-func hunt(a:Dictionary,target:Dictionary) -> void:
+func hunt(a:Dictionary,target:Dictionary,force:=4) -> void:
+	if a.group in ['town','citizen'] and target.group not in ['enemy','boss']: return
 	a.goal = target.node.position
 	if a.node.position.distance_to(a.goal)<1.6 and clock>=a.attack and unobstructed(a.node.position+Vector3.UP,a.goal+Vector3.UP):
 		if a.group in ['town','citizen']:
 			if not contact(a,target.key): return
 			Audio.emit(field,"combat.blade",a.node.position+Vector3.UP,.45)
-		hit(target,4)
-		a.attack = clock+1
+			Life.guard_hit(self,target,force)
+			a.attack = clock+.8
+		else:
+			hit(target,4)
+			a.attack = clock+1
 
 # Cache the mesh references, not the pose: limbs, turning and sleeping change the bounds.
 func body_bounds(a:Dictionary,local:=false) -> AABB:
 	if not a.has("parts"):
-		a.parts=a.node.find_children("*","MeshInstance3D",true,false)
+		a.parts=[]
+		for mesh in a.node.find_children("*","MeshInstance3D",true,false):
+			if not mesh.has_meta(&"exclude_from_body_bounds"):
+				a.parts.append(mesh)
 	var bounds:=AABB()
 	for part:MeshInstance3D in a.parts:
 		if not part.is_visible_in_tree() or not part.mesh: continue

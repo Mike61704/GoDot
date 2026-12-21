@@ -70,12 +70,16 @@ static func display_role(a:Dictionary) -> String:
 	if a.has('household') and a.title!='Child': return 'Parent' if a.seat%2==0 else 'Neighbor'
 	return a.title
 
+static func voice_bank(role:String)->String:
+	if role in ['Server','Bartender']: return 'Innkeeper'
+	return 'Traveler' if role=='Patron' else role
+
 static func talk(live,a):
 	if live.clock<a.get('talk_after',0): return
 	if Audio.speaker and is_instance_valid(Audio.speaker.get_ref()): return
 	var role := display_role(a)
 	var recorded:Array=LINES.get(role,[])
-	var extra:Array=More.lines(role)
+	var extra:Array=More.lines(voice_bank(role))
 	if extra.is_empty(): extra=More.lines('Villager')
 	var count:int=recorded.size()+extra.size()
 	var start:int=0 if role=='King' else posmod(a.key.hash()+live.world._day,count)

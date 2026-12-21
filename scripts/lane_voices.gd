@@ -362,6 +362,6 @@ const INDEX = {
 	"Stay by me. We'll walk back together.": 357
 }
 
-static func speak(live,actor,line:String):
+static func speak(live,actor,line:String,street:=false):
 	if not INDEX.has(line): return null
-	return Audio.emit(live.field,'voice.court.lane57.'+str(INDEX[line]),actor.node.position+Vector3.UP,.4)
+	return Audio.emit(live.field,'voice.court.lane57.'+str(INDEX[line]),actor.node.position+Vector3.UP,.4,street)

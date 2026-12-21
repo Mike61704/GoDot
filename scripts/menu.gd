@@ -703,7 +703,19 @@ func _build_settings() -> void:
 	_add_toggle_row("FogToggle", "Dynamic fog", "graphics/fog")
 	_add_slider_row("FogDensitySlider", "Fog density:", "graphics/fog_density",
 		0.0002, FOG_DENS_MAX, FOG_DENS_STEP)
-	_add_toggle_row("SkyToggle", "Procedural sky", "graphics/sky")
+	var lighting := HBoxContainer.new()
+	settings_panel.add_child(lighting)
+	for option in [["SkyToggle","Procedural sky","graphics/sky"],
+		["LightingToggle","Enhanced lighting","graphics/enhanced_lighting"],
+		["ShaftsToggle","Volumetric rays","graphics/shafts"],
+		["RaysToggle","Water reflections","graphics/ray_reflections"]]:
+		_add_toggle_row(option[0],option[1],option[2])
+		var toggle:CheckBox = _rows[option[2]][0]
+		toggle.reparent(lighting,false)
+		if option[0]!='SkyToggle':
+			toggle.tooltip_text = "Forward+ only. Takes effect when entering a world."
+			if option[0]=='RaysToggle': toggle.tooltip_text = "Screen-space ray tracing on water. "+toggle.tooltip_text
+			toggle.disabled = RenderingServer.get_current_rendering_method()!='forward_plus' and DisplayServer.get_name()!='headless'
 	_add_slider_row("DayLengthSlider", "Day/night cycle:", "graphics/day_length",
 		60.0, 1800.0, 30.0)
 	_add_slider_row("CaveDarknessSlider", "Cave darkness:", "graphics/cave_darkness",

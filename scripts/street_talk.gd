@@ -1,16 +1,40 @@
 extends RefCounted
-# One conversation within earshot. Keep only keys across streaming boundaries.
+# Street voices belong to their own exchanges. Audio.speaker is reserved for
+# direct dialogue and warnings. Never hold streamed actor nodes between ticks.
 const Audio=preload('res://scripts/play_audio.gd')
 const Lines=preload('res://scripts/town_lines57.gd')
+const Lane=preload('res://scripts/lane_voices.gd')
+
+class Chat:
+	var pair:=[]
+	var words:=[]
+	var beat:=0
+	var who:=''
+	var own:WeakRef
+	var next:=0.0
+	var lost_since:=-1.0
+	var reacted:=false
+
+	func sound(): return own.get_ref() if own else null
+
+var chats:Array[Chat]=[]
+var front:=Chat.new()
 var caption:Label
-var who:=''
-var pair:=[]
-var words:=[]
-var beat:=0
-var next:=0.0
-var scan:=0.0
 var rolls:={}
-var own:WeakRef
+var scan:=0.0
+var laugh_after:=0.0
+var next:=0.0
+# Existing interaction and caption callers see the foreground exchange.
+var pair:Array:
+	get: return front.pair
+var words:Array:
+	get: return front.words
+var beat:int:
+	get: return front.beat
+var who:String:
+	get: return front.who
+var own:WeakRef:
+	get: return front.own
 
 func setup(canvas):
 	caption=Label.new()
@@ -29,19 +53,33 @@ func setup(canvas):
 	caption.add_theme_stylebox_override('normal',box)
 	caption.hide()
 
+func _drop(chat:Chat,now):
+	var source=chat.sound()
+	if is_instance_valid(source):
+		source.stop()
+		source.remove_from_group('street_voice')
+		source.remove_from_group('field_sound')
+		source.queue_free()
+	chats.erase(chat)
+	next=now+4.0
+	if chats.is_empty():
+		front=Chat.new()
+		caption.hide()
+
 func stop(now):
-	if own and is_instance_valid(own.get_ref()):
-		own.get_ref().stop()
-		own.get_ref().queue_free()
-	if own and Audio.speaker==own: Audio.speaker=null
-	own=null
-	pair.clear()
-	who=''
-	caption.hide()
+	for chat in chats.duplicate(): _drop(chat,now)
 	next=now+4.0
 
+func _available(live,a)->bool:
+	return (a.group in ['town','citizen'] and is_instance_valid(a.node)
+		and not a.node.is_queued_for_deletion()
+		and live.alarms.get(a.village,0)<=live.clock and a.get('talk_after',0)<=live.clock)
+
+func _awake(a)->bool:
+	return a.node.visible and not a.get('sleeping',false)
+
 func close_enough(live,a,p)->bool:
-	return a.group in ['town','citizen'] and a.node.visible and not a.get('sleeping',false) and a.node.position.distance_squared_to(p)<90 and live.alarms.get(a.village,0)<=live.clock and a.get('talk_after',0)<=live.clock
+	return _available(live,a) and _awake(a) and a.node.position.distance_squared_to(p)<90
 
 func audible(live,a,p)->bool:
 	return live.unobstructed(p+Vector3.UP*1.45,a.node.position+Vector3.UP)
@@ -59,8 +97,11 @@ func topic(a,b)->String:
 	return 'work' if a.group=='town' or b.group=='town' else 'friends'
 
 func begin(live,p):
+	if chats.size()>=2:return
+	var chat:=Chat.new()
 	var nearby=[]
 	for a in live.actors.values():
+		if not chats.is_empty() and a.key in chats[0].pair: continue
 		if close_enough(live,a,p) and audible(live,a,p): nearby.append(a)
 	var best:=INF
 	for a in nearby:
@@ -72,47 +113,103 @@ func begin(live,p):
 			if a.get('social_partner')==b.key: score-=10
 			if a.get('last_chat',-60)+25>live.clock: score+=15
 			if score<best and live.unobstructed(a.node.position+Vector3.UP,b.node.position+Vector3.UP):
-				pair=[a.key,b.key]
+				chat.pair=[a.key,b.key]
 				best=score
-	if pair.is_empty(): return
+	if chat.pair.is_empty(): return
 	# Keep family voices on the same side of paired exchanges as direct talk.
-	if role(live.actors[pair[0]])=='Neighbor' or role(live.actors[pair[1]])=='Parent': pair.reverse()
-	var first=live.actors[pair[0]]
-	var second=live.actors[pair[1]]
+	if role(live.actors[chat.pair[0]])=='Neighbor' or role(live.actors[chat.pair[1]])=='Parent': chat.pair.reverse()
+	var first=live.actors[chat.pair[0]]
+	var second=live.actors[chat.pair[1]]
 	var subject:=topic(first,second)
 	var roll:int=rolls.get(subject,posmod(first.key.hash(),100))
 	rolls[subject]=roll+1
-	words=Lines.exchange(role(first),role(second),subject,roll)
-	beat=0
+	chat.words=Lines.exchange(role(first),role(second),subject,roll)
+	chats.append(chat)
 	first.last_chat=live.clock
 	second.last_chat=live.clock
+	if chats.size()==1:front=chat
+
+func _advance(live,chat:Chat,p):
+	var a=live.actors[chat.pair[0]]
+	var b=live.actors[chat.pair[1]]
+	# Let a take finish even when the simulation clock outruns the mixer.
+	if is_instance_valid(chat.sound()):return
+	# A silent visual response to selected final jokes, never an extra voice.
+	if chat.beat==3 and not chat.reacted and (chat.own or live.clock>=chat.next):
+		chat.reacted=true
+		if (_awake(a) and _awake(b) and live.clock>=laugh_after and Lane.INDEX.get(chat.words.back()) in [210,213,219,228,255,270,273,276,303,309,327,330]
+			and a.node.position.distance_to(b.node.position)<=4.5 and live.unobstructed(a.node.position+Vector3.UP,b.node.position+Vector3.UP)):
+			b.react_until=live.clock+1.2
+			b.reaction='laugh'
+			laugh_after=live.clock+28
+	if live.clock<chat.next:return
+	if chat.beat>=chat.words.size():
+		_drop(chat,live.clock)
+		return
+	if not _in_contact(live,a,b,p):
+		if chat.lost_since<0:chat.lost_since=live.clock
+		if live.clock-chat.lost_since>1.25:_drop(chat,live.clock)
+		return
+	chat.lost_since=-1
+	chat.who=chat.pair[chat.beat%2]
+	var line:String=chat.words[chat.beat]
+	var sound=Lane.speak(live,live.actors[chat.who],line,true)
+	chat.next=live.clock+clampf(line.length()*.062,2.6,4.8)
+	chat.own=weakref(sound) if sound else null
+	if sound:
+		chat.next=maxf(chat.next,live.clock+sound.stream.get_length()+.28)
+	chat.beat+=1
 
 func tick(live,p:Vector3,blocked:bool):
-	if blocked or live.until>live.clock or (Audio.speaker and Audio.speaker!=own and is_instance_valid(Audio.speaker.get_ref())):
-		if not pair.is_empty(): stop(live.clock)
+	if blocked or (Audio.speaker and is_instance_valid(Audio.speaker.get_ref())):
+		if not chats.is_empty():stop(live.clock)
 		return
-	for key in pair:
-		if not live.actors.has(key) or not close_enough(live,live.actors[key],p):
-			stop(live.clock)
-			return
-	if live.clock<scan:return
+	var changed:=false
+	for chat in chats.duplicate():
+		for key in chat.pair:
+			if not live.actors.has(key) or not _available(live,live.actors[key]):
+				_drop(chat,live.clock)
+				changed=true
+				break
+	if live.clock<scan and not changed:return
 	scan=live.clock+.25
-	if not pair.is_empty():
-		var a=live.actors[pair[0]]
-		var b=live.actors[pair[1]]
-		if a.node.position.distance_to(b.node.position)>4.5 or not audible(live,a,p) or not audible(live,b,p):
-			stop(live.clock)
-			return
-	if live.clock<next or (own and is_instance_valid(own.get_ref())):return
-	if pair.is_empty():
-		scan=live.clock+.85
+	if chats.size()<2 and live.clock>=next and live.until<=live.clock:
 		begin(live,p)
-		if pair.is_empty():return
-	if beat>=words.size():
-		stop(live.clock)
-		return
-	who=pair[beat%2]
-	var actor=live.actors[who]
+		next=live.clock+.9
+	for chat in chats.duplicate():_advance(live,chat,p)
+	if chats.is_empty():return
+	var best:=INF
+	var selected:Chat
+	for chat in chats:
+		if chat.beat==0 or chat.lost_since>=0:continue
+		var source=chat.sound()
+		# A null owner means text-only; an expired weak reference means a finished take.
+		if chat.own and (not is_instance_valid(source) or not source.playing):continue
+		var actor=live.actors[chat.who]
+		var pos:Vector3=actor.node.position
+		if source and _awake(actor):source.global_position=pos+Vector3.UP
+		if not _in_contact(live,live.actors[chat.pair[0]],live.actors[chat.pair[1]],p):continue
+		var distance:=p.distance_to(pos)
+		if distance<best:
+			selected=chat
+			best=distance
+	for chat in chats:
+		var source=chat.sound()
+		if is_instance_valid(source):
+			source.volume_db=-4 if chat==selected else -14
+			source.max_db=source.volume_db
+	# Keep pair populated for interaction cancellation during gaps between takes.
+	front=selected if selected else chats[0]
+	if selected:_show_caption(live.actors[who])
+	else:caption.hide()
+
+func _in_contact(live,a,b,p)->bool:
+	return (_awake(a) and _awake(b)
+		and a.node.position.distance_to(p)<=11 and b.node.position.distance_to(p)<=11
+		and a.node.position.distance_to(b.node.position)<=4.5
+		and audible(live,a,p) and audible(live,b,p))
+
+func _show_caption(actor):
 	var screen=caption.get_viewport_rect().size
 	var width:=minf(660,screen.x*.8)
 	caption.offset_left=-width*.5
@@ -120,11 +217,5 @@ func tick(live,p:Vector3,blocked:bool):
 	caption.offset_top=clampf(screen.y*.17,72,165)
 	caption.offset_bottom=caption.offset_top+1
 	caption.add_theme_font_size_override('font_size',clampi(int(screen.y/40),14,22))
-	caption.text=role(actor)+'  ·  '+words[beat]
+	caption.text=role(actor)+'  ·  '+words[beat-1]
 	caption.show()
-	next=live.clock+clampf(words[beat].length()*.062,2.6,4.8)
-	var sound=preload('res://scripts/lane_voices.gd').speak(live,actor,words[beat])
-	if sound:
-		own=Audio.speaker
-		next=maxf(next,live.clock+sound.stream.get_length()+.28)
-	beat+=1

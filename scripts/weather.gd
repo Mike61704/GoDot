@@ -76,6 +76,7 @@ func update(dt: float, eye: Vector3, day: float, regions: Dictionary) -> void:
 		mm.set_instance_transform(i*3+2,Transform3D(Basis.from_scale(dim*Vector3(.45,.64,.52)),pos-dim*Vector3(.24,.03,.42)))
 	rain.visible = wet > .01
 	if not rain.visible: return
+	_sync_shelter()
 	fall = fmod(fall+dt*15,14)
 	rain_mat.albedo_color = Color(.61,.8,1,wet*.54).darkened(.45*(1-day))
 	var count := 0
@@ -85,11 +86,86 @@ func update(dt: float, eye: Vector3, day: float, regions: Dictionary) -> void:
 		pos.x = eye.x+wrapf(pos.x-eye.x,-11,11)
 		pos.z = eye.z+wrapf(pos.z-eye.z,-11,11)
 		pos.y = eye.y+wrapf(pos.y-fall-eye.y,-6,8)
-		var x := floori(pos.x)
-		var z := floori(pos.z)
-		var data: Dictionary = regions.get(Vector2i(x>>8,z>>8),{})
-		if data.is_empty() or pos.y < 1.25+data.heightmap[(x&255)+(z&255)*256]: continue
+		if _blocked(pos, regions): continue
 		if pos.distance_squared_to(eye) < .8: continue
 		rain.multimesh.set_instance_transform(count,Transform3D(basis,pos))
 		count += 1
 	rain.multimesh.visible_instance_count = count
+
+# A tilted .024 x .44 x .024 streak reaches .0383 m sideways. Expand
+# blockers, not the camera: open air beyond an eave must stay wet.
+const MARGIN := Vector3(.039, .25, .012)
+var _placed := {}
+var _villages := {}
+var _homes := []
+var _decor: Node
+var _mounted := -1
+
+func _index(index: Dictionary, bounds: AABB) -> void:
+	var box := AABB(bounds.position - MARGIN, bounds.size + MARGIN * 2)
+	for z in range(floori(box.position.z), floori(box.end.z) + 1):
+		for x in range(floori(box.position.x), floori(box.end.x) + 1):
+			var key := Vector2i(x, z)
+			if not index.has(key): index[key] = []
+			index[key].append(box)
+
+func _invalidate_placed() -> void:
+	_mounted = -1
+
+func _sync_shelter() -> void:
+	var world := get_parent() as WorldRoot
+	if not world or not world._living: return
+	var live = world._living
+	# Mount/unmount can replace a roof without changing the piece count.
+	if _decor != live.decor:
+		_decor = live.decor
+		_decor.child_order_changed.connect(_invalidate_placed)
+		_invalidate_placed()
+	if _mounted != live.decor.pieces.size():
+		_placed.clear()
+		for piece: MeshInstance3D in live.decor.pieces.values():
+			_index(_placed, piece.global_transform * piece.get_aabb())
+		_mounted = live.decor.pieces.size()
+	# HouseKit attaches static roof batches directly to the streamed home.
+	# Index each tile, never the whole building's enclosing box.
+	var homes: Array = live.homes.values()
+	if homes == _homes: return
+	_homes = homes
+	_villages.clear()
+	for home: Node3D in homes:
+		for node in home.get_children():
+			if not node is MultiMeshInstance3D: continue
+			var batch: MultiMesh = node.multimesh
+			var bounds := batch.mesh.get_aabb()
+			var origin: Transform3D = node.global_transform
+			for i in batch.instance_count:
+				_index(_villages, origin * batch.get_instance_transform(i) * bounds)
+
+func _covered(boxes: Array, point: Vector3) -> bool:
+	for box: AABB in boxes:
+		if point.y >= box.end.y: continue
+		if point.x < box.position.x or point.x > box.end.x: continue
+		if point.z >= box.position.z and point.z <= box.end.z: return true
+	return false
+
+func _terrain(regions: Dictionary, x: int, z: int, y: float) -> bool:
+	var data: Dictionary = regions.get(Vector2i(x >> 8, z >> 8), {})
+	return data.is_empty() or y < 1.0 + MARGIN.y + data.heightmap[(x & 255) + (z & 255) * 256]
+
+# Player/audio queries can happen between weather frames, including while dry.
+func sheltered(point: Vector3, regions: Dictionary) -> bool:
+	_sync_shelter()
+	return _blocked(point, regions)
+
+func _blocked(point: Vector3, regions: Dictionary) -> bool:
+	var key := Vector2i(floori(point.x), floori(point.z))
+	if _placed.has(key) and _covered(_placed[key], point): return true
+	if _villages.has(key) and _covered(_villages[key], point): return true
+	var x := floori(point.x - MARGIN.x)
+	var z := floori(point.z - MARGIN.z)
+	var right := floori(point.x + MARGIN.x)
+	var back := floori(point.z + MARGIN.z)
+	if _terrain(regions, x, z, point.y): return true
+	if right != x and _terrain(regions, right, z, point.y): return true
+	if back != z and _terrain(regions, x, back, point.y): return true
+	return right != x and back != z and _terrain(regions, right, back, point.y)

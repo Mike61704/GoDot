@@ -42,9 +42,28 @@ func run():
 	live.street.tick(live,base,false)
 	assert(live.street.own and live.street.own.get_ref().playing)
 	var first_sound=live.street.own.get_ref()
+	assert(live.interact(base+Vector3(0,0,12),true)=='')
+	assert(first_sound.playing and live.street.caption.visible,'Empty interact interrupted a conversation')
 	assert(first_sound.bus=='Dialogue' and first_sound.stream.resource_path.contains('lane57.'))
 	live.street.tick(live,base,false)
 	assert(live.street.caption.visible and live.street.own.get_ref()==first_sound)
+	live.say('Picked up an apple')
+	live.street.tick(live,base,false)
+	assert(first_sound.playing and live.street.own.get_ref()==first_sound,'HUD notice cut off the speaker')
+	var behind_wall=base-Vector3.UP*2.25
+	assert(not live.street.audible(live,a,behind_wall))
+	live.clock+=.4
+	live.street.tick(live,behind_wall,false)
+	assert(first_sound.playing,'Brief occlusion clipped a line')
+	b.node.position+=Vector3.RIGHT*5
+	live.clock+=.4
+	live.street.tick(live,base,false)
+	assert(first_sound.playing,'Walking apart clipped a line')
+	a.node.hide()
+	live.clock+=.4
+	live.street.tick(live,base,false)
+	assert(first_sound.playing,'Transient shift visibility cut off a line')
+	a.node.show()
 	live.remove_actor(b.key)
 	live.street.tick(live,base,false)
 	assert(not live.street.caption.visible)

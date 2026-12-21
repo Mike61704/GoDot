@@ -13,7 +13,7 @@ var next_scan:=0.0
 var next_thunder:=0.0
 var next_bell:=0.0
 
-static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13):
+static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13,street:=false):
 	if cue == 'bard.work': return null # Lute belongs exclusively to frontier_score.
 	if not is_instance_valid(host) or not host.is_inside_tree():return null
 	if AudioServer.get_driver_name()=='Dummy' and not host.get_tree().has_meta('audio_probe'):return null
@@ -31,6 +31,13 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13):
 	if now<deadlines.get(cue,0) or not ResourceLoader.exists(path):return null
 	var voice:=cue.begins_with('voice.')
 	var alarm:=cue.ends_with('.alarm') and voice
+	if voice:
+		var chatter=host.get_tree().get_nodes_in_group('street_voice')
+		if alarm:
+			for source in chatter:
+				source.stop()
+				source.queue_free()
+		elif chatter.size()>=(2 if street else 1): return null
 	if voice and speaker and is_instance_valid(speaker.get_ref()):
 		if not alarm:return null
 		speaker.get_ref().stop()
@@ -49,7 +56,10 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13):
 	host.add_child(player)
 	player.add_to_group('field_sound')
 	if at.is_finite():player.global_position=at
-	if voice:speaker=weakref(player)
+	if street:
+		player.add_to_group('street_voice')
+		player.max_db=-4
+	elif voice:speaker=weakref(player)
 	elif creature or cue.begins_with('steps.'):player.pitch_scale=random.randf_range(.95,1.05)
 	player.finished.connect(player.queue_free)
 	deadlines[cue]=now+int(delay*1000)
@@ -137,11 +147,7 @@ func listen(live,p:Vector3,dark:bool):
 		return local.y>=-.25 and absf(local.x)<=36 and local.z>=-59 and local.z<=38
 	):cue='wilds.cave'
 	elif wet:
-		cue='weather.rain'
-		for dy in range(2,10):
-			if Blocks.is_solid(w.get_block_world(cell.x,cell.y+dy,cell.z)):
-				cue='weather.roof_rain'
-				break
+		cue='weather.roof_rain' if w._weather.sheltered(w._eye_pos(),w.regions) else 'weather.rain'
 	else:
 		if not dark:
 			for offset in [Vector3i(0,4,0),Vector3i(3,4,0),Vector3i(-3,4,0),Vector3i(0,4,3),Vector3i(0,4,-3)]:
@@ -175,6 +181,7 @@ func listen(live,p:Vector3,dark:bool):
 	bed(cue,source)
 	if live.clock<next_call:return
 	var candidates=[]
+	var talking=not live.street.pair.is_empty() or (speaker and is_instance_valid(speaker.get_ref()))
 	for a in live.actors.values():
 		if a.group not in ['town','animal','citizen'] or a.get('sleeping',false):continue
 		if a.get('title','') == 'Child': continue
@@ -182,7 +189,8 @@ func listen(live,p:Vector3,dark:bool):
 		var d:float=p.distance_to(a.node.position)
 		if d>17 or a.get('next_vocal',0)>live.clock:continue
 		if a.group!='animal' and (d>8 or live.alarms.get(a.village,0)>live.clock):continue
-		if a.group=='citizen' and (work_sound(a)=='' or (speaker and is_instance_valid(speaker.get_ref()))):continue
+		if a.group!='animal' and talking:continue
+		if a.group=='citizen' and work_sound(a)=='':continue
 		if live.unobstructed(p+Vector3.UP,a.node.position+Vector3.UP):candidates.append(a)
 	if candidates.is_empty():return
 	var a:Dictionary=candidates[random.randi_range(0,candidates.size()-1)]

@@ -19,6 +19,7 @@ static func dress(parent:Node3D,plan:Dictionary) -> void:
 	if parent.is_inside_tree() and plan.has("boss") and parent.get_parent():
 		var world = parent.get_parent().get("world")
 		if is_instance_valid(world) and "_cols" in world:
+			preload("res://scripts/vault_candles.gd").mount(parent,plan)
 			preload("res://scripts/vault_atmosphere.gd").new().mount(parent,plan,world)
 	cube.material = mat
 	for i in plan.rooms.size():

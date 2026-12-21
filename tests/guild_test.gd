@@ -45,7 +45,10 @@ func run() -> void:
 			if a.group!="town": continue
 			if hour==.54:
 				assert(a.node.task==street.JOBS.find(a.kind))
-				assert(live.TASKS[a.node.task] in live.interact(a.node.position,false))
+				var label:String=live.TASKS[a.node.task]
+				if live.ShopShift.keeper(a):
+					label={'stock':'Sorting stock','serve':'Serving a customer','craft':live.ShopShift.JOB[a.kind]}[a.shop_action]
+				assert(label in live.interact(a.node.position,false))
 			else:
 				assert(a.node.task==-1 and not a.has("route"))
 				if hour==.91 and a.kind!="guard": assert(a.sleeping)

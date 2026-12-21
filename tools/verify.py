@@ -22,6 +22,8 @@ ROUTES = {
     "tools": ("arm_test:ARM_OK grip_test:GRIP_OK torch_probe:TORCH_PROBE_OK inventory_test:INV_OK held_draw:HELD_DRAW_OK held_contact:HELD_CONTACT_OK icon56_audit:ICON56", "tool_catalog grip_capture"),
     "adventure": ("talk57:TALK57_OK town_lines57:TOWN_LINES57 social57_test:SOCIAL57_OK resident_poses57:RESIDENT_POSES57_OK magic57:MAGIC57_OK held_actions57:HELD_ACTIONS57_OK bard57:BARD57_OK magic_input56:MAGIC_INPUT56_OK held_tools56:HELD_TOOLS56_OK enemy_tactics:ENEMY_TACTICS_OK archery_input:ARCHERY_INPUT_OK creature_audio_test:CREATURE_AUDIO_OK player_magic_test:PLAYER_MAGIC_OK skill_combat56:SKILL_COMBAT_OK skill_paths_test:SKILL_PATHS_OK agendas_day:AGENDAS_DAY_OK workshop56:WORKSHOP56_OK workshop56_world:WORKSHOP56_WORLD_OK", ""),
     "mining": ("mining_probe:MINING_PROBE_RESULT mining_clock_test:HOLD_OK inventory_test:INV_OK", "mining_capture"),
+    "watch": ("guard_encounters:GUARD_ENCOUNTERS lighting571_test:LIGHTING571_OK light_options:LIGHT_OPTIONS_OK vault_candles_test:VAULT_CANDLES_OK", "rain_shelter water_rays"),
+    "shops": ("shop_shift_test:SHOP_SHIFT_OK stag_shift_test:STAG_SHIFT_OK social_poses:SOCIAL_POSES_OK street_conversations:STREET_CONVERSATIONS_OK", ""),
     "character": ("character_test:CHARACTER_OK gear_test:GEAR_OK", "gear_review"),
     "economy": ("economy_test:ECONOMY_OK", "economy_review"),
     "realms": ("expedition55:EXPEDITION55_OK city55_test:CITY55_OK local_grade_test:LOCAL_GRADE_OK outlands55:OUTLANDS55_OK deep_vault_scene:VAULT_STAIRS_OK deep_vault_walk:VAULT_WALK_OK threat_test:THREAT_OK vault_run_test:VAULT_RUN_OK vault_play:VAULT_PLAY_OK vault_bridge:VAULT_BRIDGE_OK warden_trial:WARDEN_TRIAL_OK combat_balance:COMBAT_BALANCE_OK dungeon_chart_test:DUNGEON_CHART_OK vault_traversal_test:VAULT_TRAVERSAL_OK witch_1234:WITCH_1234_OK vault_decay_test:VAULT_DECAY_OK settlement_variety:SETTLEMENT_VARIETY_OK spell_duel_test:SPELL_DUEL_OK small_life:SMALL_LIFE_OK weapon_timing:WEAPON_TIMING_OK hunt_rewards_test:HUNT_REWARDS_OK sustenance_test:SUSTENANCE_OK frontier_combat:FRONTIER_COMBAT_OK village_step:VILLAGE_STEP_OK combat_feedback:COMBAT_FEEDBACK_OK audio_world_test:AUDIO_WORLD_OK court_voice_test:COURT_VOICE_OK town_grade_test:GRADE_OK watchtower_test:WATCHTOWER_OK yard_details_test:YARD_DETAILS_OK stair_finish_test:STAIR_FINISH_OK play_audio_test:PLAY_AUDIO_OK score_test:SCORE_OK head_glance_test:HEAD_GLANCE_OK settlement_test:SETTLEMENT_OK royal_keep_test:ROYAL_KEEP_OK house_kit_test:HOUSE_KIT_OK royal_beds_test:ROYAL_BEDS_OK mini_map_test:MINI_MAP_OK street_test:STREET_OK path_test:PATH_OK guild_test:GUILD_OK hearth_test:HEARTH_OK realms_test:REALMS_OK realms_boot:REALMBOOT_OK", "realms_review townscape_review capital_review stonewatch_review hearth_review guild_review motion_detail"),
@@ -32,6 +34,8 @@ ROUTES = {
     "input": ("mouse_look_test:LOOK_OK water_test:WATER_OK ui_test:UI_OK", ""),
 }
 CAPTURES = {
+    "rain_shelter": "rain_shelter",
+    "water_rays": "water_rays_before water_rays_after",
     "bastion_review": "bastion", "motion_detail":"motion_detail",
     "compass_layout": "compass_review", "building_kit": "kit_review",
     "craft_review": "craft_review craft_review_denied craft_review_filter",
@@ -106,7 +110,7 @@ def run(exe, project, report, name, marker="", visual=False, silent=False):
     if name == "import":
         cmd.append("--import")
     else:
-        cmd += ["--max-fps" if name in ("small_life", "spell_duel_test", "warden_trial", "creature_audio_test", "archery_input", "enemy_tactics", "player_magic_test", "magic_input56", "skill_combat56", "drop_input", "held_actions57", "bard57", "talk57", "magic57") else "--fixed-fps", "60", "--script", "res://tests/" + name + ".gd"]
+        cmd += ["--max-fps" if name in ("small_life", "spell_duel_test", "warden_trial", "creature_audio_test", "archery_input", "enemy_tactics", "player_magic_test", "magic_input56", "skill_combat56", "drop_input", "held_actions57", "bard57", "talk57", "magic57", "street_conversations") else "--fixed-fps", "60", "--script", "res://tests/" + name + ".gd"]
         if visual:
             cmd += ["--windowed", "--resolution", "1280x720"]
             if silent:
@@ -183,7 +187,8 @@ def main():
         for name in captures:
             for stem in CAPTURES[name].split():
                 (project / "artifacts" / (stem + ".png")).unlink(missing_ok=True)
-            run(exe, project, report, name, visual=True, silent=args.silent_captures)
+            marker = {"rain_shelter":"RAIN_SHELTER_OK", "water_rays":"WATER_RAYS_OK"}.get(name, "")
+            run(exe, project, report, name, marker=marker, visual=True, silent=args.silent_captures)
     if git("write-tree") != tree:
         raise RuntimeError("Index changed during verification")
     receipt.write_text(json.dumps({"key":key, "logs":str(report)}, indent=2))

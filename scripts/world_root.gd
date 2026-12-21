@@ -305,8 +305,11 @@ func _apply_daylight() -> void:
 		_sky_mat.ground_bottom_color = top.darkened(0.4)
 	if _env and _env.fog_enabled:
 		_update_fog(day,elev,overcast)
+	if _lighting571 != null:
+		_lighting571.update(self,day,overcast)
 
 
+var _lighting571: Script
 var _fog_strength := .004
 
 func _update_fog(day: float, elevation: float, cover: float) -> void:
@@ -1494,9 +1497,11 @@ static func _mat_leaf() -> StandardMaterial3D:
 
 
 static func _mat_water() -> ShaderMaterial:
-	if _wat == null:
+	var rays:bool = SettingsStore.current().get('graphics/ray_reflections',false)==true and RenderingServer.get_current_rendering_method()=='forward_plus'
+	if _wat == null or _wat.get_meta('rays',false)!=rays:
 		_wat = ShaderMaterial.new()
-		_wat.shader = preload("res://scripts/water.gdshader")
+		_wat.set_meta('rays',rays)
+		_wat.shader = load('res://scripts/water_rays.gdshader') if rays else preload("res://scripts/water.gdshader")
 		_wat.set_shader_parameter("ripples", _gfx_textures_on())
 	return _wat
 
@@ -2816,6 +2821,12 @@ func _build_environment() -> void:
 	moon.shadow_enabled = false
 	add_child(moon)
 	_moon = moon
+	var graphics := SettingsStore.current()
+	var enhanced:bool = graphics.get('graphics/enhanced_lighting',false) == true
+	var shafts:bool = graphics.get('graphics/shafts',false) == true
+	if enhanced or shafts:
+		_lighting571 = load('res://scripts/lighting571.gd')
+		_lighting571.setup(self,enhanced,shafts)
 	# scripted/headless => freeze the cycle for bit-stable capture pixels
 	if scripted_drive or DisplayServer.get_name() == "headless":
 		_cycle_on = false

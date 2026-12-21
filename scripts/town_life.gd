@@ -14,6 +14,7 @@ static func recruit(live,key,base,id,kind,title,points,task:=-1):
 	if title=='Traveler':
 		a.away=live.clock+(0 if id.ends_with('0') else 7+posmod(tag.hash(),9))
 		a.node.visible=live.clock>=a.away
+	if title in ['Traveler','Patron','Server']:
 		a.meal=MeshInstance3D.new()
 		a.meal.mesh=Gear.model(529)
 		a.node.torso.get_node('LeftArm/LeftHand').add_child(a.meal)
@@ -42,6 +43,18 @@ static func points(row:Array)->Array:
 	var route:=[]
 	for p in row: route.append(Vector3(p[0],0,p[1]))
 	return route
+
+const Stag = preload('res://scripts/stag_shift.gd')
+
+static func inn(live,key,base):
+	for id in Stag.POSTS:
+		var tag:String = key+id
+		if live.actors.has(tag): continue
+		var post:Array = Stag.POSTS[id]
+		var point:Vector3 = Stag.Street.center(1)+post[2]
+		if not Stag.clear(live,base+point): continue
+		recruit(live,key,base,id,post[0],post[1],[point])
+		if live.actors.has(tag): Stag.start(live.actors[tag],id)
 
 static func populate(live,key,base,hamlet:bool):
 	if hamlet:
@@ -88,14 +101,89 @@ static func populate(live,key,base,hamlet:bool):
 
 	Social.populate(live,key,base,false)
 
+static func needs_help(live,a,foe:Dictionary,point:Vector3) -> bool:
+	if live.clock<a.get('assist_end',0) and a.support==foe.key: return true
+	if point.distance_to(live.world.player.global_position)<5: return true
+	for local in live.actors.values():
+		if local.group not in ['town','citizen'] or local.get('village')!=a.village: continue
+		if local.node.visible and point.distance_to(local.node.position)<5: return true
+	return false
+
+# Post limits keep a pursuit from chaining out into the wilderness. Only
+# melee patrols approach a blocked target; never leave a tower to get a shot.
+static func target(live,a,pos:Vector3,ranged:bool) -> Dictionary:
+	var best := {}
+	var blocked := {}
+	var distance := INF
+	var behind := INF
+	var start := pos+Vector3.UP*(1.4 if ranged else 1.0)
+	for foe in live.actors.values():
+		if foe.group not in ['enemy','boss'] or foe.hp<=0 or not foe.node.visible: continue
+		var point:Vector3 = foe.node.position
+		var d := pos.distance_to(point)
+		if d>=distance or point.distance_to(a.get('watch_origin',pos))>30: continue
+		if foe.group=='boss' and foe.hp<=1 and not foe.get('guard_assist',false): continue
+		if d>(23 if ranged else 26): continue
+		if not ranged and absf(point.y-pos.y)>3: continue
+		if not ranged and d>22 and not needs_help(live,a,foe,point): continue
+		if live.unobstructed(start,point+Vector3.UP):
+			best = foe
+			distance = d
+		elif not ranged and d<behind:
+			blocked = foe
+			behind = d
+	return blocked if best.is_empty() else best
+
+static func guard_hit(live,foe:Dictionary,power:int):
+	if foe.group not in ['enemy','boss']: return
+	# Don't consume a one-time bounty before the player joins the fight.
+	var credit:bool = foe.get('guard_assist',false)
+	if foe.group=='boss' and not credit: power = mini(power,foe.hp-1)
+	live.hit(foe,power,credit and power>=foe.hp)
+
+# Resolve on the simulation clock, not a tween callback that could fire
+# after despawn, pause, or reuse of the same encounter key.
+static func fly(live,a):
+	var shot:Dictionary = a.shot
+	var fraction:float = (live.clock-shot.launched)/.16
+	var foe:Dictionary = live.actors.get(shot.key,{})
+	var shaft:Node3D = shot.shaft
+	if not foe.is_empty() and foe.node.get_instance_id()==shot.id and foe.group in ['enemy','boss'] and foe.node.visible:
+		var end:Vector3 = foe.node.position+Vector3.UP
+		if fraction<1:
+			shaft.global_position=shot.start.lerp(end,fraction)
+			return
+		if fraction<2 and shot.start.distance_to(end)<=24 and live.unobstructed(shot.start,end):
+			guard_hit(live,foe,7)
+	shaft.queue_free()
+	a.erase('shot')
+
 static func defend(live,a,dt)->bool:
+	if a.has('shot'): fly(live,a)
 	var pos:Vector3=a.node.position
-	if live.alarms.get(a.village,0)>live.clock and pos.distance_to(live.world.player.global_position)<20 and not a.ranged:
+	var ranged:bool=a.get('ranged',false)
+	if live.alarms.get(a.village,0)>live.clock and (a.group=='town' or pos.distance_to(live.world.player.global_position)<20) and not ranged:
+		a.erase('aim')
 		live.respond(a,dt)
 		return true
-	var foe:Dictionary=live.nearest(a,['enemy'],21 if a.ranged else 10)
-	if foe.is_empty() and live.clock<a.get('assist_end',0): foe=live.actors.get(a.support,{})
-	if foe.is_empty() or pos.distance_to(foe.node.position)>23: return false
+	var foe := target(live,a,pos,ranged)
+	if foe.is_empty():
+		a.erase('aim')
+		if live.clock>=a.get('watch_until',0):
+			a.erase('watch_origin')
+		if a.get('activity')=='Defending': a.activity='On patrol'
+		return false
+	if not a.has('watch_origin'): a.watch_origin=pos
+	a.watch_until=live.clock+5
+	if a.get('sleeping',false):
+		a.node.position=a.aisle
+		a.node.rotation=Vector3.ZERO
+		a.node.set_process(true)
+		a.sleeping=false
+		pos=a.node.position
+	a.erase('route')
+	a.routine='work'
+	a.pause=0.0
 	if live.clock>=a.get('call',0):
 		a.call=live.clock+2
 		for helper in live.actors.values():
@@ -104,28 +192,30 @@ static func defend(live,a,dt)->bool:
 				helper.assist_end=live.clock+4
 	a.activity='Defending'
 	a.node.task=-1
-	if not a.ranged:
-		live.hunt(a,foe)
-		if pos.distance_to(a.goal)>1.5: live.walk(a,dt,4)
+	if not ranged:
+		live.hunt(a,foe,10 if a.kind=='knight' else 8)
+		if pos.distance_to(a.goal)>=1.6 or not live.unobstructed(pos+Vector3.UP,a.goal+Vector3.UP):
+			a.erase('aim')
+			live.walk(a,dt,5.4)
 		return true
-	var dir:Vector3=foe.node.position-pos
+	a.goal=foe.node.position
+	var dir:Vector3=a.goal-pos
 	a.node.rotation.y=atan2(dir.x,dir.z)
 	var start:=pos+Vector3.UP*1.4
 	var end:Vector3=foe.node.position+Vector3.UP
 	if live.clock>=a.attack and live.unobstructed(start,end) and live.contact(a,foe.key):
 		Audio.emit(live.field,'combat.bow',start,.45)
 		var shaft:=MeshInstance3D.new()
+		shaft.set_meta(&"exclude_from_body_bounds",true)
 		var mesh:=BoxMesh.new()
 		mesh.size=Vector3(.045,.045,.72)
 		shaft.mesh=mesh
-		live.add_child(shaft)
-		shaft.position=start
+		shaft.top_level=true
+		a.node.add_child(shaft)
+		shaft.global_position=start
 		shaft.look_at(end,Vector3.RIGHT if absf(dir.normalized().y)>.99 else Vector3.UP)
-		var tween=shaft.create_tween()
-		tween.tween_property(shaft,'position',end,.21)
-		tween.tween_callback(shaft.queue_free)
-		live.hit(foe,3)
-		a.attack=live.clock+2.5
+		a.shot={'shaft':shaft,'start':start,'launched':live.clock,'key':foe.key,'id':foe.node.get_instance_id()}
+		a.attack=live.clock+1.35
 	return true
 
 static func tick(live,a,dt):

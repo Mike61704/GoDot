@@ -29,10 +29,20 @@ func run():
 	for a in live.actors.values():
 		if a.group!='citizen': continue
 		roles[a.title]=true
+		if a.has('stag'):
+			var dialogue=preload('res://scripts/court_dialogue.gd')
+			var bank:String='Traveler' if a.title=='Patron' else 'Innkeeper'
+			assert(dialogue.voice_bank(a.title)==bank)
+			var lines=dialogue.More.lines(bank)
+			assert(lines.size()>=2)
+			for line in lines:
+				var id=preload('res://scripts/lane_voices.gd').INDEX[line]
+				assert(load('res://assets/field_audio/court/voice.court.lane57.%s.ogg'%id).get_length()>.4)
+			continue
 		for i in 2:
 			var clip=load('res://assets/field_audio/court/voice.court.'+a.title.to_lower().replace(' ','_')+'.'+str(i)+'.ogg')
 			assert(clip!=null and clip.get_length()>.4)
-	assert(roles.size()==15)
+	assert(roles.size()==18 and roles.has_all(['Server','Bartender','Patron']))
 	var alarm=live.Audio.emit(live.field,'voice.guard.alarm',p)
 	assert(alarm!=null and alarm==live.Audio.speaker.get_ref())
 	w.queue_free()

@@ -44,6 +44,9 @@ const DEFAULTS := {
 	"window/fullscreen": false,
 	"graphics/textures": true,
 	"graphics/fog": false,
+	"graphics/enhanced_lighting": false,
+	"graphics/shafts": false,
+	"graphics/ray_reflections": false,
 	"graphics/fog_density": 0.004,
 	"graphics/sky": true,
 	"graphics/day_length": 900.0,
@@ -52,16 +55,25 @@ const DEFAULTS := {
 
 const PRESETS := {
 	"Fast": {
+		"graphics/ray_reflections": false,
+		"graphics/enhanced_lighting": false,
+		"graphics/shafts": false,
 		"graphics/textures": false,
 		"graphics/sky": false,
 		"player/view_distance_blocks": 192.0,
 	},
 	"Balanced": {
+		"graphics/ray_reflections": false,
+		"graphics/enhanced_lighting": false,
+		"graphics/shafts": false,
 		"graphics/textures": true,
 		"graphics/sky": true,
 		"player/view_distance_blocks": 192.0,
 	},
 	"Pretty": {
+		"graphics/ray_reflections": true,
+		"graphics/enhanced_lighting": true,
+		"graphics/shafts": true,
 		"graphics/textures": true,
 		"graphics/sky": true,
 		"graphics/fog": true,

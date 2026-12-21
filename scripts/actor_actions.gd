@@ -68,9 +68,29 @@ func apply(actor, a:Dictionary, seconds:float) -> void:
 		basket.rotation.x = .32
 		left.rotation.x = -.92+.27*sin(seconds*4)
 		return
+	if role == "innkeeper" and activity == "Bringing drinks":
+		equipment.show()
+		right.rotation.x = -1.08
+		equipment.rotation.x = -right.rotation.x
+		return
+	var available:bool = actor.task < 0 and a.get("group") in ["town","citizen"] \
+		and not actor.get_meta("playing_lute",false) and actor.get_meta("gait",Vector2.ZERO).y < .05 \
+		and activity not in ["Defending","Swapping stories","Making faces","Counting","Working"]
+	if available:
+		var live = actor.get_parent()
+		for chat in live.street.chats:
+			if chat.who == a.key: available = false
+		available = available and live.clock >= a.get("flee_until",0) and live.clock >= a.get("talk_after",0) \
+			and live.clock >= live.alarms.get(a.get("village",""),0)
+		if available and a.get("reaction") == "laugh" and live.clock < a.get("react_until",0):
+			chuckle(1.2-(a.react_until-live.clock))
+			return
 	if activity in ["Swapping stories","Listening","Making faces","Counting"] or (arrived and a.get("agenda") == "visit"):
 		gesture(activity,seconds)
 		return
+	if available and not actor.has_meta("head_glance"):
+		idle(seconds*actor.profile.tempo+actor.profile.phase*5)
+	var action:String = a.get("shop_action","")
 	match role:
 		"merchant": equipment.visible = actor.task == 2
 		"innkeeper": equipment.visible = actor.task == 1
@@ -79,10 +99,52 @@ func apply(actor, a:Dictionary, seconds:float) -> void:
 		"bard":
 			if actor.get_meta("playing_lute",false): play(seconds)
 		"blacksmith":
-			if actor.task == 0 and a.has("village"): forge(actor,a,seconds)
+			if actor.task == 0 and a.has("village") and action not in ["serve","stock"]:
+				forge(actor,a,seconds)
+				return
+	if actor.task in [0,1,2,3,5,7] and action in ["stock","craft","serve"]:
+		if role == "hunter": equipment.hide()
+		shop(role,action,seconds*actor.profile.tempo+actor.profile.phase)
+		return
 	if equipment.visible and actor.task in [1,2,3,7]:
 		right.rotation.x = -.68+.17*sin(seconds*4)
 		equipment.rotation.x = -right.rotation.x
+
+# Keep the ledger, bottle or tankard upright as the shoulder moves.
+func shop(role:String,action:String,t:float) -> void:
+	var cycle := t*2.6
+	var lift := .5-.5*cos(cycle)
+	match action:
+		"stock": # Check the ledger, then count along the shelf.
+			right.rotation.x = -1.18-.27*lift
+			torso.rotation.y = -.36+.65*lift
+			head.rotation = Vector3(.32,-.39+.81*lift,0)
+			left.rotation = Vector3(-.48-.94*lift,0,.26*lift)
+			palm.rotation.x = -.44*lift
+		"craft": # Hold the ingredients steady and work with the free hand.
+			right.rotation.x = -1.05-.21*lift
+			torso.rotation.y = -.16
+			head.rotation.x = .44+.08*sin(2*cycle)
+			match role:
+				"farmer": # Press and fold dough with both hands.
+					right.rotation.x = -.81-.43*lift
+					left.rotation.x = right.rotation.x
+					palm.rotation.x = -.38*lift
+					hand.rotation.x = palm.rotation.x
+				"hunter": # Draw a stitch away from the braced strap.
+					left.rotation = Vector3(-1.15,0,.75*lift)
+					palm.rotation.x = -.8*lift
+				"merchant": # Compare the balance against the ledger.
+					left.rotation.x = -.86-.52*(1-lift)
+					head.rotation.y = .4*sin(cycle)
+				_: reach(left,palm,Vector3(.09+.095*cos(2*cycle),.18+.06*sin(2*cycle),.36))
+		"serve": # Present the drink, pause, then withdraw.
+			var offer := smoothstep(.1,.8,lift)
+			right.rotation.x = -.99-.54*offer
+			torso.rotation.y = .24*offer
+			head.rotation = Vector3(.16*(1-offer),-.22*offer,0)
+			left.rotation = Vector3(-.34-.38*offer,0,.18)
+	equipment.rotation.x = -right.rotation.x
 
 # All targets are in torso space. The GLB has two eight-voxel segments and
 # the centre of the closed fist is one voxel in front of the forearm.
@@ -166,6 +228,38 @@ func carry(item:MeshInstance3D,center:Vector3,tilt:float) -> void:
 	var pose := Transform3D(Basis(Vector3.RIGHT,tilt)*Basis.from_scale(item.scale),center)
 	pose.origin -= pose.basis*item.mesh.get_aabb().get_center()
 	item.transform = (left.transform*palm.transform).affine_inverse()*pose
+
+# Profile tempo and phase stagger the short accents between quiet stretches.
+func idle(t:float) -> void:
+	var age := fposmod(t,7.5)
+	if age >= 2.2: return
+	var ease := smoothstep(0,.75,age)*(1-smoothstep(1.24,2.2,age))
+	match floori(t/7.5)%4:
+		0:
+			head.rotation.x += .27*pow(sin(PI*minf(age,1)),2)
+		1:
+			head.rotation.y = lerpf(head.rotation.y,.63,ease)
+			torso.rotation.y += .1*ease
+		2:
+			head.rotation.x -= .18*ease
+			if equipment.visible: return # Never flourish a drawn weapon.
+			left.rotation.z = 2.33*ease
+			right.rotation.z = -2.22*ease
+			palm.rotation.x = -.43*ease
+			hand.rotation.x = -.45*ease
+		3:
+			left.rotation += Vector3(-.94,0,.44)*ease
+			palm.rotation.x = (-.84+.24*sin(age*6))*ease
+			head.rotation.z += .12*ease
+
+func chuckle(age:float) -> void:
+	var weight := smoothstep(0,.24,age)*(1-smoothstep(.84,1.2,age))
+	var bounce := cos(age*TAU*3)
+	head.rotation.x = lerpf(head.rotation.x,-.19+.17*bounce,weight)
+	head.rotation.z += .1*weight
+	torso.rotation.z += .07*weight
+	left.rotation.x -= (.89+.12*bounce)*weight
+	palm.rotation = Vector3(-1.31,0,-.48)*weight
 
 func gesture(activity:String,seconds:float) -> void:
 	var wave := sin(seconds*5)

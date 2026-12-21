@@ -1,4 +1,5 @@
 extends RefCounted
+const Social=preload('res://scripts/social57.gd')
 const Border=preload('res://scripts/borderlands.gd')
 const Gear=preload('res://scripts/frontier_assets.gd')
 const Audio=preload('res://scripts/play_audio.gd')
@@ -47,6 +48,7 @@ static func populate(live,key,base,hamlet:bool):
 		recruit(live,key,base,'grower','farmer','Crofter',points([[-6,1],[-3,2],[-3,8],[-3,2]]),3)
 		recruit(live,key,base,'miller','villager','Miller',points([[6,2],[0,0],[-7,0],[0,0]]),2)
 		recruit(live,key,base,'keeper','guard','Warden',points([[-10,0],[10,0]]),6)
+		Social.populate(live,key,base,true)
 		return
 	var routes:=[[[ -31,0],[-15,0],[-25,0]],[[30,0],[12,0],[22,0]],[[0,-54],[0,-34],[10,-34],[0,-34]],[[0,24],[0,0],[-8,0],[0,0]]]
 	for i in 4:
@@ -57,6 +59,11 @@ static func populate(live,key,base,hamlet:bool):
 		var route:=points([[-18,16],[-13,16],[-12,19],[-19,19]])
 		for j in i: route.push_back(route.pop_front())
 		recruit(live,key,base,'child'+str(i),'villager','Child',route)
+		var child:Dictionary = live.actors.get(key+'child'+str(i),{})
+		if not child.is_empty() and not child.has('friend'):
+			child.friend = key+'child'+str((i+1)%3)
+			child.seat = i
+			child.it = i==0
 	for i in 2:
 		var entry:=(-35 if i==0 else 35)
 		var path:=points([[entry,0],[0,0],[0,-34],[-7,-34],[-7,-40],[-7,-43],[-8 if i==0 else -6,-43],[-7,-43],[-7,-40],[-7,-34],[0,-34],[0,0],[-entry,0]])
@@ -78,6 +85,8 @@ static func populate(live,key,base,hamlet:bool):
 					live.actors[key+id].node.rotation.y=PI if name=='knight' or i<2 else 0.0
 		else:
 			recruit(live,key,base,'court/'+title,kind,title.capitalize(),posts,{'blacksmith':0,'knight':6,'innkeeper':1}.get(kind,-1))
+
+	Social.populate(live,key,base,false)
 
 static func defend(live,a,dt)->bool:
 	var pos:Vector3=a.node.position

@@ -65,10 +65,14 @@ func cast(sim, a:Dictionary, target:Variant, dt:float) -> bool:
 		_cancel(sim, a.key)
 		return false
 	var style:Array = STYLES[a.kind]
+	# The fan rotates around UP, so only horizontal range separates its lanes.
+	var lanes_clear := Vector2(delta.x, delta.z).length() >= 4
 	if c.is_empty():
-		var fan:bool = a.group == "boss" and a.hp * 2 <= a.max_hp
+		var enraged:bool = a.group == "boss" and a.hp * 2 <= a.max_hp
+		var spread:bool = a.group == "enemy" and a.kind == "witch" and lanes_clear
+		var fan := enraged or spread
 		var aim:String = target.key if target is Dictionary else "player"
-		c = {"actor":a, "target":target, "aim":aim, "time":0.0, "fan":fan, "duration":1.2 if fan else style[3],
+		c = {"actor":a, "target":target, "aim":aim, "time":0.0, "fan":fan, "duration":1.2 if enraged else style[3],
 			"fx":Fx.charge(sim, style[1], a.kind, fan)}
 		charges[a.key] = c
 		a.aim = aim
@@ -84,19 +88,29 @@ func cast(sim, a:Dictionary, target:Variant, dt:float) -> bool:
 	var direction := delta.normalized()
 	Fx.focus(c.fx, origin, direction, minf(1, c.time / c.duration))
 	if c.time < c.duration: return true
-	charges.erase(a.key)
 	var muzzle:Vector3 = c.fx.position
-	c.fx.queue_free()
-	a.erase("aim")
 	# Preserve the full warning (including the longer fan). Faster
 	# hostile casts come from flight and recovery, never skipped frames.
 	var steps := clampi(int(a.get("rank",1))-1,0,4) if hostile else 0
 	var speed := float(style[2]) + .4 * steps
 	var recovery := 2.3 - .13 * steps
 	if a.group == "boss": recovery -= .55 if c.fan else .25
-	a.attack = sim.clock + recovery
+	# Reuse the windup, not a timer: the second shot can still be
+	# interrupted, lose sight or miss a player who dodges again.
+	if a.group == "enemy" and a.kind == "sorcerer" and not c.get("repeat", false):
+		c.repeat = true
+		c.time = 0.0
+		a.node.set_meta("swing_start", sim.clock)
+		Fx.focus(c.fx, origin, direction, 0)
+		Audio.emit(sim.field, "magic.cast_start", origin, .35)
+	else:
+		charges.erase(a.key)
+		c.fx.queue_free()
+		a.erase("aim")
+		a.attack = sim.clock + recovery
 	Audio.emit(sim.field, "magic." + style[0], origin, .25)
-	for angle in ([-.25, 0.0, .25] if c.fan else [0.0]):
+	var wide:bool = c.fan and (a.group == "boss" or lanes_clear)
+	for angle in ([-.25, 0.0, .25] if wide else [0.0]):
 		var heading := direction.rotated(Vector3.UP, angle)
 		var fx := Fx.bolt(sim, style[1], muzzle, heading)
 		bolts.append({"actor":a, "fx":fx, "velocity":heading * speed, "left":15.0})

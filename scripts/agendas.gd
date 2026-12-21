@@ -17,9 +17,12 @@ const LINES = {
 # recorded court lines have different text. Shops always use their own panel.
 static func talk(live,a:Dictionary) -> bool:
 	if a.group != 'citizen' or not LINES.has(a.get('agenda','')): return false
+	if a.title=='Child' or a.get('last_spoken_agenda','')==a.agenda: return false
 	if live.alarms.get(a.village,0) > live.clock: return false
 	if live.clock >= a.get('talk_after',0):
-		live.say(a.title+': '+LINES[a.agenda])
+		var role := preload('res://scripts/court_dialogue.gd').display_role(a)
+		live.say(role+': '+LINES[a.agenda])
+		a.last_spoken_agenda=a.agenda
 		a.talk_after = live.until
 	return true
 
@@ -41,6 +44,9 @@ static func _release(a:Dictionary) -> bool:
 	return false
 
 static func resident(live,a:Dictionary,dt:float) -> bool:
+	if a.has('friend'):
+		preload('res://scripts/social57.gd').tick(live,a,dt)
+		return true
 	var t:float = live.world._time
 	if a.group == 'town':
 		# Leave shift(), the concert, sleep and the dedicated doorway route intact.
@@ -103,7 +109,7 @@ static func _contact(live,a:Dictionary,action:String) -> Dictionary:
 	var distance := 50.0
 	for b in live.actors.values():
 		if b.key == a.key or b.get('village') != a.village or b.get('sleeping',false) or not b.node.visible: continue
-		if b.get('title','') in ['Traveler','Child','King']: continue
+		if b.has('household') or b.get('title','') in ['Traveler','Child','King']: continue
 		if b.kind not in ['farmer','merchant','blacksmith','healer','innkeeper','villager']: continue
 		if action == 'market' and b.kind != 'merchant' and b.get('title') != 'Miller': continue
 		if action == 'errand' and b.kind not in ['farmer','blacksmith','merchant']: continue

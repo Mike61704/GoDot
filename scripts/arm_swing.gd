@@ -7,7 +7,7 @@ const COOLDOWN_DURATION := 0.2
 
 # Contact, swing end, cooldown length in 60 Hz frames. The clock runs in seconds.
 const WEAPONS := {
-	"stab": Vector3i(8, 12, 7), "slash": Vector3i(13, 17, 10),
+	"stab": Vector3i(8, 12, 7), "slash": Vector3i(15, 19, 11),
 	"thrust": Vector3i(15, 19, 12), "halberd": Vector3i(21, 26, 16),
 	"hammer": Vector3i(24, 30, 19), "axe": Vector3i(20, 25, 15),
 	"mace": Vector3i(17, 22, 13), "bow": Vector3i(19, 23, 14),

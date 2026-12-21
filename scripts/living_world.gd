@@ -20,6 +20,7 @@ var sites := {}
 var state := {}
 var path := ""
 var clock := 0.0
+var street=preload('res://scripts/street_talk.gd').new()
 var next_scan := 0.0
 var hurt_until := 0.0
 var last_stab := -INF
@@ -200,6 +201,7 @@ func _ready() -> void:
 	label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	label.add_theme_font_size_override("font_size",18)
 	label.add_theme_constant_override("outline_size",5)
+	street.setup(canvas)
 
 func save() -> void:
 	state.stats = stats.duplicate()
@@ -532,6 +534,8 @@ func _city(key:String,base:Vector3,site:Dictionary,p:Vector3) -> void:
 			Life.recruit(self,key,base,'city/'+role+str(i),kind,role.capitalize(),route,
 				{'blacksmith':0,'knight':6,'guard':6,'hunter':6,'farmer':3,'merchant':2}.get(kind,-1))
 
+	Life.Social.populate(self,key,base,false)
+
 func populate(p:Vector3) -> void:
 	for key in cities.keys():
 		if cities[key].position.distance_to(p)>138:
@@ -597,6 +601,7 @@ func populate(p:Vector3) -> void:
 			add_actor(key+"dog","animal","dog",base+Vector3(-11,0,2))
 			add_actor(key+"chicken","animal","chicken",base+Vector3(-12,0,4))
 			if homes[key].modern: Life.populate(self,key,base,false)
+			else: Life.Social.populate(self,key,base,false)
 		var chest := base+Vector3(54,-9,0)
 		if chest.distance_to(p)<60:
 			if not state.has(key+"loot"): add_actor(key+"loot","loot","treasure",chest)
@@ -792,6 +797,7 @@ func sync_packs(p:Vector3) -> void:
 			add_child(pack_nodes[i])
 
 func interact(p:Vector3,use:bool) -> String:
+	if use and not street.pair.is_empty(): street.stop(clock)
 	var rune:String=vaults.hint(self,p,use)
 	if rune!="": return rune
 	var packs:Array=world._inventory.packs
@@ -875,11 +881,15 @@ func interact(p:Vector3,use:bool) -> String:
 	if chosen.group=='citizen':
 		if use and not Agendas.talk(self,chosen):
 			preload('res://scripts/court_dialogue.gd').talk(self,chosen)
-		return bind+'   Talk to '+chosen.title+' · '+chosen.activity
+		var role := preload('res://scripts/court_dialogue.gd').display_role(chosen)
+		var activity:String = '' if chosen.activity==chosen.title else ' · '+chosen.activity
+		return bind+'   Talk to '+role+activity
 	var title:String = chosen.kind.capitalize()
 	if chosen.has('agenda'): title += ' · '+chosen.activity
 	elif chosen.node.task>=0: title += " · "+TASKS[chosen.node.task]
-	if use:
+	if use and Input.is_key_pressed(KEY_SHIFT):
+		preload('res://scripts/court_dialogue.gd').talk(self,chosen)
+	elif use:
 		var panel := Market.new()
 		add_child(panel)
 		panel.show_shop(self,chosen)
@@ -887,7 +897,7 @@ func interact(p:Vector3,use:bool) -> String:
 		Audio.emit(field,'voice.'+chosen.kind+'.greet',voice_pos,10)
 		panel.tree_exiting.connect(func():
 			if field.is_inside_tree():Audio.emit(field,'voice.'+chosen.kind+'.farewell',voice_pos,14))
-	return bind+"   Trade with "+title
+	return bind+"   Trade with "+title+"    Shift+"+bind+"   Talk"
 
 func open_character() -> void:
 	if has_node("CharacterSheet") or get_tree().paused: return
@@ -899,7 +909,9 @@ func open_character() -> void:
 func _unhandled_key_input(event:InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key('eat') and world.player.captured():
 		get_viewport().set_input_as_handled()
-		Food.eat(self)
+		var serving:int=world._inventory.selected_id()
+		if Food.eat(self) and world is WorldRoot and is_instance_valid(world._arm_view):
+			world._arm_view.play_eat(serving)
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key("character") and world.player.captured():
 		get_viewport().set_input_as_handled()
@@ -992,8 +1004,8 @@ func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 	if a.hp <= 0 or amount <= 0: return
 	if by_player and a.group in ['town','citizen']:
 		alarms[a.village]=clock+30.0
-		Audio.emit(field,'voice.'+a.kind+'.alarm',a.node.position+Vector3.UP,8)
-		say(a.kind.capitalize()+": Guards! Help!")
+		if a.get('title')!='Child': Audio.emit(field,'voice.'+a.kind+'.alarm',a.node.position+Vector3.UP,8)
+		say(('Child' if a.get('title')=='Child' else a.kind.capitalize())+": Guards! Help!")
 		# Keep quest and trade roles available; assaults still trigger pursuit.
 		amount=mini(amount,a.hp-1)
 	if by_player and a.group=="animal":
@@ -1171,7 +1183,10 @@ func _physics_process(dt:float) -> void:
 		if not actors.has(a.key): continue
 		var d:float = a.node.position.distance_to(p)
 		if a.kind=="bard" and d<24 and not a.sleeping and a.node.task<0 and a.routine=="work" and a.node.position.distance_to(a.goal)<.55:
-			musician=a.node
+			var concert:bool=a.group=='town' and world._time>.59 and world._time<.76 and a.node.position.distance_to(a.square+CONCERT.bard)<.55
+			var court:bool=a.group=='citizen' and a.node.position.distance_to(a.square+a.circuit[0])<.55
+			if (concert or court) and (not musician or d<musician.position.distance_to(p)):
+				musician=a.node
 		if a.kind=="guard" and d<20 and alarms.get(a.village,0)>clock:threat=true
 		if a.group in ["enemy","boss"] and d<(9 if a.group=="boss" else 16) and absf(a.node.position.y-p.y)<4:
 			if unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):threat=true
@@ -1222,6 +1237,7 @@ func _physics_process(dt:float) -> void:
 					a.attack = clock + (maxf(1.1,a.recovery*.72) if enraged else a.recovery)
 
 	door_siege.finish_tick(self)
+	street.tick(self,p,threat or not world.player.captured())
 	if score.road:
 		score.mix(dt,threat,night,musician)
 		if world is WorldRoot:field.listen(self,p,night)

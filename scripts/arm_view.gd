@@ -5,6 +5,13 @@ const Frontier := preload("res://scripts/frontier_assets.gd")
 const GripMesh := preload("res://scripts/grip_mesh.gd")
 const REST := Vector3(.255,-.184,-.53)
 const ELBOW := Vector3(.405,-.375,-.12)
+const EAT_DURATION := .58
+var _eat_left := 0.0
+var _selection := -1
+var _right: Node3D
+var _left: Node3D
+var _left_sleeve: MeshInstance3D
+var _fingers: MeshInstance3D
 var _forearm: MeshInstance3D
 var _chop := false
 var _recovering := false
@@ -62,7 +69,21 @@ func setup() -> void:
 	_hand.name = "Hand"
 	_arm_root.add_child(_hand)
 	var maker := GripMesh.new()
+	_right = _hand
 	_hand.add_child(maker.glove())
+	_left = Node3D.new()
+	_left.name = "BookHand"
+	add_child(_left)
+	var glove := maker.glove()
+	glove.scale.x = -1
+	_left.add_child(glove)
+	_left_sleeve = maker.sleeve()
+	add_child(_left_sleeve)
+	_left.visible = false
+	_left_sleeve.visible = false
+	_fingers = CastGlove.new().open_hand()
+	_right.add_child(_fingers)
+	_fingers.visible = false
 	_forearm = maker.sleeve()
 	add_child(_forearm)
 	_build_torch()
@@ -115,10 +136,33 @@ func _clear_mount() -> void:
 		child.queue_free()
 
 
+## Call only after consumption commits. Preserve the last serving even when
+## the emptied slot immediately resolves to an equipped fallback weapon.
+func play_eat(id: int) -> void:
+	if Items.category(id) != "food": return
+	_eat_left = EAT_DURATION
+	_mount_item(id)
+
+
 func set_held_item(id: int) -> void:
+	_selection = id
+	if _eat_left <= 0:
+		_mount_item(id)
+
+
+func _mount_item(id: int) -> void:
 	if id == _held_id:
 		return
 	_held_id = id
+	var book := id in [580,581]
+	_left.visible = book
+	_left_sleeve.visible = book
+	_right.get_node("Glove").visible = not book
+	_fingers.visible = book
+	_hand = _left if book else _right
+	if _held.get_parent() != _hand:
+		_held.reparent(_hand,false)
+	_held.scale = Vector3.ONE * (1.10 if ArmSwing.STYLES.get(id, "") == "slash" else 1.0)
 	_clear_mount()
 	_torch.visible = Items.place_entity(id) == "torch"
 	_held.visible = not _torch.visible and (Items.is_item(id) or id == Blocks.Id.SAPLING)
@@ -240,6 +284,11 @@ func _attach_icon(id: int) -> void:
 
 func tick_swing(delta: float, hspeed: float, swinging: bool, clock: ArmSwing = null) -> void:
 	_clock = clock
+	if _eat_left > 0:
+		_eat_left = 0.0 if swinging or _guarding else maxf(0,_eat_left - delta)
+		if _eat_left == 0:
+			_held.scale = Vector3.ONE
+			_mount_item(_selection)
 	_guard = move_toward(_guard, 1.0 if _guarding else 0.0, delta / .12)
 	_bob_t += delta
 	if swinging and not _swinging:
@@ -267,7 +316,27 @@ func _apply_transform() -> void:
 	var t := _swing_t
 	var pos := REST + bob
 	var angles: Vector3
-	if _clock and _clock.style:
+	if _eat_left > 0:
+		var elapsed := EAT_DURATION - _eat_left
+		var lift := smoothstep(0,.19,elapsed) * (1 - smoothstep(.38,EAT_DURATION,elapsed))
+		var chew := lift * sin((elapsed - .19) * TAU / .16)
+		_held.scale = Vector3.ONE * (1 - .30 * lift)
+		pos += Vector3(-.225,-.102,.115) * lift + Vector3(.008,.024,.014) * chew
+		angles = Vector3(-5,-12,-12) + Vector3(13,12,19) * lift + Vector3(6,0,3) * chew
+	elif _left.visible:
+		var contact := _clock.contact if _clock else ArmSwing.CONTACT_TIME
+		var end := _clock.duration + _clock.cooldown if _clock else ArmSwing.SWING_DURATION + ArmSwing.COOLDOWN_DURATION
+		var release := smoothstep(contact * .52,contact,t)
+		var wind := smoothstep(0,contact * .52,t) * (1 - release)
+		var cast := release * (1 - smoothstep(contact + .035,end,t))
+		pos += Vector3(.035,.06,.035) * wind + Vector3(-.102,.107,-.18) * cast
+		angles = Vector3(10,22,-24) + Vector3(18,-15,-25) * wind + Vector3(4,38,40) * cast
+		_left.position = Vector3(-.29,-.213,-.61) + bob + Vector3(.025,.043,0) * wind - Vector3(.01,.021,0) * cast
+		_left.rotation_degrees = Vector3(-12,28,12 + 6 * wind - 4 * cast)
+		var palm := _left.position + _left.basis * Vector3(-.053,-.044,.044)
+		_left_sleeve.transform = Transform3D(Basis.looking_at(palm - Vector3(-ELBOW.x,ELBOW.y,ELBOW.z),Vector3.UP),palm)
+		_left_sleeve.scale.z = 1.6
+	elif _clock and _clock.style:
 		var keys: Array = ATTACKS[_clock.style]
 		var progress := t / _clock.contact
 		var strike := pow(smoothstep(.4, 1, progress), 1.6)
@@ -325,7 +394,23 @@ func _apply_transform() -> void:
 	var wrist := pos + _arm_root.basis * Vector3(.046,-.034,.037) + Vector3(.012,-.015,.006)
 	var axis := ELBOW - wrist
 	_forearm.transform = Transform3D(Basis.looking_at(-axis, Vector3.UP), wrist)
-	_forearm.scale.z = 1.42  # fixed cuff length, elbow remains below the frame
+	_forearm.scale.z = 1.75 if _left.visible else 1.42  # Keep elbow outside the frame at full reach.
+
+
+# Open leather glove for the free hand. Reuse the grip's pad bevels and palette.
+class CastGlove extends GripMesh:
+	func open_hand() -> MeshInstance3D:
+		_st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		_pad(Vector3(.024,0,0),Vector3(.068,.111,.104),HIDE,.009)
+		_pad(Vector3(.052,0,.006),Vector3(.02,.092,.076),SEAM)
+		_pad(Vector3(.059,0,.006),Vector3(.014,.079,.065),PAD)
+		_pad(Vector3(-.024,.05,.003),Vector3(.069,.034,.04),PAD,.006,-.65)
+		for i in 4:
+			var y := .042 - .028 * i
+			var length := .093 - .014 * absf(i - 1)
+			_pad(Vector3(.018,y,-.041 - length * .5),Vector3(.035,.026,length),HIDE,.005)
+			_pad(Vector3(.018,y,-.041 - length),Vector3(.036,.025,.03),PAD)
+		return _finish("CastGlove")
 
 
 ## Machine-readable snapshot (headless gate surface).

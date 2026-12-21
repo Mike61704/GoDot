@@ -14,6 +14,7 @@ var next_thunder:=0.0
 var next_bell:=0.0
 
 static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13):
+	if cue == 'bard.work': return null # Lute belongs exclusively to frontier_score.
 	if not is_instance_valid(host) or not host.is_inside_tree():return null
 	if AudioServer.get_driver_name()=='Dummy' and not host.get_tree().has_meta('audio_probe'):return null
 	var now:=Time.get_ticks_msec()
@@ -111,6 +112,7 @@ func travel(pos:Vector3,floor_now:bool,wet:bool,block:int) -> String:
 	return 'steps.grass'
 
 static func work_sound(a:Dictionary)->String:
+	if a.get('title','') == 'Child': return ''
 	if a.title=='Smith' and a.node.task==0:return 'workshop.forge'
 	if a.activity=='Supper':return 'innkeeper.work'
 	if a.watch and a.node.task==6:return 'guard.work'
@@ -175,6 +177,8 @@ func listen(live,p:Vector3,dark:bool):
 	var candidates=[]
 	for a in live.actors.values():
 		if a.group not in ['town','animal','citizen'] or a.get('sleeping',false):continue
+		if a.get('title','') == 'Child': continue
+		if a.kind == 'bard' and a.node.get_meta('playing_lute', false): continue
 		var d:float=p.distance_to(a.node.position)
 		if d>17 or a.get('next_vocal',0)>live.clock:continue
 		if a.group!='animal' and (d>8 or live.alarms.get(a.village,0)>live.clock):continue
@@ -186,7 +190,7 @@ func listen(live,p:Vector3,dark:bool):
 	if a.group=='citizen':options=[work_sound(a)]
 	elif a.group=='town':
 		options=['voice.'+a.kind+'.work','reaction.'+a.kind]
-		if a.node.task>=0 and ResourceLoader.exists(DIR+a.kind+'.work.ogg'):options.append(a.kind+'.work')
+		if a.kind != 'bard' and a.node.task>=0 and ResourceLoader.exists(DIR+a.kind+'.work.ogg'):options.append(a.kind+'.work')
 	else:
 		var feed := preload('res://scripts/agendas.gd').feed_cue(a)
 		options = []

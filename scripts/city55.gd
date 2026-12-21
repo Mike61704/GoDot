@@ -110,7 +110,7 @@ static func stations(layout:Dictionary) -> Dictionary:
 		"king":[Vector3(0,1,39)],
 		"knight":[Vector3(-4,0,38),Vector3(4,0,38),Vector3(-4,0,16),Vector3(4,0,16)],
 		"guard":[Vector3(-2,0,5),Vector3(2,0,5),Vector3(-31,0,0),Vector3(31,0,0)],
-		"smith":[Vector3(-15,0,8)],"squire":[Vector3(14,0,12),Vector3(-12,0,12)],
+		"smith":[Vector3(-15,0,9.1)],"squire":[Vector3(14,0,12),Vector3(-12,0,12)],
 		"servant":[Vector3(8,0,28),Vector3(-8,0,28)],"bard":[Vector3(-4,0,21)],
 		"merchant":[Vector3(-4,0,-7),Vector3(4,0,-7),Vector3(-4,0,-19),Vector3(4,0,-19)],
 		"farmer":[Vector3(-side*25,0,-25),Vector3(side*25,0,-13)],

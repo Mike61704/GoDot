@@ -40,9 +40,10 @@ static func bolt(sim, color:Color, origin:Vector3, dir:Vector3) -> Node3D:
 	missile.position = origin
 	missile.basis = Basis.looking_at(dir, Vector3.UP if absf(dir.y) < .99 else Vector3.RIGHT)
 	for i in 5:
-		var size := .165 - i * .03
-		var tint := color.lightened(.75) if i == 0 else color.darkened(i * .1)
-		_shard(missile, tint, Vector3(size,size,.14), Vector3.BACK * i * .19).rotation.z = i * .45 + PI / 4
+		var size := .27 - i * .05
+		var tint := color if i == 0 else color.darkened(i * .1)
+		_shard(missile, tint, Vector3(size,size,.21), Vector3.BACK * i * .26).rotation.z = i * .45 + PI / 4
+	_shard(missile, color.lightened(.8), Vector3.ONE * .14, Vector3.FORWARD * .105).rotation.z = PI / 4
 	return missile
 
 static func burst(sim, point:Vector3, color:Color) -> void:

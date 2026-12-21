@@ -63,15 +63,35 @@ const LINES={
 	]
 }
 
+const More=preload('res://scripts/town_lines57.gd')
+
+static func display_role(a:Dictionary) -> String:
+	if a.group!='citizen': return a.kind.capitalize()
+	if a.has('household') and a.title!='Child': return 'Parent' if a.seat%2==0 else 'Neighbor'
+	return a.title
+
 static func talk(live,a):
-	if live.clock<a.get('talk_after',0) or not LINES.has(a.title): return
+	if live.clock<a.get('talk_after',0): return
 	if Audio.speaker and is_instance_valid(Audio.speaker.get_ref()): return
-	var index:int=a.get('line_index',0)
-	var cue:String='voice.court.'+a.title.to_lower().replace(' ','_')+'.'+str(index)
-	var sound=Audio.emit(live.field,cue,a.node.position+Vector3.UP,1.5)
-	var duration:float=maxf(3.5,sound.stream.get_length()+.5) if sound else 4.0
-	live.say(a.title+': '+LINES[a.title][index])
+	var role := display_role(a)
+	var recorded:Array=LINES.get(role,[])
+	var extra:Array=More.lines(role)
+	if extra.is_empty(): extra=More.lines('Villager')
+	var count:int=recorded.size()+extra.size()
+	var start:int=0 if role=='King' else posmod(a.key.hash()+live.world._day,count)
+	var index:int=a.get('line_index',start)%count
+	var sound=null
+	var line:String
+	if index<recorded.size():
+		var voice:String='young' if role=='Child' else role.to_lower().replace(' ','_')
+		sound=Audio.emit(live.field,'voice.court.'+voice+'.'+str(index),a.node.position+Vector3.UP,1.5)
+		line=recorded[index]
+	else:
+		line=extra[index-recorded.size()]
+		sound=preload('res://scripts/lane_voices.gd').speak(live,a,line)
+	var duration:float=maxf(3.5,sound.stream.get_length()+.5) if sound else maxf(3.5,line.length()*.065)
+	live.say(role+': '+line)
 	live.until=live.clock+duration
 	a.talk_after=live.until
-	a.line_index=(index+1)%LINES[a.title].size()
-	if not a.watch: a.pause=maxf(a.pause,live.until)
+	a.line_index=(index+1)%count
+	if a.group=='citizen' and not a.watch: a.pause=maxf(a.pause,live.until)

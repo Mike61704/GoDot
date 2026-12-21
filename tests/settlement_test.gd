@@ -27,6 +27,8 @@ func run():
 			hamlets+=1
 	assert(hamlets>0)
 	var base:=Vector3(c)+Vector3(.5,1,.5)
+	# Social play needs an observer within the village activation radius.
+	w.player.global_position=base+Vector3.UP*.85
 	live.populate(base)
 	var key:='(0, 0)/'
 	assert(live.actors.has(key+'watch0'),'missing guards')
@@ -39,6 +41,7 @@ func run():
 	var west=live.actors[key+'watch0']
 	var child=live.actors[key+'child0']
 	var start:Vector3=child.node.position
+	var excursion:=0.0
 	var patron=live.actors[key+'traveler0']
 	var dining:=false
 	var left:=false
@@ -48,13 +51,17 @@ func run():
 		live.clock+=.05
 		live.resident(merchant,.05)
 		for a in [west,child,patron]: live.resident(a,.05)
+		excursion=maxf(excursion,child.node.position.distance_to(start))
 		if merchant.get('tending',false): tending=true
 		if patron.get('activity','')=='Supper' and patron.node.position.distance_to(base+Vector3(-7,0,-44))<3: dining=true
 		if patron.activity=='Supper': assert(patron.get('meal')!=null and patron.meal.visible,'missing tavern fare')
 		if dining and not patron.node.visible:
 			assert(not patron.meal.visible)
 			left=true
-	assert(child.node.position.distance_to(start)>.5 and west.node.position!=west.home)
+	print('Child excursion=',excursion,' final=',child.node.position.distance_to(start),' activity=',child.activity,' watch=',west.node.position.distance_to(west.home))
+	# Counting takes the seeker back to home; verify both the trip and return.
+	assert(excursion>3 and child.activity=='Counting' and child.node.position.distance_to(start)<1)
+	assert(west.node.position!=west.home)
 	assert(tending and dining and left,'shop and tavern routines')
 	live.add_actor('invader','enemy','zombie',west.node.position+Vector3(2,0,0))
 	var ally=live.actors[key+'watch1']

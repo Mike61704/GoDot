@@ -38,7 +38,11 @@ func start(menu:bool) -> void:
 	night=layer('night')
 	danger=layer('danger')
 	lute=AudioStreamPlayer3D.new()
-	lute.stream=track('lute')
+	# Use the existing spatial player and performance envelope, never a second layer.
+	const SUITE = 'res://assets/audio/bard57/reed_ferry.ogg'
+	var suite: AudioStreamOggVorbis = load(SUITE) if ResourceLoader.exists(SUITE) else AudioStreamOggVorbis.load_from_file(SUITE)
+	suite.loop = true
+	lute.stream = suite
 	lute.bus='Music'
 	lute.unit_size=4
 	lute.max_distance=25

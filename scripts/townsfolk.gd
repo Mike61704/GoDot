@@ -10,6 +10,9 @@ const EYES := ["42718d","508265","73432d","433343","a57434"]
 const FABRICS := ["833745","305887","336451","693e73","99512b","306b74","4f5279","8f6a32"]
 const EDGES := ["f1ce78","f4dfc4","98cbbc","ed9672"]
 var profile: Dictionary
+var resident_key := ""
+const Actions = preload("res://scripts/actor_actions.gd")
+var actions:Actions
 var elapsed := 0.0
 var task := -1
 var torso: Node3D
@@ -57,6 +60,7 @@ static func create(role: String, world_seed: int, resident_id: int) -> Node3D:
 					copy.albedo_color = Color(colors[key])
 					dyed[key] = copy
 				part.set_surface_override_material(i,dyed[key])
+	actor.actions = Actions.new(actor.torso,role)
 	actor.pose(0)
 	return actor
 
@@ -65,38 +69,24 @@ func pose(seconds: float) -> void:
 	var t: float = seconds*profile.tempo + profile.phase
 	var beat := pow(maxf(0,sin(t)),3)
 	var head := torso.get_node("Head") as Node3D
+	actions.reset()
 	_pose_habit(seconds, t, beat, head)
 	preload('res://scripts/stride.gd').apply(self,torso,t,task>=0 or get_meta('playing_lute',false))
-	if profile.role=="bard":
-		_play_lute(seconds,head)
+	var record := {}
+	var live = get_parent()
+	if live and "actors" in live:
+		if resident_key.is_empty():
+			for key in live.actors:
+				if live.actors[key].node == self:
+					resident_key = key
+					break
+		record = live.actors.get(resident_key,{})
+	actions.apply(self,record,seconds)
 	if has_meta(&"head_glance"):
 		var glance = get_meta(&"head_glance")
 		var target := clampf(glance.yaw - torso.rotation.y, -.9, .9)
 		head.rotation = head.rotation.lerp(Vector3(0, target, 0), glance.weight)
 
-
-func _play_lute(seconds:float,head:Node3D) -> void:
-	var left:=torso.get_node("LeftArm") as Node3D
-	var right:=torso.get_node("RightArm") as Node3D
-	var hand:=left.get_node("LeftHand") as Node3D
-	var lute:=right.get_node("RightHand/Equipment") as Node3D
-	if not has_meta("lute_rest"): set_meta("lute_rest",lute.transform)
-	if not get_meta("playing_lute",false):
-		left.rotation.z=0
-		right.rotation.z=0
-		hand.rotation=Vector3.ZERO
-		lute.transform=get_meta("lute_rest")
-		return
-	var beat:=seconds*TAU*1.6
-	var pluck:=sin(beat*2+.18*sin(beat))
-	torso.rotation.y=.11*sin(beat*.5)
-	head.rotation.x=.17+.07*cos(beat)
-	right.rotation=Vector3(-.91+.23*pluck,0,.34+.1*pluck)
-	left.rotation=Vector3(-.65+.12*pluck,0,-.48)
-	hand.rotation=Vector3(-.31+.24*pluck,0,-.63+.19*pluck)
-	# The instrument is parented to the hand but rests against the chest.
-	var cradle:=Transform3D(Basis(Vector3.BACK,-1.12+.03*sin(beat)),Vector3(-.17,.19,.31))
-	lute.global_transform=torso.global_transform*cradle
 
 func _pose_habit(seconds: float, t: float, beat: float, head: Node3D) -> void:
 	head.rotation = Vector3.ZERO
@@ -108,7 +98,7 @@ func _pose_habit(seconds: float, t: float, beat: float, head: Node3D) -> void:
 		var swing := sin(seconds*4)
 		var arm := torso.get_node("LeftArm") as Node3D
 		match task:
-			0: torso.get_node("RightArm").rotation.x = -.82-.74*swing
+			0: head.rotation.x = .2
 			1,2,3,5,7:
 				arm.rotation.x = -.86-.24*swing
 				torso.rotation.y = .29*sin(seconds*2.0)

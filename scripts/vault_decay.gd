@@ -14,7 +14,12 @@ static func dress(parent:Node3D,plan:Dictionary) -> void:
 	var cube := BoxMesh.new()
 	var mat := StandardMaterial3D.new()
 	mat.vertex_color_use_as_albedo = true
-	mat.roughness = .95
+	mat.roughness = 1.0
+	mat.metallic_specular = 0.0
+	if parent.is_inside_tree() and plan.has("boss") and parent.get_parent():
+		var world = parent.get_parent().get("world")
+		if is_instance_valid(world) and "_cols" in world:
+			preload("res://scripts/vault_atmosphere.gd").new().mount(parent,plan,world)
 	cube.material = mat
 	for i in plan.rooms.size():
 		var batch := new()

@@ -164,6 +164,8 @@ func _travel(live, bolt:Dictionary, dt:float) -> bool:
 	bolt.fx.position = end
 	bolt.left -= distance
 	bolt.fx.visible = bolt.left < 23.0
+	# Grow away from the camera to keep the reticle clear at launch.
+	bolt.fx.scale = Vector3.ONE * lerpf(1.0, 1.6, smoothstep(1, 3, 24 - bolt.left))
 	return bolt.left <= 0
 
 func _shape(fx:Node3D, color:Color) -> void:

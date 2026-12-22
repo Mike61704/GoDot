@@ -76,7 +76,8 @@ func fight(live, cam, trial:int) -> String:
 		if live.spells.charges.has(KEY): break
 	if not live.spells.charges.has(KEY): return "no cast"
 	for i in trial * 4: await physics_frame
-	if not slash(live, cam, witch) or witch.hp != 24: return "counterstrike failed"
+	# Iron sword: 8 base damage, doubled while interrupting the cast.
+	if not slash(live, cam, witch) or witch.hp != 22: return "counterstrike failed: hp=%d" % witch.hp
 	await physics_frame
 	if live.spells.charges.has(KEY) or bolt(live): return "interrupted spell survived"
 	for i in 150:
@@ -87,7 +88,7 @@ func fight(live, cam, trial:int) -> String:
 		await physics_frame
 		if not bolt(live): break
 	if live.health != 16 or bolt(live): return "projectile impact: hp=%d" % live.health
-	for hp in [17, 10, 3]:
+	for hp in [14, 6]:
 		if not slash(live, cam, witch) or witch.hp != hp: return "expected %d HP, got %d" % [hp, witch.hp]
 		for i in 24: await physics_frame
 	if not live.hud.last.has("Veteran Witch") or live.focused_enemy.key != KEY: return "lost HUD focus"

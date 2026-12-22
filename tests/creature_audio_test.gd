@@ -4,7 +4,7 @@ const Combat = preload("res://tests/combat_balance.gd")
 const Live = preload("res://scripts/living_world.gd")
 const Audio = preload("res://scripts/play_audio.gd")
 const DIR = "res://assets/audio/creature56/"
-const BEASTS = ["giant_spider","slime","dragon","troll","orc","goblin"]
+const BEASTS = ["giant_spider","slime","dragon","troll","orc","goblin","silex_mite","chimejaw"]
 const SPEAKERS = ["bandit","dark_knight","necromancer","witch","sorcerer","ghost","skeleton","zombie"]
 var failures := 0
 
@@ -39,6 +39,7 @@ func run():
 	live.set_physics_process(false)
 	live.next_scan = INF
 	for kind in BEASTS:
+		Audio.deadlines.clear() # Isolate species sharing a sound bank.
 		var pos := Vector3(128,80,126.5)
 		live.add_actor(kind,"boss" if kind == "dragon" else "enemy",kind,pos)
 		var actor:Dictionary = live.actors[kind]
@@ -108,4 +109,5 @@ func expect(cue:String,at:Vector3):
 			clips.append(player.stream.resource_path)
 			check(player.playing and player.bus == "Effects" and player.global_position.is_equal_approx(at),cue+" player")
 		player.free()
-	check(clips == [DIR+cue+".ogg"],cue+" got "+str(clips))
+	var bank := cue.replace('silex_mite.', 'giant_spider.').replace('chimejaw.', 'troll.')
+	check(clips == [DIR+bank+".ogg"],cue+" got "+str(clips))

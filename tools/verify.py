@@ -13,7 +13,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "work" / "quality"
 ROUTES = {
-    "depths": ("belt_lantern:BELT_LANTERN_OK cave_encounters_test:CAVE_ENCOUNTERS_OK minecart:MINECART_SURVIVAL_OK minecart_mesh:MINECART_MESH_OK old_mines_test:OLD_MINES_OK old_mines_play:OLD_MINES_PLAY_OK reward_fx_test:REWARD_OK settlement_stairs:SETTLEMENT_STAIRS_OK talents:TALENTS_OK talents_play:TALENTS_PLAY_OK vault_cycle:VAULT_CYCLE_OK vault_cycle_map:VAULT_CYCLE_MAP_OK", ""),
+    "depths": ("belt_lantern:BELT_LANTERN_OK cave_encounters_test:CAVE_ENCOUNTERS_OK creature_audio_test:CREATURE_AUDIO_OK minecart:MINECART_SURVIVAL_OK minecart_mesh:MINECART_MESH_OK old_mines_test:OLD_MINES_OK old_mines_play:OLD_MINES_PLAY_OK reward_fx_test:REWARD_OK settlement_stairs:SETTLEMENT_STAIRS_OK talents:TALENTS_OK talents_play:TALENTS_PLAY_OK vault_cycle:VAULT_CYCLE_OK vault_cycle_map:VAULT_CYCLE_MAP_OK", ""),
     "tiers": ("weapon_progression:WEAPON_PROGRESSION_OK craft_notes_core_test:CRAFT_NOTES_CORE_OK craft_notes_build_test:CRAFT_NOTES_BUILD_OK craft_benefits:CRAFT_BENEFITS_OK weapon_timing:WEAPON_TIMING_OK combat_balance:COMBAT_BALANCE_OK witch_1234:WITCH_1234_OK", ""),
     "mobile": ("mobile_boot:MOBILE_BOOT_OK touch_jump:TOUCH_JUMP_OK touch_controls_test:TOUCH_CONTROLS_OK mobile_inventory:MOBILE_INVENTORY_OK touch_settings_test:TOUCH_SETTINGS_OK", "fold_play"),
     "slate": ("fish_gables:FISH_GABLES_OK roof_snap_test:ROOF_SNAP_OK mesher_test:MESHER_OK ore_test:ORE_OK", "ore_light_render"),

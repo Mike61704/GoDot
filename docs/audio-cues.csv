@@ -1,4 +1,5 @@
 id,phase,type,target_seconds,trigger,prompt,status
+tools510,5.10,effect,,Tiered mining and weapon hits,Reuse existing contact and block break cues once per event. Recipe descriptions are silent; keep selection and craft feedback.,reuse
 touch59,5.9,ui,,Touchscreen actions,Reuse existing action and menu feedback once; auto jump and rim sprint use normal movement sounds; stick input and rotation stay silent,reuse
 shingles581,5.8.1,effect,,Roof course extension,Reuse successful placement once; snapping and automatic end boards are silent,reuse
 ore581,5.8.1,effect,,Identify ore in torchlight,Keep mining impact and break cues; visual mineral contrast and ore name are silent,reuse

@@ -4,6 +4,9 @@ extends Control
 const PanelScale = preload("res://scripts/panel_scale.gd")
 const PanelTheme = preload("res://scripts/panel_style.gd")
 const Groups = preload("res://scripts/craft_groups.gd")
+const CoreNotes = preload("res://scripts/craft_notes_core.gd")
+const BuildNotes = preload("res://scripts/craft_notes_build.gd")
+const WeaponStats = preload("res://scripts/weapon_stats.gd")
 const PANEL_SIZE := Vector2(1020, 594)
 const GOLD := PanelTheme.GOLD
 const BRASS := PanelTheme.GOLD
@@ -52,6 +55,7 @@ var _detail_rows: Array = []  # [{host, label, count, need, have}]
 var _detail_sw_rect: TextureRect
 var _detail_note_lbl: Label
 var _guide: Label
+var _benefit: Label
 var _craft_btn: Button
 var _open := false
 var _touch := OS.has_feature("android") or "--touch" in OS.get_cmdline_user_args()
@@ -276,15 +280,17 @@ func _build() -> void:
 	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_guide.size.y = 72
 
-	# Real item/block properties from the shipped data files
-	# (Codex QA: "use the empty detail area for meaningful item
-	# properties sourced from actual game data").
-	_caption("PROPERTIES", DET_X, 288, 15, BRASS, 200).name = "PropertiesCaption"
+	_benefit = _caption("", DET_X, 284, 17, PanelTheme.IVORY, DET_W)
+	_benefit.name = "RecipeBenefit"
+	_benefit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_benefit.add_theme_constant_override("line_spacing", 0)
+	_benefit.size.y = 50
+
 	_detail_props = VBoxContainer.new()
 	_detail_props.name = "DetailProps"
-	_detail_props.position = Vector2(DET_X, 308)
+	_detail_props.position = Vector2(DET_X, 336)
 	_detail_props.add_theme_constant_override("separation", 2)
-	_detail_props.size = Vector2(DET_W, 92)
+	_detail_props.size = Vector2(DET_W, 48)
 	_panel.add_child(_detail_props)
 
 	var ml := _caption("REQUIRES", DET_X, 402, 15, TEXT_DIM, 200)
@@ -293,8 +299,8 @@ func _build() -> void:
 	_detail_mats = VBoxContainer.new()
 	_detail_mats.name = "DetailMats"
 	_detail_mats.position = Vector2(DET_X, 424)
-	_detail_mats.add_theme_constant_override("separation", 4)
-	_detail_mats.size = Vector2(DET_W, 76)
+	_detail_mats.add_theme_constant_override("separation", 0)
+	_detail_mats.size = Vector2(DET_W, 0)
 	_panel.add_child(_detail_mats)
 
 	_craft_btn = Button.new()
@@ -342,10 +348,11 @@ func _touch_layout() -> void:
 	_detail_slot.size = Vector2(104,104)
 	_detail_sw_rect.position.y = 200
 	_detail_sw_rect.size = Vector2(96,96)
-	_sel_name.position.y = 191
+	_sel_name.position.y = 189
 	_detail_note_lbl.position.y = 220
 	_guide.position.y = 244
-	_detail_props.position.y = 316
+	_benefit.position.y = 316
+	_detail_props.position.y = 366
 	_panel.get_node("MaterialGuide").hide()
 	_hint.custom_minimum_size = Vector2(755,24)
 	_hint.size = _hint.custom_minimum_size
@@ -671,10 +678,42 @@ func _style_craft_btn(can: bool) -> void:
 	_craft_btn.add_theme_color_override("font_disabled_color", PanelTheme.SOFT)
 
 
+func _recipe_benefit(id: int) -> String:
+	if id >= 200 and id <= 204:
+		var damage := WeaponStats.base_damage(id)
+		var label := "Strike foes up close • %d base damage" % damage
+		if id != 200: label += " (%+d vs wood)" % (damage - WeaponStats.base_damage(200))
+		return label
+	if id >= 101 and id <= 115:
+		var wooden := 101
+		var block := Blocks.Id.STONE
+		var action := "Mine stone and ores"
+		if id >= 111:
+			wooden = 111
+			block = Blocks.Id.DIRT
+			action = "Dig soil, sand and gravel"
+		elif id >= 106:
+			wooden = 106
+			block = Blocks.Id.LOG
+			action = "Chop wood"
+		# Compare like for like, including the minimum break time on soft blocks.
+		var seconds := Items.mining_seconds(block, id)
+		var speed := Items.mining_seconds(block, 0) / seconds
+		var material := Blocks.NAMES[block]
+		var benefit := "%s • %.1fx on %s vs hand" % [action, speed, "logs" if block == Blocks.Id.LOG else material]
+		if block == Blocks.Id.LOG:
+			benefit += " • %d base damage" % WeaponStats.base_damage(id)
+		benefit += "\n%.2f s per %s" % [seconds, "log" if block == Blocks.Id.LOG else material + " block"]
+		if id != wooden:
+			benefit += " vs %.2f s with %s" % [Items.mining_seconds(block, wooden), Items.item_name(wooden).to_lower()]
+		return benefit
+	return BuildNotes.describe(id) if id >= 700 else CoreNotes.describe(id)
+
+
 ## Meaningful properties from the shipped data (items JSON props +
 ## Blocks affinity/break tables) — no invented flavor text.
 func _property_lines(id: int) -> Array[String]:
-	var lines: Array[String] = []
+	var lines: Array[String] = [_recipe_benefit(id)]
 	if Items.is_item(id):
 		# QA #40 round 3: show ENFORCED numbers, not declared ones.
 		# player_inventory.gd gates every merge on its global MAX_STACK (64)
@@ -684,43 +723,18 @@ func _property_lines(id: int) -> Array[String]:
 		# is the cap the game actually applies.
 		lines.append("%s   Stacks to %d" % [Items.category(id).capitalize(),
 			PlayerInventory.MAX_STACK])
-		var tool: Dictionary = Items.prop(id, "tool", {})
-		if not tool.is_empty():
-			# Items.mining_seconds() compresses raw speed through
-			# 1 + 0.42*(speed-1) with a 0.29s floor, so the raw rating is
-			# NOT the delivered multiplier. Print rating + the effective
-			# figure measured against the FIRST block whose affinity
-			# matches — value computed live from the shipping function,
-			# never a JSON passthrough.
-			var target := String(tool.get("target", "hand"))
-			var rating := float(tool.get("speed", 1.0))
-			var label := "Tool type: %s   Speed rating %0.1fx" % [
-				target.capitalize(), rating]
-			for b in range(1, Blocks.COUNT):
-				if String(Blocks.required_tool(b)) == target:
-					var base := Blocks.break_time(b)
-					var t := Items.mining_seconds(b, id)
-					if base > 0.0 and t > 0.0:
-						label = "Tool type: %s   Speed %0.1fx (%0.1fx on %s)" % [
-							target.capitalize(), rating, base / t,
-							String(Blocks.NAMES[b]).to_lower()]
-					break
-			lines.append(label)
-			# "Durability: N swings" DROPPED (QA #40 round 3): nothing in
-			# gameplay consumes durability yet, so the number changed no
-			# player behavior. Re-add it the day tools actually wear out.
 		var food: Dictionary = Items.prop(id, "food", {})
-		if not food.is_empty():
+		if not food.is_empty() and lines[0].is_empty():
 			lines.append("Restores %d hunger" % int(food.get("hunger", 0)))
 	elif id > 0 and id < Blocks.COUNT:
 		lines.append("Placeable block   Stacks to %d" % PlayerInventory.MAX_STACK)
 		var bt := Blocks.break_time(id)
-		if bt >= 0.0:
-			lines.append("Bare-hand mine time %0.1f s" % bt)
 		var rt := Blocks.required_tool(id)
-		if rt != "":
-			lines.append("Best tool: %s" % rt.capitalize())
-		elif bt < 0.0:
+		if bt >= 0.0:
+			var timing := "Bare-hand mine time %0.1f s" % bt
+			if rt != "": timing += "   Best tool: %s" % rt.capitalize()
+			lines.append(timing)
+		else:
 			lines.append("Hand block - no tool bonus")
 	return lines.slice(0, 3)
 
@@ -728,7 +742,7 @@ func _property_lines(id: int) -> Array[String]:
 func _render_detail() -> void:
 	var selected := _is_visible_sel()
 	for node in [_detail_slot, _detail_sw_rect, _detail_props, _detail_mats, _guide,
-			_panel.get_node("PropertiesCaption"), _panel.get_node("MaterialsCaption")]:
+			_benefit, _panel.get_node("MaterialsCaption")]:
 		node.visible = selected
 	if not selected:
 		_sel_name.text = "No recipes found"
@@ -774,21 +788,24 @@ func _render_detail() -> void:
 	_panel.get_node("MaterialsCaption").visible = not r.has("source")
 	for pl in _detail_props.get_children():
 		pl.free()
-	for line in _property_lines(int(o["id"])):
-		_row_label(_detail_props, line, 0, 0, 16, TEXT_DIM, DET_W)
+	var lines := _property_lines(int(o.id))
+	_benefit.text = lines.pop_front()
+	_benefit.visible = not _benefit.text.is_empty()
+	var compact: bool = r.inputs.size() > 2
+	# Four ingredient rows still fit below a two-line benefit on touch.
+	_detail_props.visible = not compact
+	if not compact:
+		for line in lines:
+			_row_label(_detail_props, line, 0, 0, 15, TEXT_DIM, DET_W)
 	for dr in _detail_rows:
 		dr["host"].free()
 	_detail_rows.clear()
-	var compact:bool = r.inputs.size()>2
-	for prop in _detail_props.get_children(): prop.visible = not compact or prop.get_index() == 0
-	_panel.get_node('MaterialsCaption').position.y=332 if compact else 402
-	_detail_mats.position.y=354 if compact else 424
-	if _touch:
-		_panel.get_node("PropertiesCaption").hide()
-		_detail_props.visible = not compact
-		_panel.get_node("MaterialsCaption").position.y = 316 if compact else 396
-		_detail_mats.position.y = 338 if compact else 418
-	_detail_mats.add_theme_constant_override('separation',0 if compact else 4)
+	var heading_y := 366 if compact else 414
+	if not _touch: heading_y -= 26
+	_panel.get_node("MaterialsCaption").position.y = heading_y
+	_detail_mats.position.y = heading_y + 23
+	var row_h := 32
+	if _touch: row_h = 27 if compact else 29
 	var y := 0
 	for inp in (r["inputs"] as Array):
 		var ids: Array = []
@@ -815,26 +832,26 @@ func _render_detail() -> void:
 			mat_label = Groups.label(inp).capitalize()
 		var host := Control.new()
 		host.position = Vector2(0, y)
-		host.size = Vector2(DET_W, 34)
-		host.custom_minimum_size = Vector2(DET_W, 34)
+		host.size = Vector2(DET_W, row_h)
+		host.custom_minimum_size = Vector2(DET_W, row_h)
 		host.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		var isw := TextureRect.new()
 		isw.position = Vector2(2, 3)
-		isw.size = Vector2(28, 28)
+		isw.size = Vector2.ONE * (row_h - 6)
 		isw.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 		isw.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 		isw.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 		isw.mouse_filter = Control.MOUSE_FILTER_IGNORE
 		isw.texture = _hud.icon_for(int(ids[0]))
 		host.add_child(isw)
-		var lbl := _row_label(host, mat_label, 40, 9, 15,
+		var lbl := _row_label(host, mat_label, 40, row_h - 25, 15,
 			TEXT_DIM if ok else RED, 298)
-		var cnt := _row_label(host, "need %d" % need, 344, 9, 16, TEXT_DIM, 66)
+		var cnt := _row_label(host, "need %d" % need, 344, row_h - 25, 16, TEXT_DIM, 66)
 		# QA: availability must be VISIBLE, not just readable at
 		# close range — sufficient stock is green, missing is red.
-		var have_lbl := _row_label(host, "have %d" % have, 410, 9, 16,
+		var have_lbl := _row_label(host, "have %d" % have, 410, row_h - 25, 16,
 				GREEN if ok else RED, DET_W - 410, true)
 		_detail_mats.add_child(host)
 		_detail_rows.append({"host": host, "label": lbl, "count": cnt,
 			"need": need, "have": have})
-		y += 36
+		y += row_h

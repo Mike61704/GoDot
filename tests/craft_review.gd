@@ -162,25 +162,16 @@ func run() -> void:
 			"recipe %d shows a DECLARED stack size the inventory ignores" % ci)
 		if Items.is_item(uid) and not Items.prop(uid, "tool", {}).is_empty():
 			var tool: Dictionary = Items.prop(uid, "tool", {})
-			var rating := float(tool.get("speed", 1.0))
 			var target := String(tool.get("target", "hand"))
-			# Mirror the panel's representative-block walk exactly, then
-			# assert the label matches the live-computed effective number.
-			for b in range(1, Blocks.COUNT):
-				if String(Blocks.required_tool(b)) != target:
-					continue
-				var base := Blocks.break_time(b)
-				var t := Items.mining_seconds(b, uid)
-				if base > 0.0 and t > 0.0:
-					var eff := base / t
-					_chk(eff < rating - 0.05,
-						"tool %d effective multiplier not below raw rating (%0.2f vs %0.2f): diminishing returns bypassed?" % [uid, eff, rating])
-					_chk(joined.contains("(%0.1fx on" % [eff]),
-						"tool %d label lacks effective %0.1fx from mining_seconds" % [uid, eff])
-				else:
-					_chk(joined.contains("Speed rating %0.1fx" % [rating]),
-						"tool %d unminable representative must show rating label" % uid)
-				break
+			var samples := {"pickaxe": Blocks.Id.STONE, "axe": Blocks.Id.LOG, "shovel": Blocks.Id.DIRT}
+			var b := int(samples.get(target, 0))
+			_chk(b > 0, "No representative block for %d" % uid)
+			if b <= 0: continue
+			var t := Items.mining_seconds(b, uid)
+			var base := Blocks.break_time(b)
+			_chk(t > 0.0 and t < base and not joined.contains("Speed rating"), "tool %d lacks a real benefit" % uid)
+			_chk(joined.contains("%.1fx on" % (base / t)) and joined.contains("%.2f s per" % t),
+				"tool %d must show actual multiplier and time on %s" % [uid, Blocks.NAMES[b]])
 	await snap("res://artifacts/craft_review.png", hud._craft._panel)
 	# Three real Craft-button clicks: two succeed (6 stone + 4 sticks),
 	# the third is refused (sticks gone) and must SAY so.

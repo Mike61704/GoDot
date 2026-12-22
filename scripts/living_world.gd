@@ -105,21 +105,24 @@ func resist(magic:=false) -> int:
 	if magic: return mini(75,stats.Intelligence*2+bonus(585)*12+bonus(583)*15)
 	return mini(75,armor_rating()*3+stats.Endurance*3+Skills56.physical_resist(self))
 
+const WeaponStats = preload("res://scripts/weapon_stats.gd")
+
 func attack_power(id:int) -> int:
+	if id == 576: return 0 # Mage improves Mend's healing, not damage.
 	return _weapon_power(id) + Skills56.damage_bonus(self,id)
 
 func _weapon_power(id:int) -> int:
-	if id in [574,575,576,584]: return 10+stats.Intelligence
-	if id in [205,571]: return 6+stats.Dexterity+int(id==571)*2
-	var base := 3
-	if world._inventory.gear_slot(id)=="weapon": base = 5 + PlayerInventory.tier(id)
-	elif "pickaxe" in PlayerInventory.item_name(id).to_lower(): base = 7
+	var base := WeaponStats.base_damage(id)
+	if id in [205,571]: return base + stats.Dexterity
+	if WeaponStats.Magic.SPELLS.has(id):
+		return base + mini(10, int(stats.Intelligence))
 	# Full early returns; late all-Strength builds still improve without
 	# multiplying every point by the dagger's 19-frame swing rate.
 	var strength := int(stats.Strength)
 	if strength > 6: strength = 6 + floori(2 * sqrt(strength - 5)) - 1
-	var power := base + strength + 2 * bonus(634)
-	return roundi(power * .65) if id == 566 else power
+	var extra := strength + 2 * bonus(634)
+	if id == 566: return WeaponStats.dagger_damage(extra)
+	return maxi(3, base) + extra
 
 func gain_xp(amount:int) -> void:
 	if amount <= 0 or world._inventory.is_creative(): return

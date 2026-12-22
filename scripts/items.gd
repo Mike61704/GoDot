@@ -149,4 +149,7 @@ static func mining_seconds(block: int, held: int) -> float:
 	if tool.get("target", "") != affinity:
 		return base
 	var speed := maxf(1.0, float(tool.get("speed", 1.0)))
-	return maxf(.29, base / (1.0 + .42 * (speed - 1.0)))
+
+	var rate := 1.0 + .42 * (speed - 1.0)
+	# Keep soft blocks readable without tying fast shovels at a fixed minimum.
+	return maxf(.5 / sqrt(rate), base / rate)

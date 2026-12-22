@@ -51,8 +51,16 @@ func run():
 		live.add_actor(key,'enemy','orc',spirit.position+Vector3.RIGHT*3.7)
 		var orc:Dictionary = live.actors[key]
 		orc.node.rotation.y = -PI/2
+		var posed := false
 		for step in 180:
 			advance(1.0/60)
+			if form=='Spirit Knight' and not posed and spirit.has_meta('swing_start') and live.clock-spirit.get_meta('swing_start')>=.14:
+				var focus := spirit.position.lerp(orc.node.position,.5)
+				camera.position = focus+Vector3(.65,1.55,4.45)
+				camera.look_at(focus+Vector3.UP*.95)
+				await snap(form,'windup')
+				posed = true
+				check(orc.hp==orc.max_hp and spirit.torso.get_node('RightArm').rotation.x < -1.9,'loaded swing before impact')
 			if orc.hp<orc.max_hp: break
 		var middle := spirit.position.lerp(orc.node.position,.5)
 		camera.position = middle+Vector3(.65,1.55,4.45)
@@ -61,6 +69,13 @@ func run():
 		if form=='Spirit Knight':
 			var blade:MeshInstance3D = spirit.torso.get_node('RightArm/RightHand/Equipment')
 			var blade_box := blade.global_transform*blade.get_aabb()
+			var rig:Node3D=spirit.torso
+			var front:Node3D=rig.get_node('RightLeg')
+			var rear:Node3D=rig.get_node('LeftLeg')
+			check(posed and absf(front.rotation.x-rear.rotation.x)>.42,'braced feet on contact')
+			advance(.57)
+			check(absf(front.rotation.x-rear.rotation.x)<.01 and absf(rig.rotation.x)<.01,'reset stance after recovery')
+			await snap(form,'recover')
 			print('Sword ',blade_box,' vs foe ',orc.node.position)
 			check(blade_box.end.x>=orc.node.position.x-.35,'blade reaches the orc on the damage frame')
 		print(form,' damage: ',orc.max_hp-orc.hp)
@@ -69,6 +84,22 @@ func run():
 		advance(31)
 		await create_timer(.7).timeout
 		i+=1
+	live.state.arcana={cohort=2}
+	for form in guild.profile(live).unlocked:
+		live.mana=100
+		guild.choose(live,form)
+		check(guild.cast(live),'cohort cast '+form)
+		advance(2.1)
+	camera.position=FEET+Vector3(.4,2.6,7.8)
+	camera.look_at(FEET+Vector3.UP)
+	await snap('cohort','patrol')
+	var party:Array=guild.defenders()
+	if party.size()==3:
+		check(guild.harm(live,party[0],9),'hurt Knight')
+		advance(.06)
+		await snap('cohort','hurt')
+		advance(.9)
+		await snap('cohort','walk')
 	print('CONJURE_CAPTURE ',OS.get_user_data_dir(),' failures=',failures)
 	world.free()
 	await process_frame

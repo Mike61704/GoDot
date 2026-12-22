@@ -9,6 +9,8 @@ const Spells = preload('res://scripts/player_magic.gd').SPELLS
 const Skills = preload('res://scripts/skill_paths.gd')
 var pad_nav := preload('res://scripts/pad_input.gd').PanelNavigation.new()
 var join_button: Button
+var reset_button: Button
+var refund_button: Button
 var hunter_at := Vector3.INF
 var live
 var inv: PlayerInventory
@@ -92,6 +94,12 @@ func _open(host,title:String,check:Callable,first:int,merchant:String,profession
 		tabs.Armory.focus_neighbor_right = ^'../Sell'
 		tabs.Sell.focus_neighbor_left = ^'../Armory'
 		join_button = _button('Join','Join guild',544,512,242,50,_membership)
+		balance.position.x = 640
+		balance.size.x = 152
+		reset_button = _button('Retrain','Retrain',498,14,140,42,_toggle_reset)
+		refund_button = _button('Refund','Refund',390,512,140,50,_refund)
+		refund_button.hide()
+		refund_button.focus_neighbor_top = ^'../Retrain'
 		Style.skin(join_button,true)
 		feedback.size.x = 502
 		_membership_title()
@@ -108,18 +116,47 @@ func _open(host,title:String,check:Callable,first:int,merchant:String,profession
 	_page('Horses',first)
 
 func _membership_title() -> void:
+	reset_button.visible = live.arcana.joined(live)
 	if live.conjure.profile(live).joined:
-		join_button.text = 'Conjuration' if live.world.player.touch_mode else Style.shortcut('character','Conjuration')
+		join_button.text = 'Grimoire' if live.world.player.touch_mode else Style.shortcut('grimoire','Grimoire')
+
+func _cancel_reset() -> void:
+	if not refund_button or not refund_button.visible: return
+	refund_button.hide()
+	reset_button.text = 'Retrain'
+	reset_button.focus_neighbor_bottom = NodePath()
+	feedback.size.x = 502
+
+func _toggle_reset() -> void:
+	if not _can_trade() or not live.arcana.joined(live): return
+	if refund_button.visible:
+		_select(selected)
+		return
+	reset_button.text = 'Cancel'
+	refund_button.show()
+	reset_button.focus_neighbor_bottom = ^'../Refund'
+	feedback.size.x = 350
+	feedback.text = 'Refund all spell ranks? You keep your spirit bond and XP.'
+	feedback.add_theme_color_override('font_color',Style.GOLD)
+
+func _refund() -> void:
+	if not refund_button.visible or not _can_trade(): return
+	_cancel_reset()
+	reset_button.grab_focus()
+	if live.arcana.retrain(live):
+		feedback.text = 'Refunded · %d guild points available' % live.arcana.points(live)
+	else:
+		Audio.emit(live,'ui.error')
+		feedback.text = 'No ranks to refund, or magic still active. Wait for cooldowns.'
 
 func _membership() -> void:
 	if not _can_trade(): return
 	if live.conjure.profile(live).joined:
 		close()
-		live.open_character()
-		live.get_node('CharacterSheet').change_tab('Conjuration')
+		live.open_grimoire()
 	elif live.conjure.join(live):
 		_membership_title()
-		feedback.text = 'Joined the guild · Spirit Knight learned'
+		feedback.text = 'Spirit Knight learned · Spend guild points in the Grimoire'
 		feedback.add_theme_color_override('font_color',Style.GOLD)
 
 func _fit() -> void:
@@ -149,10 +186,18 @@ func _input(event: InputEvent) -> void:
 		pad_nav.route(self,event)
 		return
 	if not event.is_pressed(): return
-	if role=='mage' and event is InputEventKey and event.keycode==Bindings.key('character') and live.conjure.profile(live).joined:
-		get_viewport().set_input_as_handled()
-		if not event.echo: _membership()
-		return
+	if role=='mage' and event is InputEventKey and live.arcana.joined(live):
+		if event.keycode==Bindings.key('grimoire'):
+			get_viewport().set_input_as_handled()
+			if not event.echo: _membership()
+			return
+		if event.keycode==Bindings.key('character'):
+			get_viewport().set_input_as_handled()
+			if not event.echo and _can_trade():
+				close()
+				live.open_character()
+				live.get_node('CharacterSheet').change_tab('Conjuration')
+			return
 	if event.is_action_pressed('ui_cancel') or (event is InputEventKey and event.keycode in [KEY_ESCAPE,Bindings.key('interact')]):
 		get_viewport().set_input_as_handled()
 		if not event.is_echo(): close()
@@ -272,13 +317,16 @@ func _price(id:int) -> int:
 	return live.castle_stable.COST[live.castle_stable.ITEMS.find(id)]
 
 func _select(id:int) -> void:
+	_cancel_reset()
 	selected = id
 	preview.texture = rows[id].picture.texture
 	item_title.text = _name(id)
 	detail.text = 'Your horse will wait outside. Buy a saddle to ride it.' if id==0 else Notes.describe(id,live.world.player.touch_mode)
 	feedback.text = 'Choose an item, then confirm the price.' if page=='Horses' else 'Hunting supplies · Restocked daily'
 	if role=='mage':
-		feedback.text = 'Sell casting items from your pack.' if page=='Sell' else 'Restocked daily · Guild members can summon allies.'
+		feedback.text = 'Join to learn magic · 3 starting guild points'
+		if live.arcana.joined(live): feedback.text = '%d guild points · Learn spells in the Grimoire' % live.arcana.points(live)
+		if page=='Sell': feedback.text = 'Sell casting items from your pack.'
 		if Spells.has(id):
 			var spell: Dictionary = Spells[id]
 			detail.text += '\n%d mana per cast' % Skills.mana_cost(live,spell.cost)
@@ -313,6 +361,7 @@ func _can_trade() -> bool:
 
 func transact() -> void:
 	if not rows.has(selected) or not _can_trade(): return
+	_cancel_reset()
 	var error: String
 	var buy := page!='Sell'
 	if page=='Horses': error = live.castle_stable._buy(live,live.castle_stable.ITEMS.find(selected),key)

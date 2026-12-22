@@ -174,6 +174,26 @@ func run():
 	hall.tick(live,p)
 	check(hall.center(live)==Vector3.ZERO and w.get_block_world(cell.x,cell.y,cell.z)==Blocks.Id.STONE,'Edit lost on reload')
 	WorldGen.set_block(w.regions[Vector2i.ZERO],cell.x,cell.y,cell.z,Blocks.Id.AIR)
+	# A balcony in the new library volume must not cost an old save the shop.
+	var balcony := cell+Vector3i(-3,5,-4)
+	WorldGen.set_block(w.regions[Vector2i.ZERO],balcony.x,balcony.y,balcony.z,Blocks.Id.PLANKS)
+	check(RegionIO.save_region(path,w.regions[Vector2i.ZERO])==OK,'Balcony save failed')
+	w.regions[Vector2i.ZERO] = RegionIO.load_region(path)
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+	live.clock += 1
+	hall.tick(live,p)
+	check(hall.center(live)==p and not hall.room.expanded,'New tower overlaps a saved balcony')
+	check(w.get_block_world(balcony.x,balcony.y,balcony.z)==Blocks.Id.PLANKS,'Lost balcony')
+	WorldGen.set_block(w.regions[Vector2i.ZERO],balcony.x,balcony.y,balcony.z,Blocks.Id.AIR)
+	var seat := p+Vector3(2,6.8,-3)
+	live.decor.records[str(Vector3i(seat.floor()))] = [517,seat.x,seat.y,seat.z,0.0]
+	live.clock += 1
+	hall.tick(live,p)
+	check(hall.center(live)==p and not hall.room.expanded,'Tower overlaps saved furniture before streaming')
+	live.decor.records.erase(str(Vector3i(seat.floor())))
+	live.clock += 1
+	hall.tick(live,p)
+	check(hall.center(live)==p and hall.room.expanded,'Clearing the balcony did not restore the tower')
 	live.clock += 1
 	hall.tick(live,p)
 	check(hall.center(live)==p,'Vacated courtyard did not reopen')

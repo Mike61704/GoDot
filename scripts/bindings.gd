@@ -8,14 +8,20 @@ const ACTIONS := {
 	"jump": ["Jump / swim up", KEY_SPACE], "sprint": ["Sprint", KEY_SHIFT],
 	"dive": ["Dive", KEY_CTRL], "inventory": ["Inventory / catalog", KEY_E],
 	"creative": ["Toggle Creative", KEY_G], "torch": ["Toggle torch", KEY_T],
-	"interact": ["Trade / open chest", KEY_F], "character": ["Character", KEY_K],
+	"interact": ["Interact / ride", KEY_F], "character": ["Character", KEY_K],
 	"craft": ["Crafting", KEY_C], "map": ["World map", KEY_M],
-	"rotate": ["Rotate build piece", KEY_B], "summon": ["Call spirit", KEY_V],
+	"rotate": ["Rotate build piece", KEY_B],
+	"summon": ["Conjure spirit", KEY_V], "grimoire": ["Grimoire", KEY_P],
+	"heal": ["Healing Light", KEY_H], "ward": ["Sanctuary", KEY_J],
+	"blade": ["Bound Blade", KEY_L], "bow": ["Bound Bow", KEY_O],
+	"armor": ["Bound Armor", KEY_U], "trap": ["Rune Trap", KEY_N],
+	"fire": ["Flame Fan", KEY_Z], "frost": ["Frost Nova", KEY_Y],
 	"guard": ["Shield / bag drop", KEY_Q], "eat": ["Eat / drink / nock", KEY_R],
 	"debug": ["Debug overlay", KEY_F3], "pointer": ["Mouse look mode", KEY_F8],
 }
 const RESERVED := [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN,
 	KEY_HOME, KEY_END, KEY_PAGEUP, KEY_PAGEDOWN, KEY_X, KEY_META, KEY_ALT, KEY_NONE]
+const MAGIC := ["summon", "grimoire", "heal", "ward", "blade", "bow", "armor", "trap", "fire", "frost"]
 
 static func key(action: String) -> int:
 	return int(SettingsStore.current().get("keys/"+action, ACTIONS[action][1]))
@@ -33,8 +39,43 @@ static func pickup(pad := false) -> void:
 		event.shift_pressed = code != -KEY_SHIFT
 		Input.parse_input_event(event)
 
+static func _allowed(action: String, code: Variant) -> bool:
+	if not code is int: return false
+	# Pickup sends a real Shift press even when Sprint has been remapped.
+	if code == KEY_SHIFT and action in MAGIC: return false
+	return code > 0 and code < KEY_UNKNOWN and code not in RESERVED \
+		and not (code >= KEY_1 and code <= KEY_9) and not OS.get_keycode_string(code).is_empty()
+
+# 5.13 files can contain just overrides OR every default after a reset. Give
+# real remaps first claim, then keep every default that still fits.
+static func reconcile(cfg: Dictionary) -> void:
+	var used := {}
+	var displaced := []
+	for action in ACTIONS:
+		var path := "keys/" + String(action)
+		var code: Variant = cfg.get(path)
+		if not _allowed(action, code) or code == ACTIONS[action][1] or used.has(code):
+			cfg.erase(path)
+		else:
+			used[code] = true
+	for action in ACTIONS:
+		if cfg.has("keys/" + action): continue
+		var code: int = ACTIONS[action][1]
+		if used.has(code):
+			displaced.append(action)
+		else:
+			used[code] = true
+	if displaced.is_empty(): return
+	# I replaces Shift in the pool if Sprint vacated the only spare default.
+	var candidates := ACTIONS.values().map(func(entry): return entry[1])
+	candidates.append(KEY_I)
+	for code in candidates:
+		if displaced.is_empty(): break
+		if not used.has(code) and _allowed(displaced.front(), code):
+			cfg["keys/" + displaced.pop_front()] = code
+
 static func conflict(action: String, code: int) -> String:
-	if code in RESERVED or (code >= KEY_1 and code <= KEY_9):
+	if not _allowed(action, code):
 		return "Reserved key"
 	for other in ACTIONS:
 		if other != action and key(other) == code:
@@ -54,7 +95,13 @@ static func apply() -> void:
 static func save(edits: Dictionary) -> bool:
 	var cfg := SettingsStore.current().duplicate(true)
 	for action in edits:
+		if not ACTIONS.has(action) or not _allowed(action, edits[action]): return false
 		cfg["keys/"+action] = edits[action]
+	var used := {}
+	for action in ACTIONS:
+		var code: int = cfg.get("keys/"+action, ACTIONS[action][1])
+		if used.has(code): return false
+		used[code] = true
 	if SettingsStore.save_cfg(cfg) != OK: return false
 	apply()
 	return true

@@ -13,6 +13,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "work" / "quality"
 ROUTES = {
+    "arcana": ("arcana_rules:ARCANA_RULES_OK arcana_live:ARCANA_LIVE_OK party_aggro:PARTY_AGGRO_OK party_field:PARTY_FIELD_OK wolf_orders:WOLF_ORDERS_OK "
+               "arcana_bindings:ARCANA_BINDINGS_OK grimoire_test:GRIMOIRE_OK grimoire_live:GRIMOIRE_LIVE_OK mage_hall_stairs:MAGE_HALL_STAIRS_OK "
+               "bound_magic_test:BOUND_MAGIC_OK school_magic_test:SCHOOL_MAGIC_TEST "
+               "wolf_pack_store:WOLF_PACK_STORE_OK wolf_pack_loot:WOLF_PACK_LOOT_OK wolf_pack_input:WOLF_PACK_INPUT_OK", ""),
     "oath": ("oath_input:OATH_INPUT_OK horse_resume:HORSE_RESUME_OK unmounted_resume:UNMOUNTED_RESUME_OK rpg_audio:RPG_AUDIO_OK rest513:REST513_OK pad_gameplay:PAD_GAMEPLAY_OK pad_menu:PAD_MENU_OK "
              "wolf_friend_test:WOLF_FRIEND_OK wolf_friend_input:WOLF_INPUT_OK progression513:PROGRESSION513_OK conjure_test:CONJURE_TEST "
              "guild_shop_test:GUILD_SHOP_OK mage_hall_test:MAGE_HALL_OK mage_hall_voice:MAGE_HALL_VOICE_OK party_sheet_test:PARTY_SHEET_OK "
@@ -123,7 +127,7 @@ def run(exe, project, report, name, marker="", visual=False, silent=False):
     if name == "import":
         cmd.append("--import")
     else:
-        cmd += ["--max-fps" if name in ("pad_gameplay", "pad_menu", "mage_hall_voice", "mage_hall_test", "save_names_test", "save_names_guard", "guild_shop_test", "party_sheet_test", "conjure_test", "wolf_friend_test", "wolf_friend_input", "rpg_audio", "rest513", "drink512", "deep_caves_test", "wood_witch_test", "staff512", "predators_test", "horse_ride", "rowboat_test", "castle_stable_test", "trail_audio", "reward_fx_test", "mixed_seam", "small_life", "spell_duel_test", "warden_trial", "creature_audio_test", "archery_input", "enemy_tactics", "player_magic_test", "magic_input56", "skill_combat56", "drop_input", "held_actions57", "bard57", "talk57", "magic57", "street_conversations") else "--fixed-fps", "60", "--script", "res://tests/" + name + ".gd"]
+        cmd += ["--max-fps" if name in ("wolf_pack_input", "wolf_pack_loot", "arcana_bindings", "bound_magic_test", "school_magic_test", "grimoire_test", "grimoire_live", "wolf_orders", "arcana_live", "pad_gameplay", "pad_menu", "mage_hall_voice", "mage_hall_test", "save_names_test", "save_names_guard", "guild_shop_test", "party_sheet_test", "conjure_test", "wolf_friend_test", "wolf_friend_input", "rpg_audio", "rest513", "drink512", "deep_caves_test", "wood_witch_test", "staff512", "predators_test", "horse_ride", "rowboat_test", "castle_stable_test", "trail_audio", "reward_fx_test", "mixed_seam", "small_life", "spell_duel_test", "warden_trial", "creature_audio_test", "archery_input", "enemy_tactics", "player_magic_test", "magic_input56", "skill_combat56", "drop_input", "held_actions57", "bard57", "talk57", "magic57", "street_conversations") else "--fixed-fps", "60", "--script", "res://tests/" + name + ".gd"]
         if visual:
             cmd += ["--windowed", "--resolution", "1280x720"]
             if silent:
@@ -201,10 +205,10 @@ def main():
             name, marker = spec.split(":")
             marker = {"TORCH_PROBE_OK":"TORCH_PROBE OK",
                       "MINING_PROBE_RESULT":"MINING_PROBE_RESULT ok=true"}.get(marker, marker)
-            if name == 'touch_settings_test':
-                # This test creates a world and preferences. Isolate them from desktop checks.
+            if name in ('touch_settings_test', 'arcana_bindings'):
+                # Remap and touch fixtures require separate, empty preference directories.
                 original = override.read_text()
-                override.write_text(original.replace(report.name, report.name + '-touch'))
+                override.write_text(original.replace(report.name, report.name + '-' + name))
                 try:
                     run(exe, project, report, name, marker)
                 finally:

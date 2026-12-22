@@ -115,6 +115,7 @@ static func current() -> Dictionary:
 		if touch_enabled():
 			_cache.merge(MOBILE_DEFAULTS, true)
 		_cache.merge(load_cfg(DEFAULT_PATH), true)
+		Bindings.reconcile(_cache)
 	return _cache
 
 
@@ -156,6 +157,7 @@ static func save_cfg(d: Dictionary, path: String = DEFAULT_PATH) -> int:
 	var err := cf.save(path)
 	if err == OK and path == DEFAULT_PATH:
 		_cache = d.duplicate(true)
+		Bindings.reconcile(_cache)
 		_loaded = true
 		_file_existed = true
 	return err

@@ -3,7 +3,7 @@ extends Control
 ## Live valley and responsive title, world picker and settings.
 const PanelScale = preload("res://scripts/panel_scale.gd")
 const WORLD_SCENE := "res://scenes/world.tscn"
-const VERSION_STRING := "VoxelCraft   /   5.13   Oath & Ember"
+const VERSION_STRING := "VoxelCraft   /   5.14   High Arcana"
 const SaveNames := preload("res://scripts/save_names.gd")
 
 const WORDMARK_FONT_PATH := "res://assets/fonts/PressStart2P-Regular.ttf"
@@ -205,7 +205,7 @@ func _build_theme() -> void:
 var stage: Control
 var card: Panel
 var pages: VBoxContainer
-var key_page: VBoxContainer
+var key_page := preload("res://scripts/key_controls.gd").new()
 var controls_tab: Button
 var graphics_tab: Button
 var audio_tab: Button
@@ -216,8 +216,8 @@ var driver_status: Label
 # Keep the launch preference across trips into a world and back to the menu.
 static var _launch_driver := ""
 var pending := ""
-var key_buttons := {}
-var key_hint: Label
+var key_buttons := key_page.buttons
+var key_hint := key_page.hint
 
 func _build_layout() -> void:
 	set_anchors_and_offsets_preset(PRESET_FULL_RECT)
@@ -299,8 +299,6 @@ func _tabs() -> void:
 	if _touch:
 		_build_touch_tabs()
 		return
-	key_page = VBoxContainer.new()
-	key_page.add_theme_constant_override("separation",10)
 	rendering_page = VBoxContainer.new()
 	driver_status = Label.new()
 	var tabs := HBoxContainer.new()
@@ -308,7 +306,7 @@ func _tabs() -> void:
 	pages.add_child(tabs)
 	graphics_tab = _mk_button(tabs,"GraphicsTab","Game & graphics")
 	var rendering_tab := _mk_button(tabs, "RenderingTab", "Rendering")
-	controls_tab = _mk_button(tabs,"ControlsTab","Key bindings")
+	controls_tab = _mk_button(tabs,"ControlsTab","Key bindings & Magic")
 	audio_tab = _mk_button(tabs, "AudioTab", "Audio")
 	tab_pages = {graphics_tab: settings_panel, rendering_tab: rendering_page,
 		controls_tab: key_page, audio_tab: audio_page}
@@ -317,49 +315,7 @@ func _tabs() -> void:
 		pages.add_child(tab_pages[tab])
 	_build_rendering()
 	_build_audio()
-	var grid := GridContainer.new()
-	grid.columns = 4
-	grid.add_theme_constant_override("h_separation",18)
-	grid.add_theme_constant_override("v_separation",6)
-	# 12-18 overflow (Mike): +1 action pushed the 4th row past the fixed
-	# 606px page and the buttons floated onto the terrain. The grid now
-	# lives in a fixed-height scroll viewport at the SAME height the
-	# 12-action grid used, and bind rows run a tighter pitch — any
-	# future action count fits without moving Restore/Back again.
-	var grid_scroll := ScrollContainer.new()
-	grid_scroll.name = "KeyGridScroll"
-	grid_scroll.custom_minimum_size = Vector2(0,318)   # 13 actions = 7 rows x 40 + seps = 316 measured 12-18
-	grid_scroll.size_flags_horizontal = SIZE_EXPAND_FILL
-	grid_scroll.add_child(grid)
-	key_page.add_child(grid_scroll)
-	for a in Bindings.ACTIONS:
-		var label := Label.new()
-		label.text = Bindings.ACTIONS[a][0]
-		label.size_flags_horizontal = SIZE_EXPAND_FILL
-		label.clip_text = true
-		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
-		# 12-19 (Mike): clip_text drops a Label's intrinsic min width to
-		# zero, so the description column COLLAPSED to ellipsis on his
-		# window ("what is W for?"). The descriptions are the point of
-		# this page — they now carry an explicit floor (190 >= longest
-		# action name at 17px), and ellipsis only ever trims the tail.
-		label.custom_minimum_size = Vector2(190,0)
-		grid.add_child(label)
-		var b := _mk_button(grid,"Bind_"+a,"")
-		b.custom_minimum_size = Vector2(139,38)
-		b.size_flags_horizontal = SIZE_FILL
-		b.clip_text = true
-		key_buttons[a] = b
-		b.pressed.connect(_listen.bind(a))
-	key_hint = Label.new()
-	key_hint.add_theme_color_override("font_color",ACCENT)
-	key_page.add_child(key_hint)
-	var fixed := Label.new()
-	fixed.text = "Left click   Mine / move stack       Right click   Place / split stack\n1-9 or wheel   Hotbar       Arrows   Move       Home / End / PgUp / PgDn   Look\nEsc   Close inventory / release mouse / save and exit     X   Dig probe"
-	fixed.add_theme_font_size_override("font_size",17)
-	fixed.add_theme_color_override("font_color",Color("bed2e2"))
-	key_page.add_child(fixed)
-	_mk_button(key_page,"ResetKeys","Restore default keys").pressed.connect(_reset_keys)
+	key_page.build(self)
 	var back := _mk_button(pages, "SettingsBackButton", "Back")
 	back.pressed.connect(show_main)
 
@@ -370,8 +326,7 @@ func _build_audio() -> void:
 	_add_toggle_row('AudioMute','Mute all sound','audio/mute')
 
 func _switch(selected: Button) -> void:
-	if not _touch:
-		_listen("")
+	key_page.select("Actions")
 	for b in tab_pages:
 		tab_pages[b].visible = b == selected
 		if b == selected:
@@ -380,10 +335,8 @@ func _switch(selected: Button) -> void:
 			b.remove_theme_stylebox_override("normal")
 
 func _listen(action: String) -> void:
-	pending = action
-	for a in key_buttons:
-		key_buttons[a].text = "Press key" if a == action else OS.get_keycode_string(Bindings.key(a))
-	key_hint.text = "Choose a key to change its binding." if action == "" else "Press a new key or Esc to cancel."
+	pending = "" if action == pending else action
+	key_page.refresh(pending)
 
 func _reset_keys() -> void:
 	var edits := {}
@@ -549,6 +502,7 @@ func show_single() -> void:
 
 func show_settings() -> void:
 	_view(false,false)
+	(controls_tab if _touch else graphics_tab).grab_focus()
 	_sync_rows()
 	_refresh_preset_highlight()
 
@@ -920,9 +874,11 @@ func _build_touch_tabs() -> void:
 	controls_tab = _mk_button(tabs, "TouchTab", "Touch")
 	graphics_tab = _mk_button(tabs, "GraphicsTab", "Game & graphics")
 	audio_tab = _mk_button(tabs, "AudioTab", "Audio")
+	var keyboard_tab := _mk_button(tabs, "KeyboardTab", "Key bindings & Magic")
 	var touch_page := VBoxContainer.new()
 	touch_page.add_theme_constant_override("separation", 10)
-	tab_pages = {controls_tab: touch_page, graphics_tab: settings_panel, audio_tab: audio_page}
+	tab_pages = {controls_tab: touch_page, graphics_tab: settings_panel, audio_tab: audio_page,
+		keyboard_tab: key_page}
 	for tab in tab_pages:
 		tab.pressed.connect(_switch.bind(tab))
 		var page: VBoxContainer = tab_pages[tab]
@@ -935,6 +891,7 @@ func _build_touch_tabs() -> void:
 	_choice_row(touch_page, "InvertY", "Invert vertical look", "touch/invert_y")
 	_choice_row(touch_page, "AutoJump", "Auto jump", "touch/auto_jump")
 	_build_audio()
+	key_page.build(self)
 	_mk_button(pages, "SettingsBackButton", "Back").pressed.connect(show_main)
 
 

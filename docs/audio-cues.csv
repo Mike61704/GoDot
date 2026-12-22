@@ -1,4 +1,11 @@
 id,phase,type,target_seconds,trigger,prompt,status
+arcana.wolf,5.14,effect,0.2,Companions panel orders and wolf loot,Reuse ui.select or ui.error on command; trade.pickup once per successful collection.,integrated; listening pending
+arcana.grimoire,5.14,effect,0.2,Spellbook navigation and training,Reuse ui.open / ui.close / ui.select / ui.error; magic.grove for learning or refund.,integrated; listening pending
+arcana.binding,5.14,effect,0.5,Bound weapon and armor,Reuse magic.cast_start and combat.blade or combat.bow at release; magic.grove for armor.,integrated; listening pending
+arcana.rune,5.14,effect,0.6,Trap placed and triggered,Reuse magic.cast_start then combat.warning and magic.ember at the rune.,integrated; listening pending
+arcana.restoration,5.14,effect,0.6,Healing Light or Sanctuary,Reuse magic.grove once on successful cast. No pulse spam.,integrated; listening pending
+arcana.elements,5.14,effect,0.6,Flame Fan or Frost Nova,Reuse magic.ember or magic.frost once per cast.,integrated; listening pending
+arcana.intercept,5.14,effect,0.5,Spirits intercept enemy strikes,Reuse combat.plate or combat.flesh; ghost.death when slain.,integrated; listening pending
 rpg.hoof,5.13,effect,0.233,Hoof impact on ground contact,One-shot; no loop.,integrated; listening pending
 rpg.hoof2,5.13,effect,0.233,Second hoof variation,One-shot; no loop.,integrated; listening pending
 rpg.hoof3,5.13,effect,0.233,Third hoof variation,One-shot; no loop.,integrated; listening pending

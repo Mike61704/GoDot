@@ -17,9 +17,7 @@ static func tick(sim, a:Dictionary, p:Vector3, active:bool, enraged:bool) -> boo
 			a.attack = sim.clock + a.recovery * (.78 if enraged else 1.0)
 			a.special_ready = sim.clock + (4.2 if enraged else 6.5)
 			Audio.emit(sim.field, tell.impact(), tell.global_position, .4)
-			var local:Vector3 = tell.to_local(p)
-			if tell.contains(local) and clear(sim, a.node.position, p):
-				sim.damage(a.power + 2 + int(enraged), a.title, a.node.position, tell.style in ["breath","reprisal"])
+			_impact(sim, a, p, a.power + 2 + int(enraged))
 		if elapsed >= tell.delay + .62:
 			cancel(a)
 		return true
@@ -42,6 +40,25 @@ static func tick(sim, a:Dictionary, p:Vector3, active:bool, enraged:bool) -> boo
 	a.tell.global_transform = Transform3D(Basis(Vector3.UP,a.node.rotation.y), from)
 	Audio.emit(sim.field,"combat.warning",from + Vector3.UP,.45)
 	return true
+
+# The chosen foe only steers the windup. At release, test current feet against
+# the original warning, including anyone who walked in after commitment.
+static func _impact(sim, a:Dictionary, p:Vector3, power:int) -> void:
+	var tell = a.tell
+	var origin:Vector3 = tell.global_position
+	var feet := p
+	if "world" in sim and "player" in sim.world:
+		feet = sim.world.player.global_position - Vector3.UP*.84
+	if tell.contains(tell.to_local(feet)) and clear(sim, origin, feet):
+		sim.damage(power, a.title, origin, tell.style in ["breath","reprisal"])
+	if not "aggro" in sim: return
+	var seen := {}
+	for node in sim.aggro.defenders(sim):
+		if not is_instance_valid(node) or node.is_queued_for_deletion() or seen.has(node): continue
+		seen[node] = true
+		var at:Vector3 = node.global_position
+		if tell.contains(tell.to_local(at)) and clear(sim, origin, at):
+			sim.aggro.harm(sim, node, power)
 
 static func clear(sim, from:Vector3, to:Vector3) -> bool:
 	return sim.unobstructed(from + Vector3.UP,to + Vector3.UP) and sim.unobstructed(from + Vector3.UP*.25,to + Vector3.UP*.25)

@@ -24,6 +24,93 @@ func step(n:int,x:float):
 		sim.clock+=.05
 		patrol.tick(sim,p)
 
+func companions():
+	var friend=sim.wolf_friend
+	var p:=HERE+Vector3.RIGHT*1.2
+	sim.state.wolf_friend={source='den/ally',feet=[1.5,0,.5],post=[1.5,0,.5],order='Stay'}
+	friend.tick(sim,p)
+	for kind in ['wolf','bear','coyote','alligator']:
+		sim.health=20
+		sim.hurt_until=0
+		sim.add_actor('chaser','animal',kind,HERE)
+		var a:Dictionary=sim.actors.chaser
+		step(5,1.2)
+		check(a.quarry=='@player' and a.has('bite'),kind+' pursuing player')
+		sim.state.wolf_friend.order='Guard'
+		var hp:int=friend.profile(sim).hp
+		step(4,1.2)
+		check(a.quarry.begins_with('@ally') and friend.profile(sim).hp==hp and sim.health==20,kind+' new windup on intercept')
+		step(14,1.2)
+		check(friend.profile(sim).hp==hp-patrol.BREEDS[kind].power and sim.health==20,kind+' one real hit on defender only')
+		a.attack=sim.clock
+		step(5,1.2)
+		check(a.has('bite'),kind+' next bite started')
+		friend.wolf.node.hide()
+		step(3,1.2)
+		check(not a.quarry.begins_with('@ally') and sim.health==20,kind+' no transfer of windup after loss')
+		step(22,1.2)
+		check(a.quarry=='@player' and sim.health<20,kind+' resumes player attack')
+		sim.remove_actor('chaser')
+		sim.state.wolf_friend.order='Stay'
+		sim.clock+=4
+		friend.wolf.node.show()
+	sim.conjure.join(sim)
+	sim.health=20
+	sim.add_actor('ambush','animal','wolf',HERE)
+	var ambush:Dictionary=sim.actors.ambush
+	step(4,1.2)
+	check(sim.conjure.cast(sim),'summon during pursuit')
+	var spirit:Dictionary=sim.conjure.ally
+	spirit.node.position=HERE+Vector3.RIGHT
+	var before:int=spirit.hp
+	step(15,1.2)
+	check(ambush.quarry.begins_with('@ally') and spirit.hp==before-3 and sim.health==20,'wild wolf bites spirit instead')
+	sim.state.wolf_friend.order='Guard'
+	for i in 20:
+		step(1,1.2)
+		friend.tick(sim,p)
+	check(ambush.hp<ambush.max_hp,'bonded wolf defends party against predator')
+	sim.conjure.dismiss()
+	friend.wolf.node.hide()
+	step(1,1.2)
+	check(ambush.quarry=='@player','release dismissed and hidden defenders')
+	sim.remove_actor('ambush')
+
+func targeting():
+	var friend=sim.wolf_friend
+	sim.state.conjuration.erase('cooldown')
+	sim.mana=100
+	check(sim.conjure.cast(sim),'summon for predator scouting')
+	var spirit:Dictionary=sim.conjure.ally
+	spirit.node.position=HERE+Vector3.FORWARD*4
+	var target:='@ally:'+str(spirit.node.get_instance_id())
+	w.wall=true
+	sim.add_actor('scout','animal','wolf',HERE)
+	step(1,2.5)
+	check(sim.actors.scout.quarry==target,'nearer player behind wall cannot mask visible spirit')
+	sim.remove_actor('scout')
+	w.wall=false
+	friend.wolf.node.show()
+	friend.wolf.node.position=HERE+Vector3.UP*3
+	sim.add_actor('scout','animal','wolf',HERE)
+	step(1,6)
+	check(sim.actors.scout.quarry==target,'defender above predator sight limit cannot mask visible spirit')
+	sim.remove_actor('scout')
+	friend.wolf.node.hide()
+	spirit.node.position=HERE+Vector3.RIGHT
+	sim.add_actor('biter','animal','wolf',HERE)
+	var biter:Dictionary=sim.actors.biter
+	step(8,1.2)
+	check(biter.quarry==target and biter.has('bite') and sim.clock+.05-biter.bite>=patrol.BREEDS.wolf.wind,'bite due next tick')
+	var attack:float=biter.attack
+	spirit.end=sim.clock+.05
+	# Predators act before the expired summon is removed by Conjure.tick.
+	step(1,1.2)
+	check(biter.quarry=='@player' and biter.get('bite')==sim.clock,'expiry starts fresh player windup')
+	check(biter.attack==attack and not biter.has('impact') and biter.node.get_meta('snap')==0,'expiry costs no cooldown or impact')
+	sim.conjure.tick(sim,HERE+Vector3.RIGHT*1.2)
+	check(sim.conjure.ally.is_empty(),'normal tick removes expired spirit')
+
 func run():
 	root.add_child(w)
 	w.add_child(w.player)
@@ -112,6 +199,8 @@ func run():
 	reloaded.set_physics_process(false)
 	reloaded.add_actor('lunge','animal','wolf',HERE)
 	check(not reloaded.actors.has('lunge'),'daily death survives reload')
+	companions()
+	targeting()
 	w.free()
 	if not failed: print('PREDATORS_OK')
 	quit(int(failed))

@@ -19,6 +19,7 @@ func run() -> void:
 	root.add_child(world)
 	current_scene = world
 	var witness := Witness.new()
+	witness.process_mode = Node.PROCESS_MODE_ALWAYS
 	witness.keys = seen
 	root.add_child(witness)
 	while world.player_held_by_stream or not world._inv_loaded: await physics_frame
@@ -69,6 +70,7 @@ func run() -> void:
 	cfg["keys/interact"] = KEY_U
 	cfg["keys/eat"] = KEY_O
 	cfg["keys/inventory"] = KEY_I
+	Bindings.reconcile(cfg)
 	inv.equipped["shield"] = Items.find_entity("round_shield")
 	button(JOY_BUTTON_B,true)
 	await settle()
@@ -84,11 +86,12 @@ func run() -> void:
 	tap(JOY_BUTTON_RIGHT_STICK)
 	tap(JOY_BUTTON_DPAD_DOWN)
 	check(seen == [KEY_U,KEY_O,KEY_V],"interact, consume, summon sent once: " + str(seen))
-	if "summon" in Bindings.ACTIONS:
-		cfg["keys/summon"] = KEY_H
-		seen.clear()
-		tap(JOY_BUTTON_DPAD_DOWN)
-		check(seen == [KEY_H],"summon follows remapped key")
+	cfg["keys/summon"] = KEY_H
+	Bindings.reconcile(cfg)
+	seen.clear()
+	tap(JOY_BUTTON_DPAD_DOWN)
+	check(seen == [KEY_H],"summon follows remapped key")
+	await down_gestures()
 	var adapter := root.get_node("GraphicsBoot/PadInput")
 	check(adapter.has_method("prompt"), "controller prompt translation")
 	if adapter.has_method("prompt"):
@@ -111,6 +114,61 @@ func run() -> void:
 	await settle()
 	if not failures: print("PAD_GAMEPLAY_OK touch=",SettingsStore.touch_enabled())
 	quit(int(failures > 0))
+
+func down_gestures() -> void:
+	seen.clear()
+	button(JOY_BUTTON_DPAD_DOWN,true)
+	check(seen.is_empty(),"Down must not summon before release")
+	button(JOY_BUTTON_DPAD_DOWN,false)
+	check(seen == [KEY_H],"short Down summons once on release")
+	for reason in ["resize", "focus", "disconnect", "pause", "guide"]:
+		seen.clear()
+		button(JOY_BUTTON_DPAD_DOWN,true)
+		match reason:
+			"resize": root.size_changed.emit()
+			"focus":
+				root.focus_exited.emit()
+				root.focus_entered.emit()
+			"disconnect":
+				Input.joy_connection_changed.emit(DEVICE,false)
+				Input.joy_connection_changed.emit(DEVICE,true)
+			"pause":
+				tap(JOY_BUTTON_START)
+				await settle()
+				tap(JOY_BUTTON_B)
+				await settle()
+			"guide": tap(JOY_BUTTON_BACK)
+		button(JOY_BUTTON_DPAD_DOWN,false)
+		check(seen.is_empty(),reason + " cancels Down without summon or Grimoire: " + str(seen))
+	# A resize can swallow the release. A fresh press must still work.
+	button(JOY_BUTTON_DPAD_DOWN,true)
+	root.size_changed.emit()
+	tap(JOY_BUTTON_DPAD_DOWN)
+	check(seen == [KEY_H],"Down still works after a lost release")
+	var cursor := root.get_node("GraphicsBoot/PadInput/Pointer") as Node2D
+	for code in [KEY_P, KEY_F6]:
+		if code == KEY_F6: SettingsStore.current()["keys/grimoire"] = code
+		seen.clear()
+		button(JOY_BUTTON_DPAD_DOWN,true)
+		await create_timer(.65).timeout
+		var book = world._living.get_node_or_null("Grimoire")
+		check(seen == [code] and book and paused and cursor.visible,"hold opens Grimoire with pointer before release: " + str(seen))
+		button(JOY_BUTTON_DPAD_DOWN,false)
+		await settle()
+		check(seen == [code],"release after hold never summons: " + str(seen))
+		if not book: continue
+		if code == KEY_P:
+			await capture("grimoire")
+			await aim(book.card.get_node("Binding"))
+			tap(JOY_BUTTON_A)
+			await settle()
+			check(book.selected != "summon" and paused,"pointer selects a school instead of jumping")
+		else:
+			tap(JOY_BUTTON_DPAD_DOWN)
+			check(seen == [code] and paused,"Down in Grimoire stays in the menu")
+		tap(JOY_BUTTON_B)
+		await settle()
+		check(not paused and world.player.captured() and not cursor.visible,"B closes Grimoire and restores play")
 
 func panels() -> void:
 	var player := world.player

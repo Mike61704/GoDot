@@ -18,7 +18,12 @@ var old_mines=preload('res://scripts/old_mines.gd').new()
 var cave_encounters=preload('res://scripts/cave_encounters.gd').new()
 var rowboat=preload('res://scripts/rowboat.gd').new()
 var wolf_friend=preload("res://scripts/wolf_friend.gd").new()
+var wolf_pack=preload("res://scripts/wolf_pack.gd").new()
 var conjure=preload("res://scripts/conjure.gd").new()
+var arcana=preload("res://scripts/arcana.gd").new()
+var bound_magic=preload("res://scripts/bound_magic.gd").new()
+var school_magic=preload("res://scripts/school_magic.gd").new()
+var aggro=preload("res://scripts/party_aggro.gd").new()
 var mage_hall=preload("res://scripts/mage_hall.gd").new()
 var guild_shop=preload("res://scripts/guild_shop.gd").new()
 var castle_stable=preload('res://scripts/castle_stable.gd').new()
@@ -839,7 +844,8 @@ func interact(p:Vector3,use:bool) -> String:
 	# A dismount attempt must never fall through into trading or taking loot.
 	if rowboat.mounted: return rowboat.hint(self,p,use)
 	if horse_ride.mounted: return horse_ride.hint(self,p,use)
-	var travel:String=mage_hall.hint(self,p,use)
+	var travel:String=wolf_pack.hint(self,p,use)
+	if travel.is_empty(): travel=mage_hall.hint(self,p,use)
 	if travel.is_empty(): travel=horse_ride.hint(self,p,use)
 	if travel.is_empty(): travel=castle_stable.hint(self,p,use)
 	if travel.is_empty(): travel=rowboat.hint(self,p,use)
@@ -972,11 +978,18 @@ func open_character() -> void:
 	add_child(panel)
 	panel.open(self)
 
+func open_grimoire() -> void:
+	if get_tree().paused or world.player_held_by_stream: return
+	preload('res://scripts/grimoire.gd').open(self)
+
 func _unhandled_key_input(event:InputEvent) -> void:
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == Bindings.key('summon') and world.player.captured() and not world.player.inventory_open:
-		if Bindings.conflict('summon',event.keycode).is_empty():
+	if not is_instance_valid(world) or not is_instance_valid(world.player): return
+	if event is InputEventKey and event.pressed and not event.echo and world.player.captured() and not world.player.inventory_open:
+		var action:String = arcana.shortcut(event.keycode)
+		if not action.is_empty():
 			get_viewport().set_input_as_handled()
-			conjure.cast(self)
+			if action=='grimoire': open_grimoire()
+			else: arcana.cast(self,action)
 			return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key('eat') and world.player.captured():
 		get_viewport().set_input_as_handled()
@@ -1012,6 +1025,7 @@ func damage(amount:int,source:String,attacker_pos:=Vector3.INF,magic:=false) -> 
 	hurt_until = clock+1.3
 
 	amount = maxi(1,roundi(amount*(100-resist(magic))/100.0))
+	amount = bound_magic.mitigate(amount)
 	health -= amount
 	var hurt := $Status/Hurt as ColorRect
 	hurt.color.a = .24
@@ -1024,6 +1038,9 @@ func damage(amount:int,source:String,attacker_pos:=Vector3.INF,magic:=false) -> 
 	Audio.emit(field,'combat.down' if health<=0 else 'combat.hurt')
 	say("%s   −%d HP" % [source,amount])
 	if health<=0:
+		bound_magic.clear()
+		school_magic.clear()
+		conjure.dismiss()
 		if world is WorldRoot and world.hud is GameHUD and world.hud._station!=null:
 			world.hud._close_station()
 		if world is WorldRoot: world._drink.cancel()
@@ -1152,6 +1169,41 @@ func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 			preload('res://scripts/reward_fx.gd').burst(self,world.player,body.position,2 if reward < 25 else 4)
 		save()
 
+func foe_turn(a:Dictionary, player_feet:Vector3, dt:float) -> void:
+	var boss:bool = a.group=="boss"
+	var radius := 15.0 if boss else 24.0
+	var defender:Node3D = aggro.pick(self,a,player_feet,radius)
+	var p := defender.position if defender else player_feet
+	var d:float = a.node.position.distance_to(p)
+	var active:bool = d<radius and absf(p.y-a.node.position.y)<4
+	if active and not a.get('engaged',false) and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):
+		a.engaged=true
+		if clock>=focus_until:
+			focused_enemy=a
+			focus_until=clock+3
+		var alert:String='voice.'+a.sound+'.detect' if Audio.random.randf()<.55 else a.sound+'.detect'
+		Audio.emit(field,alert,a.node.position+Vector3.UP,12)
+	elif not active and a.get('engaged',false):
+		a.engaged=false
+		if d<25:Audio.emit(field,'voice.'+a.sound+'.retreat',a.node.position+Vector3.UP,35)
+	var enraged:bool=boss and a.hp*2<=a.max_hp
+	a.goal = p if active else a.home
+	if not active and a.has("patrol") and int(clock/9)%2==0: a.goal=a.patrol
+	var can_reach:bool=d<(1.95 if a.heavy else 1.65) and p.y-a.node.position.y<.85 and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP)
+	if Tactics.tick(self,a,p,active,enraged): return
+	if active and spells.cast(self,a,defender if defender else "player",dt): return
+	if active and not defender and not can_reach and door_siege.press(self,a,p): return
+	if active and Tactics.maneuver(self,a,p,dt): return
+	if not can_reach:
+		a.erase("aim")
+		walk(a,dt,a.pursuit * (1.25 if enraged else 1.0) if active else 2.25)
+	elif clock>=a.attack and contact(a,"@ally:"+str(defender.get_instance_id()) if defender else "player"):
+		Audio.emit(field,a.sound+'.attack',a.node.position+Vector3.UP,.85)
+		if Audio.random.randf()<.20:Audio.emit(field,'voice.'+a.sound+'.taunt',a.node.position+Vector3.UP,16)
+		if defender: aggro.harm(self,defender,a.power+int(enraged))
+		else: damage(a.power+int(enraged),a.title,a.node.position,a.kind in ['ghost','necromancer','witch','sorcerer','dragon'])
+		a.attack = clock + (maxf(1.1,a.recovery*.72) if enraged else a.recovery)
+
 func contact(a:Dictionary,target:String) -> bool:
 	var dir:Vector3=a.goal-a.node.position
 	a.node.rotation.y=atan2(dir.x,dir.z)
@@ -1275,6 +1327,10 @@ func _physics_process(dt:float) -> void:
 	castle_stable.tick(self,p)
 	mage_hall.tick(self,p)
 	wolf_friend.tick(self,p)
+	wolf_pack.tick(self,p)
+	arcana.tick(self,dt)
+	bound_magic.tick(self,p)
+	school_magic.tick(self,p)
 	conjure.tick(self,p)
 	rowboat.tick(self,p)
 	cave_encounters.tick(self,p)
@@ -1309,35 +1365,7 @@ func _physics_process(dt:float) -> void:
 			"town","citizen":
 				if a.kind in ['witch','sorcerer'] and not a.get('sleeping',false) and spells.cast(self,a,nearest(a,['enemy','boss'],12),dt): continue
 				resident(a,dt)
-			"enemy","boss":
-				var boss:bool = a.group=="boss"
-				var active:bool = d<(15 if boss else 24) and absf(p.y-a.node.position.y)<4
-				if active and not a.get('engaged',false) and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):
-					a.engaged=true
-					if clock>=focus_until:
-						focused_enemy=a
-						focus_until=clock+3
-					var alert:String='voice.'+a.sound+'.detect' if Audio.random.randf()<.55 else a.sound+'.detect'
-					Audio.emit(field,alert,a.node.position+Vector3.UP,12)
-				elif not active and a.get('engaged',false):
-					a.engaged=false
-					if d<25:Audio.emit(field,'voice.'+a.sound+'.retreat',a.node.position+Vector3.UP,35)
-				var enraged:bool=boss and a.hp*2<=a.max_hp
-				a.goal = p if active else a.home
-				if not active and a.has("patrol") and int(clock/9)%2==0: a.goal=a.patrol
-				var can_reach:bool=d<(1.95 if a.heavy else 1.65) and p.y-a.node.position.y<.85 and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP)
-				if Tactics.tick(self,a,p,active,enraged): continue
-				if active and spells.cast(self,a,"player",dt): continue
-				if active and not can_reach and door_siege.press(self,a,p): continue
-				if active and Tactics.maneuver(self,a,p,dt): continue
-				if not can_reach:
-					a.erase("aim")
-					walk(a,dt,a.pursuit * (1.25 if enraged else 1.0) if active else 2.25)
-				elif clock>=a.attack and contact(a,"player"):
-					Audio.emit(field,a.sound+'.attack',a.node.position+Vector3.UP,.85)
-					if Audio.random.randf()<.20:Audio.emit(field,'voice.'+a.sound+'.taunt',a.node.position+Vector3.UP,16)
-					damage(a.power+int(enraged),a.title,a.node.position,a.kind in ['ghost','necromancer','witch','sorcerer','dragon'])
-					a.attack = clock + (maxf(1.1,a.recovery*.72) if enraged else a.recovery)
+			"enemy","boss": foe_turn(a,p,dt)
 
 	door_siege.finish_tick(self)
 	street.tick(self,p,threat or not world.player.captured())
@@ -1348,6 +1376,9 @@ func _physics_process(dt:float) -> void:
 	label.visible = world.player.captured()
 	var prompt := gear_action(p,false)
 	if prompt.is_empty(): prompt = interact(p,false)
+	else:
+		var pack_prompt:String = wolf_pack.hint(self,p,false)
+		if not pack_prompt.is_empty(): prompt = pack_prompt+'   ·   '+prompt
 	if prompt.is_empty() and world._inventory.selected_id() in Food.POTIONS:
 		prompt = Food.prompt(self, world._inventory.selected_id())
 	if decor.ghost and decor.ghost.visible:

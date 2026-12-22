@@ -51,7 +51,9 @@ func _run() -> void:
 				var path := "user://fold_%d.png" % size.x
 				check(image.save_png(path) == OK, "capture")
 				print(ProjectSettings.globalize_path(path))
+		check(pad.zones.has("grimoire"), "missing Magic button")
 		var player := world.player
+		var spawn := player.position
 		var stick: Vector2 = pad.zones.move.get_center()
 		var aim := root.get_visible_rect().get_center()
 		_preferences(aim)
@@ -94,7 +96,8 @@ func _run() -> void:
 		finger(4, world.hud._hot_slots[5].bg.get_global_rect().get_center())
 		check(world._inventory.selected_index() == 5, "hotbar select")
 		finger(4, aim, false)
-		await _build()
+		await _grimoire()
+		await _build(spawn)
 		for action in ["inventory", "craft", "character", "map", "pause"]:
 			finger(2, stick + Vector2.UP * 40)
 			finger(3, pad.zones.attack.get_center())
@@ -137,13 +140,33 @@ func tap(action: String) -> void:
 	finger(8, pos)
 	finger(8, pos, false)
 
-func _build() -> void:
+func _grimoire() -> void:
+	var point: Vector2 = pad.zones.grimoire.get_center()
+	finger(4, point, false, true)
+	check(not paused and not world._living.has_node("Grimoire"), "canceled touch cannot open Magic")
+	for code in [KEY_P, KEY_F6]:
+		if code == KEY_F6: SettingsStore.current()["keys/grimoire"] = code
+		finger(2, pad.zones.move.get_center() + Vector2.UP * 40)
+		finger(3, pad.zones.attack.get_center())
+		finger(4, point)
+		finger(4, point, false, true)
+		await process_frame
+		check(paused and world._living.has_node("Grimoire") and pad.modal, "Magic opens Grimoire: " + str(code))
+		check(pad.fingers.is_empty() and world.player.touch_move.is_zero_approx() and not world._lmb_held, "Magic cancels all fingers")
+		tap("back")
+		await process_frame
+		check(not paused and world.player.captured() and not world._living.has_node("Grimoire"), "Back closes Grimoire")
+
+func _build(spawn: Vector3) -> void:
 	var player := world.player
 	var cam := player.get_node("Camera3D") as Camera3D
 	var inv := world._inventory
 	var decor = world._living.decor
 	for tick in 60: await physics_frame
-	# Stay within interaction range regardless of where the sprint ended in a tile.
+	# Recenter on the clear spawn lane. A long sprint frame can otherwise
+	# put the placement ray inside the neighboring tree or beside the chest.
+	player.position = spawn
+	player.velocity = Vector3.ZERO
 	var ground := Vector3i((player.position + Vector3(0,-1.2,-2)).floor())
 	world.edit_block(ground.x, ground.y, ground.z, Blocks.Id.STONE)
 	player.view_yaw = 0

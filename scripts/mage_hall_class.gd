@@ -110,7 +110,11 @@ func _study(t:float,dt:float) -> void:
 	# Walk the length of the stacks, find a passage and trace the words.
 	var phase := fposmod(t,11)
 	var walk := smoothstep(3,4.55,phase)-smoothstep(8,9.55,phase)
-	reader.position.z = -.77+1.41*walk
+	if reader.get_parent().expanded:
+		reader.position.x = -.71
+		reader.position.z = -.74+.92*walk
+	else:
+		reader.position.z = -.77+1.41*walk
 	var toward := 0.0 if phase<6 else PI
 	var turn := smoothstep(2.55,3.15,phase)-smoothstep(4.35,5,phase)+smoothstep(7.55,8.15,phase)-smoothstep(9.35,10,phase)
 	reader.rotation.y = lerpf(2.31,toward,turn)

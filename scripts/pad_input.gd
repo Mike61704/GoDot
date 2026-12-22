@@ -4,6 +4,7 @@ extends CanvasLayer
 const PanelTheme := preload("res://scripts/panel_style.gd")
 const DEAD := .20
 const MOUSE_DEVICE := 40
+const GRIMOIRE_HOLD_MS := 450
 var device := -1
 var show_buttons := false
 var focused := true
@@ -37,7 +38,8 @@ class PanelNavigation:
 		if id == JOY_BUTTON_A:
 			if event.pressed: accepting = dpad or not pad or not pad.pointer.visible
 			if not accepting: return
-		else:
+		elif event.pressed:
+			# The release of the Down that opened Grimoire isn't navigation.
 			dpad = true
 		var action := InputEventAction.new()
 		action.action = DIRECTIONS.get(id,&"ui_accept")
@@ -59,6 +61,20 @@ var sprint := false
 var guard_code := 0
 var jump_code := 0
 var triggers := {}
+var down_deadline := 0
+
+# Check on release too: a long frame may straddle the hold threshold.
+func _resolve_down(released: bool) -> void:
+	if not down_deadline: return
+	var long_press := Time.get_ticks_msec() >= down_deadline
+	if not released and not long_press: return
+	down_deadline = 0
+	if long_press:
+		_key(Bindings.key("grimoire"))
+		_sync()
+		if not playing: _move(Vector2.ZERO)
+	else:
+		_key(Bindings.key("summon"))
 
 func _sync() -> void:
 	var scene := get_tree().current_scene
@@ -123,7 +139,8 @@ func _play_button(id: int, down: bool) -> void:
 		JOY_BUTTON_START:
 			if down: _pause()
 		JOY_BUTTON_DPAD_DOWN:
-			if down: _key(Bindings.key("summon"))
+			if down: down_deadline = Time.get_ticks_msec() + GRIMOIRE_HOLD_MS
+			else: _resolve_down(true)
 		_:
 			if down and id in SHORTCUTS: _key(Bindings.key(SHORTCUTS[id]))
 
@@ -236,7 +253,7 @@ const COLUMNS := [
 	[["LS", "Move"], ["RS", "Look"], ["A", "Jump / swim up"], ["LS press", "Hold to sprint"],
 	["RT", "Attack / mine / rotate"], ["LT", "Use / place"], ["B", "Hold to guard"], ["LB / RB", "Cycle hotbar"]],
 	[["X", "Use · View+X pick up"], ["RS press", "Eat / drink / nock"], ["Y", "Inventory"], ["D-left", "Crafting"],
-	["D-right", "Character"], ["D-up", "Map"], ["D-down", "Summon"], ["Menu", "Pause / back"]]
+	["D-right", "Character"], ["D-up", "Map"], ["D-down", "Tap to summon"], ["D-down", "Hold for Grimoire"], ["Menu", "Pause / back"]]
 ]
 
 func _draw_guide() -> void:
@@ -255,7 +272,7 @@ func _draw_guide() -> void:
 	for column in 2:
 		for row in COLUMNS[column].size():
 			var pair: Array = COLUMNS[column][row]
-			var point := Vector2(17+column*267,64+row*27)
+			var point := Vector2(17+column*267,64+row*24)
 			guide.draw_rect(Rect2(point-Vector2(1,16),Vector2(73,22)),Color("293e49"))
 			guide.draw_string(font,point,pair[0],HORIZONTAL_ALIGNMENT_CENTER,71,14,gold)
 			guide.draw_string(font,point+Vector2(82,0),pair[1],HORIZONTAL_ALIGNMENT_LEFT,-1,15,ink)
@@ -300,6 +317,8 @@ func _notification(what: int) -> void:
 	if what in [NOTIFICATION_APPLICATION_RESUMED,NOTIFICATION_APPLICATION_FOCUS_IN]: _focus()
 
 func _cancel() -> void:
+	down_deadline = 0
+	held.erase(JOY_BUTTON_DPAD_DOWN)
 	guide.hide()
 	_move_player(Vector2.ZERO)
 	if sprint: Input.action_release("sprint")
@@ -412,6 +431,7 @@ func _stick(value: Vector2) -> Vector2:
 func _process(delta: float) -> void:
 	if device < 0 or not focused or guide.visible: return
 	_sync()
+	_resolve_down(false)
 	var motion := _stick(left)
 	if playing:
 		_move_player(motion)

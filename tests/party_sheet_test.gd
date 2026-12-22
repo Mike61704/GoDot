@@ -33,6 +33,10 @@ class Companion:
 	var data := {}
 	var learned := []
 	func profile(_live): return data
+	func command(_live,mode:String):
+		data.stay = mode!='Follow'
+		data.guard = mode=='Guard'
+		return true
 	func learn(_live,key:String):
 		if not data.points or key not in ['fangs','hide','spirit']: return false
 		learned.append(key)
@@ -73,6 +77,14 @@ func companions():
 		return false
 	assert('8.5' in text() and '112 / 240' in text() and '22 / 28' in text())
 	await pad(JOY_BUTTON_DPAD_DOWN)
+	assert(root.gui_get_focus_owner().name == 'Order_Follow')
+	await pad(JOY_BUTTON_DPAD_RIGHT)
+	await pad(JOY_BUTTON_A)
+	assert(wolf.data.stay and not wolf.data.guard and wolf.data.points==3)
+	await pad(JOY_BUTTON_DPAD_LEFT)
+	await pad(JOY_BUTTON_A)
+	assert(not wolf.data.stay)
+	await pad(JOY_BUTTON_DPAD_DOWN)
 	assert(root.gui_get_focus_owner().name == 'Train_fangs')
 	await pad(JOY_BUTTON_BACK,[true])
 	assert(root.get_node('GraphicsBoot/PadInput/Guide').visible)
@@ -106,6 +118,14 @@ func companions():
 	assert('Max level' in text() and 'On' in text())
 	assert(sheet.card.get_node('Train_fangs').disabled and not sheet.card.get_node('Train_hide').disabled)
 	assert('damage' in text() and 'recovery' in text() and 'RMB' in text())
+	assert('opens its pack' in text())
+	hero.world._inventory.set_creative(true)
+	await tap('Companions')
+	for dim in SIZES:
+		root.size = dim
+		await capture('creative_pack')
+	assert('Wolf pack' in text() and 'Survival only' in text() and 'opens its pack' not in text())
+	hero.world._inventory.set_creative(false)
 	return true
 
 class Guild:
@@ -129,6 +149,8 @@ func conjuration():
 	await tap('Conjuration')
 	assert('wizard' in text() and not sheet.card.has_node('Cast'))
 	guild.data.joined = true
+	guild.data.capacity = 2
+	guild.data.active = 0
 	guild.data.cooldown = 2.5
 	await tap('Conjuration')
 	if not sheet.card.has_node('Cast'):
@@ -141,7 +163,26 @@ func conjuration():
 	await tap('Conjuration')
 	assert(sheet.card.get_node('Cast').disabled and '35' in text())
 	hero.mana = 35
+	guild.data.active = 2
+	guild.data.cooldown = 2.0
 	await tap('Conjuration')
+	assert(sheet.card.get_node('Cast').disabled and 'Cooldown' in text() and '2s • paused' in text())
+	guild.data.cooldown = 0.0
+	await tap('Conjuration')
+	for dim in SIZES:
+		root.size = dim
+		await capture('cohort_full')
+	assert(sheet.card.get_node('Cast').disabled, 'Full cohort must block Cast after cooldown')
+	assert('2/2' in text() and 'full' in text() and 'Resume play' in text())
+	assert('Ready to cast' not in text() and 'ground' not in text())
+	await tap('Cast')
+	await tap('Summon_2')
+	await pad(JOY_BUTTON_DPAD_DOWN)
+	await pad(JOY_BUTTON_A)
+	assert(guild.attempts == 0 and hero.mana == 35 and paused and '2/2' in text())
+	guild.data.active = 1
+	await tap('Conjuration')
+	assert(not sheet.card.get_node('Cast').disabled and 'Ready to cast' in text())
 	for i in SIZES.size():
 		root.size = SIZES[i]
 		await capture('summon')

@@ -548,7 +548,7 @@ func _quick_move() -> void:
 		var stack := _inv._slots[index]
 		if stack.is_empty():
 			if dest == -1: dest = index
-		elif stack.id == _drag_stack.id and stack.count + _drag_stack.count <= PlayerInventory.MAX_STACK:
+		elif PlayerInventory.can_merge(stack, _drag_stack) and stack.count + _drag_stack.count <= PlayerInventory.MAX_STACK:
 			dest = index
 			break
 	if dest == -1:
@@ -959,14 +959,12 @@ func _toggle_inv() -> void:
 func _close_inv() -> void:
 	_cancel_drag()
 	if not _held_stack.is_empty():
-		var added := _inv.add(_held_stack.id,_held_stack.count)
-		_held_stack.count -= added
-		if _held_stack.count > 0:
+		_held_stack = _inv.return_cursor(_held_stack)
+		if not _held_stack.is_empty():
 			_hint.text = "No space left. Place the held items before closing."
 			preload("res://scripts/play_audio.gd").emit(self, "ui.error")
 			_refresh_panel()
 			return
-		_held_stack = {}
 	_inv_open = false
 	preload("res://scripts/play_audio.gd").emit(self, "ui.close")
 	_panel.hide()

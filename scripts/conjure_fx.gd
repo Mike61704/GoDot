@@ -1,6 +1,7 @@
 extends RefCounted
 ## Local copies only: the village watch keeps its own materials and shadows.
 const Fx = preload('res://scripts/spell_duel_fx.gd')
+var health:Label3D
 var beam:MeshInstance3D
 var fade := 0.0
 var dyes := {}
@@ -20,6 +21,9 @@ func _init(node:Node3D, tint:Color):
 				dye.emission_enabled = true
 				dye.emission = dye.albedo_color
 				dye.emission_energy_multiplier = .45
+				if part.name=='Equipment':
+					dye.emission = tint.lightened(.5)
+					dye.emission_energy_multiplier = .95
 				dyes[source] = dye
 			part.set_surface_override_material(i,dyes[source])
 	if 'body' in node:
@@ -69,6 +73,23 @@ func ray(node:Node3D, point:Vector3, now:float):
 	fade = now+.17
 	beam.show()
 
+func injury(spirit:Dictionary):
+	if not health:
+		health = Label3D.new()
+		health.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		health.font_size = 40
+		health.outline_size = 10
+		health.modulate = spirit.style.tint.lightened(.4)
+		health.position.y = 1.48 if spirit.kind=='wolf' else 2.28
+		spirit.node.add_child(health)
+	health.text = '%d / %d' % [spirit.hp,spirit.max_hp]
+	health.show()
+
+func recoil(node:Node3D,left:float):
+	if not health: return
+	health.visible = left> -1.35
+	node.rotation.x = -.17*smoothstep(0,.18,left)
+
 func pose(node, now:float):
 	var t:float = now-node.get_meta('swing_start',-10.0)
 	var raise := smoothstep(0,.15,t)
@@ -96,7 +117,14 @@ func pose(node, now:float):
 	var rig:Node3D = node.torso
 	rig.rotation.x = (-.14*raise+.38*drive)*recover
 	if recover<=0: return
+	# The hip is the root of this rig. Counter-rotate the legs or the
+	# entire knight tips like a plank and both boots skid backwards.
+	var brace := (.21*raise+.18*drive)*recover
+	rig.position.y -= .053*raise*recover
+	rig.get_node('RightLeg').rotation.x = -rig.rotation.x-brace
+	rig.get_node('LeftLeg').rotation.x = -rig.rotation.x+brace
+	rig.get_node('RightLeg/RightShin').rotation.x = brace*.44
 	rig.rotation.y = (-.25*raise+.53*drive)*recover
 	rig.get_node('LeftArm').rotation.x = (-.7*raise+.54*drive)*recover
 	rig.get_node('RightArm').rotation.x = (-2.5*raise+.85*drive)*recover
-	rig.get_node('RightArm/RightHand/Equipment').rotation.x = (1.38*raise+1.52*drive)*recover
+	rig.get_node('RightArm/RightHand/Equipment').rotation.x = (1.81*raise+1.09*drive)*recover

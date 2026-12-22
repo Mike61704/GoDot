@@ -8,6 +8,7 @@ const BONE=312
 const ARMOR=644
 const SAVE='wolf_friend'
 const NAME='Ash'
+const HUNT_REST:=45.0
 const SKILLS=['fangs','hide','spirit']
 const Watch=preload('res://scripts/town_life.gd')
 var loaded:Dictionary={}
@@ -16,6 +17,12 @@ var last:=0.0
 var retry:=0.0
 var stuck:=0.0
 var heal_at:=0.0
+var attacked_until:=0.0
+var owner_feet:=Vector3.INF
+var idle_at:=0.0
+var hunt_until:=0.0
+var patrol_at:=-1.0
+var patrol_goal:=Vector3.ZERO
 var next_search:=0.0
 var target_key:=''
 var windup_id:=0
@@ -43,6 +50,7 @@ func _data(live)->Dictionary:
 		remaining-=d[key]
 	d.hp=_integer(d.get('hp',_max_hp(d)),0,_max_hp(d))
 	d.armor=d.get('armor') is bool and d.armor
+	d.hunt_wait=clampf(d.hunt_wait,0,HUNT_REST) if _number(d.get('hunt_wait')) else 0.0
 	d.down=clampf(d.down,0,12) if _number(d.get('down')) else 0.0
 	if d.get('order') not in ['Stay','Guard'] or not _position(d.get('post')).is_finite(): d.order='Follow'
 	return d
@@ -85,6 +93,26 @@ func _aim(live,p:Vector3)->Dictionary:
 			result=a
 	return result if result.get('kind')=='wolf' and result.group=='animal' else {}
 
+func _on_map()->bool:
+	return not wolf.is_empty() and is_instance_valid(wolf.node) and wolf.node.is_visible_in_tree() and not wolf.node.is_queued_for_deletion()
+
+# Both RMB and the companion panel use the same order transition. Follow
+# can recall a bonded wolf even before its distant post has streamed in.
+func command(live,order:String)->bool:
+	var d:=_data(live)
+	if d.is_empty() or d.hp<=0 or order not in ['Follow','Stay','Guard']: return false
+	if _on_map():
+		var at:Vector3=wolf.node.position
+		d.post=[at.x,at.y,at.z]
+	elif order!='Follow': return false
+	d.order=order
+	wolf.erase('waypoints')
+	retry=0
+	_pause_patrol(live.clock)
+	_cancel()
+	live.save()
+	return true
+
 func gear_hint(live,p:Vector3,use:bool)->String:
 	var text:=_action(live,p,use)
 	if use and not text.is_empty(): live.say(text)
@@ -114,13 +142,7 @@ func _action(live,p:Vector3,use:bool)->String:
 		if held not in [0,BONE]: return ''
 		var order:String={'Stay':'Guard','Guard':'Follow'}.get(d.get('order'),'Stay')
 		if not use: return '%s • %s    %s   %s'%[NAME,d.order,bind,order]
-		d.order=order
-		var at:Vector3=a.node.position
-		d.post=[at.x,at.y,at.z]
-		a.erase('waypoints')
-		_cancel()
-		live.save()
-		return NAME+' • '+order
+		return NAME+' • '+order if command(live,order) else ''
 	if held!=BONE: return ''
 	if not _data(live).is_empty(): return 'Already bonded to '+NAME
 	if not use: return bind+'   Tame wolf with Bone'
@@ -190,14 +212,64 @@ func _arrive(live,d:Dictionary,base:Vector3,p:Vector3)->bool:
 	stuck=0
 	return true
 
+# A stationary owner gives Ash a small circuit. Timers and routes are local
+# to this visit: a new order, combat or even slow walking breaks the circuit.
+func _pause_patrol(now:float):
+	if patrol_at>=0 or hunt_until>0: wolf.erase('waypoints')
+	if hunt_until>0:
+		hunt_until=0
+		_cancel()
+	patrol_at=-1
+	idle_at=now+2.75
+
+func _patrol(live,p:Vector3,here:Vector3)->String:
+	if patrol_at<0 or live.clock-patrol_at>=9:
+		patrol_at=live.clock
+		var offset:=here-p
+		offset.y=0
+		if offset.length()<.1: offset=Vector3.RIGHT
+		var q:=p+offset.normalized().rotated(Vector3.UP,1.3)*3.35
+		q.y=live.floor_at(floori(q.x),roundi(p.y),floori(q.z),true)
+		patrol_goal=here
+		if q.y>=0 and live.clear_body(q,.36) and live.unobstructed(here+Vector3.UP*.75,q+Vector3.UP*.75):
+			patrol_goal=q
+	var elapsed:float=live.clock-patrol_at
+	wolf.goal=here
+	if elapsed<2.6 and here.distance_to(patrol_goal)>.45:
+		wolf.goal=patrol_goal
+		return 'patrol'
+	if elapsed<4.4: return 'sniff'
+	if here.distance_to(p)>1.7:
+		wolf.goal=p
+		return 'return'
+	return 'rest'
+
+func _idle_pose(action:String,now:float):
+	var body:Node3D=wolf.node.get_node('Body')
+	var neck:Node3D=body.get_node('Neck')
+	if action=='sniff':
+		neck.rotation.z=-.65+.09*sin(now*9)
+		neck.get_node('Head').rotation.z=-.22+.06*sin(now*13)
+	elif action=='rest':
+		Gear.rest(wolf.node)
+		neck.rotation.z=.15+.045*sin(now*2)
+
 func tick(live,p:Vector3):
 	var d:=_data(live)
 	if d.is_empty(): return
 	var dt:=clampf(live.clock-last,0,.1)
 	last=live.clock
+	if d.hunt_wait>0:
+		d.hunt_wait=maxf(0,d.hunt_wait-dt)
+		if dt>0: live.mana_dirty=true
+	if hunt_until>0 and live.clock>=hunt_until: _pause_patrol(live.clock)
 	var post:=_position(d.get('post')) if d.order!='Follow' else Vector3.INF
 	var base:=post if post.is_finite() else p
+	if post.is_finite() or d.hp==0 or p.distance_squared_to(owner_feet)>.0001:
+		owner_feet=p
+		_pause_patrol(live.clock)
 	if not _arrive(live,d,base,p):
+		_pause_patrol(live.clock)
 		_cancel()
 		_rest(live,d,dt)
 		return
@@ -206,13 +278,18 @@ func tick(live,p:Vector3):
 	wolf.goal=base if distance>(.45 if post.is_finite() else 2.2) else here
 	wolf.node.set_meta('snarl',0.0)
 	var enemy:=_find(live,d,base)
+	var action:=''
+	if not _prey(enemy) and (not enemy.is_empty() or distance>4.5 or hunt_until>0): _pause_patrol(live.clock)
 	if enemy.is_empty():
+		if live.clock>=idle_at: action=_patrol(live,p,here)
 		windup_id=0
 		_rest(live,d,dt)
 	else: _fight(live,d,enemy,dt)
 	wolf.node.set_meta('snap',maxf(0,1-(live.clock-impact)/.24) if d.hp>0 else 0.0)
 	if d.hp==0: wolf.goal=here
-	live.walk(wolf,dt,8.8 if distance>5 else 5.2)
+	var speed:=8.8 if distance>5 else 5.2
+	live.walk(wolf,dt,1.85 if action!='' else speed)
+	if action!='': _idle_pose(action,live.clock)
 	# Shorten the wild lunge for close targets instead of clipping through them.
 	if live.clock-impact<.24: wolf.node.get_node('Body').position.x*=extension
 	if d.hp==0: Gear.rest(wolf.node)
@@ -228,7 +305,9 @@ func _cancel():
 
 func _hostile(a:Dictionary)->bool:
 	if a.is_empty() or a.hp<=0 or not a.node.visible or a.get('sleeping',false): return false
-	if a.group=='animal': return a.get('quarry')=='@player'
+	if a.group=='animal':
+		var quarry:String=a.get('quarry','')
+		return quarry=='@player' or quarry.begins_with('@ally')
 	if a.group not in ['enemy','boss']: return false
 	# Leave the last hit on one-time encounters to their participant.
 	return a.hp>1 or not _protected(a)
@@ -237,40 +316,65 @@ func _protected(a:Dictionary)->bool:
 	return (a.group=='boss' or a.get('quest',false) or a.key.begins_with('vault/') or a.key.begins_with('briar/')) and not a.get('guard_assist',false)
 
 func _visible(live,a:Dictionary,base:Vector3,radius:float)->bool:
-	if not _hostile(a): return false
 	var q:Vector3=a.node.position
 	var here:Vector3=wolf.node.position
 	return q.distance_to(base)<radius and absf(here.y-q.y)<2.5 and live.unobstructed(here+Vector3.UP*.77,q+Vector3.UP*.8)
+
+func _prey(a:Dictionary)->bool:
+	return not a.is_empty() and a.group=='animal' and a.kind in ['deer','rabbit'] and a.hp>0 and a.node.visible \
+		and not a.get('pet',false) and not a.get('tamed',false) and not a.get('no_reward',false) and not _protected(a)
 
 func _find(live,d:Dictionary,base:Vector3)->Dictionary:
 	if d.order=='Stay' or d.hp==0 or live.world._inventory.is_creative(): return {}
 	var radius:=5.0 if d.order=='Guard' else 8.0
 	var result:Dictionary=live.actors.get(target_key,{})
-	if _visible(live,result,base,radius): return result
-	if live.clock<next_search: return {}
+	if _hostile(result) and _visible(live,result,base,radius): return result
+	var hunt:bool=d.order=='Follow' and live.clock>=idle_at and d.hunt_wait<=0
+	# A hunt never locks out defense. Recheck threats during the bite windup.
+	if live.clock<next_search and not (hunt_until>0 and windup_id!=0):
+		if hunt and _prey(result) and _visible(live,result,base,6.5): return result
+		return {}
 	next_search=live.clock+.24
 	target_key=''
 	var best:=10.0
+	var prey:Dictionary={}
+	var near:=7.0
 	for a in live.actors.values():
-		if not _hostile(a): continue
-		var dist:float=wolf.node.position.distance_to(a.node.position)
-		if dist<best and _visible(live,a,base,radius):
-			best=dist
-			target_key=a.key
-	if target_key=='': return {}
-	Audio.emit(live.field,'wolf.alarm',wolf.node.position,5)
-	return live.actors[target_key]
+		if _hostile(a):
+			var dist:float=wolf.node.position.distance_to(a.node.position)
+			if dist<best and _visible(live,a,base,radius):
+				best=dist
+				target_key=a.key
+		elif hunt and target_key=='' and _prey(a):
+			var dist:float=wolf.node.position.distance_to(a.node.position)
+			if dist<near and _visible(live,a,base,6.5):
+				near=dist
+				prey=a
+	if target_key!='':
+		Audio.emit(live.field,'wolf.alarm',wolf.node.position,5)
+		return live.actors[target_key]
+	if not prey.is_empty():
+		if hunt_until==0:
+			hunt_until=live.clock+7.0
+			wolf.erase('waypoints')
+		target_key=prey.key
+	return prey
 
-func _counter(live,d:Dictionary,a:Dictionary):
-	# Reserve only a free melee swing, never steal a spell or a committed tell.
-	if a.group=='animal' or live.clock<a.attack or live.clock<a.get('stagger_until',0): return
-	if a.has('tell') or a.has('shot') or live.spells.charges.has(a.key): return
-	if a.get('aim','') not in ['','@wolf'] and live.clock-a.get('started',0)<.7: return
-	a.stagger_until=live.clock+.00001
-	a.goal=wolf.node.position
-	if not live.contact(a,'@wolf'): return
-	a.attack=live.clock+a.recovery
-	d.hp=maxi(0,d.hp-maxi(1,a.power-(2 if d.armor else 0)))
+func _present(live,d:Dictionary)->bool:
+	return not d.is_empty() and d.hp>0 and _on_map() and not live.world._inventory.is_creative()
+
+func defender(live)->Node3D:
+	var d:=_data(live)
+	if not _present(live,d) or (d.order=='Stay' and live.clock>=attacked_until): return null
+	return wolf.node
+
+func harm(live,amount:int)->bool:
+	var d:=_data(live)
+	if amount<=0 or not _present(live,d): return false
+	_pause_patrol(live.clock)
+	attacked_until=live.clock+3.0
+	heal_at=attacked_until
+	d.hp=maxi(0,d.hp-maxi(1,amount-(2 if d.armor else 0)))
 	live.mana_dirty=true
 	wolf.hit=live.clock+.15
 	Audio.emit(live.field,'wolf.injury',wolf.node.position,.55)
@@ -279,15 +383,24 @@ func _counter(live,d:Dictionary,a:Dictionary):
 		d.down=12.0-2*d.spirit
 		live.say(NAME+' is down • Recovering')
 		live.save()
+	return true
 
 func _bite(live,d:Dictionary,a:Dictionary):
 	var power:=4+int(d.fangs)
 	if _protected(a): power=mini(power,a.hp-1)
 	var before:int=a.hp
-	if a.group=='animal': live.hit(a,power,false)
+	var hunting:=_prey(a)
+	if a.group=='animal':
+		live.hit(a,power,false)
+		if hunting and a.hp<=0:
+			d.hunt_wait=HUNT_REST
+			live.wolf_pack.prey(live,a)
 	else: Watch.guard_hit(live,a,power)
+	var amount:=before-maxi(0,a.hp)
+	if amount<=0: return
+	live.aggro.provoke(live,a,wolf.node,amount)
 	Audio.emit(live.field,'combat.flesh',a.node.position,.35)
-	if d.level>=10 or a.get('no_reward',false): return
+	if hunting or d.level>=10 or a.get('no_reward',false): return
 	# A living foe can respawn at full health after streaming or reload.
 	# Bound its training credit across those resets, not just per instance.
 	if d.get('day')!=live.world._day or not d.get('trained') is Dictionary:
@@ -295,7 +408,7 @@ func _bite(live,d:Dictionary,a:Dictionary):
 		d.trained={}
 	var cap:=mini(a.max_hp,48 if a.group=='boss' else 24)
 	var earned:=_integer(d.trained.get(a.key),0,cap)
-	var gain:=mini(cap-earned,before-maxi(0,a.hp))
+	var gain:=mini(cap-earned,amount)
 	if gain<=0: return
 	d.trained[a.key]=earned+gain
 	d.xp+=gain
@@ -318,10 +431,11 @@ func _fight(live,d:Dictionary,a:Dictionary,dt:float):
 		wolf.goal=q
 		windup_id=0
 		return
-	wolf.goal=here
+	# Stay in stride during the windup. Planting at maximum reach lets a
+	# grazing deer (or a strafing bandit) reset every bite without sprinting.
+	wolf.goal=q if here.distance_to(q)>1.05 else here
 	var yaw:=atan2(here.z-q.z,q.x-here.x)
 	wolf.node.rotation.y=rotate_toward(wolf.node.rotation.y,yaw,dt*10)
-	_counter(live,d,a)
 	if d.hp==0 or now<bite_at or absf(angle_difference(wolf.node.rotation.y,yaw))>.3:
 		windup_id=0
 		return

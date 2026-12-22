@@ -93,11 +93,14 @@ func _visible(live,a:Dictionary,q:Vector3) -> bool:
 	var h:=.34 if a.kind=='alligator' else .79
 	return absf(a.node.position.y-q.y)<2.5 and live.unobstructed(a.node.position+Vector3.UP*h,q+Vector3.UP*.82)
 
-func _choose(live,a:Dictionary,p:Vector3) -> String:
+func _choose(live,a:Dictionary,p:Vector3,ally:Node3D) -> String:
 	var here:Vector3=a.node.position
 	var best:float=BREEDS[a.kind].radius
 	var key:=''
-	if not live.world._inventory.is_creative() and here.distance_to(p)<best and _visible(live,a,p):
+	if ally:
+		best=here.distance_to(ally.position)
+		key='@ally:'+str(ally.get_instance_id())
+	elif not live.world._inventory.is_creative() and here.distance_to(p)<best and _visible(live,a,p):
 		best=here.distance_to(p)
 		key=PLAYER
 	for b in live.actors.values():
@@ -112,16 +115,30 @@ func _update(live,a:Dictionary,p:Vector3,dt:float):
 	var stats:Dictionary=BREEDS[a.kind]
 	var here:Vector3=a.node.position
 	var now:float=live.clock
-	if a.quarry=='' and now>=a.get('look',0) and here.distance_to(a.home)<6:
-		a.look=now+.32
-		a.quarry=_choose(live,a,p)
-		if a.quarry!='':
-			var warning:String={'wolf':'wolf.alarm','coyote':'trail.coyote','bear':'trail.bear','alligator':'combat.warning'}[a.kind]
-			Audio.emit(live.field,warning,here,2.0)
+	var ally:Node3D
+	var previous:String=a.quarry
+	var scouting:bool=previous=='' and now>=a.get('look',0) and here.distance_to(a.home)<6
+	# Keep NPC fights committed. Reconsider the party during pursuit, even
+	# mid-windup, but never let a new target inherit another target's bite.
+	if scouting or previous==PLAYER or previous.begins_with('@ally'):
+		if not live.world._inventory.is_creative():
+			ally=live.aggro.pick_filtered(live,a,p,stats.radius,func(q:Vector3):
+				return q.distance_to(a.home)<=15 and _visible(live,a,q))
+		if scouting:
+			a.look=now+.32
+			a.quarry=_choose(live,a,p,ally)
+		elif ally: a.quarry='@ally:'+str(ally.get_instance_id())
+		elif previous!=PLAYER: a.quarry=PLAYER if here.distance_to(p)<stats.radius else ''
+		if a.quarry!=previous:
+			a.erase('bite')
+			if a.quarry!='':
+				var warning:String={'wolf':'wolf.alarm','coyote':'trail.coyote','bear':'trail.bear','alligator':'combat.warning'}[a.kind]
+				Audio.emit(live.field,warning,here,2.0)
+	if not a.quarry.begins_with('@ally'): ally=null
 	var b:Dictionary=live.actors.get(a.quarry,{})
 	var player:bool=a.quarry==PLAYER
-	var valid:bool=not live.world._inventory.is_creative() if player else _eligible(b)
-	var q:Vector3=p if player or not valid else b.node.position
+	var valid:bool=not live.world._inventory.is_creative() if player else ally!=null or _eligible(b)
+	var q:Vector3=ally.position if ally else (p if player or not valid else b.node.position)
 	var d:=here.distance_to(q)
 	var snarl:=0.0
 	var snap:=maxf(0,1-(now-a.get('impact',-1))/.24)
@@ -136,7 +153,7 @@ func _update(live,a:Dictionary,p:Vector3,dt:float):
 			a.brace=now+2.6
 	if not valid or q.distance_to(a.home)>15 or here.distance_to(a.home)>16 or d>14 or not _visible(live,a,q):
 		a.erase('bite')
-		if a.quarry!='' or here.distance_to(a.home)>5:
+		if previous!='' or here.distance_to(a.home)>5:
 			a.goal=a.home
 			a.timer=now+3
 		a.quarry=''
@@ -161,14 +178,15 @@ func _update(live,a:Dictionary,p:Vector3,dt:float):
 					a.impact=now
 					snarl=0
 					snap=1
-					if player: live.damage(stats.power,a.kind.capitalize(),here)
+					if ally: live.aggro.harm(live,ally,stats.power)
+					elif player: live.damage(stats.power,a.kind.capitalize(),here)
 					else:
 						var amount:int=stats.power if b.group=='enemy' else mini(stats.power,b.hp-1)
 						if amount>0:
 							Audio.emit(live.field,'combat.flesh',q,.35)
 							live.hit(b,amount,false)
 		else: a.erase('bite')
-		if not player and b.hp>0: _defend(live,b,a,dt)
+		if not b.is_empty() and b.hp>0: _defend(live,b,a,dt)
 		if not live.actors.has(a.key): return
 		for guard in live.actors.values():
 			if guard.group not in ['town','citizen'] or guard.kind not in WATCH or guard.key==a.quarry: continue

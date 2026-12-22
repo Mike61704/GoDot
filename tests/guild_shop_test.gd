@@ -100,7 +100,7 @@ func run():
 	click(card.get_node('Deal'))
 	assert(inv.has(582) and inv.gold==3775)
 	click(button)
-	assert(live.conjure.profile(live).joined and 'Conjuration' in button.text)
+	assert(live.conjure.profile(live).joined and 'Grimoire' in button.text)
 	await capture('mage_armory')
 	w.player.position += Vector3.RIGHT*10
 	click(card.get_node('Item583'))
@@ -110,9 +110,37 @@ func run():
 	live.guild_shop.open(live)
 	assert(not paused)
 	w.player.position = point + Vector3.UP*.85
+	# A refund must not remove the bond or allow repeat training against the same foe.
+	live.state.conjuration.xp = 1
+	live.state.conjuration.trained = ['patrol:42']
+	live.state.conjuration.day = w._day
+	assert(live.arcana.learn(live,'heal'))
 	live.guild_shop.open(live)
 	panel = live.get_node('Merchant')
-	assert('Conjuration' in panel.card.get_node('Join').text)
+	var reset := panel.card.get_node('Retrain') as Button
+	click(reset)
+	assert(live.arcana.rank(live,'heal')==1)
+	click(reset)
+	assert(live.arcana.rank(live,'heal')==1 and not panel.card.get_node('Refund').visible)
+	click(reset)
+	click(panel.card.get_node('Refund'))
+	assert(live.arcana.rank(live,'heal')==0 and live.arcana.points(live)==3 and inv.gold==3775)
+	var disk = JSON.parse_string(FileAccess.get_file_as_string(live.path))
+	assert(disk.get('arcana',{}).is_empty() and disk.conjuration.joined)
+	assert(disk.conjuration.xp==1 and disk.conjuration.trained==['patrol:42'] and disk.conjuration.day==w._day)
+	print('GUILD_REFUND_SAVED_OK')
+	assert('Grimoire' in panel.card.get_node('Join').text)
+	click(panel.card.get_node('Join'))
+	await process_frame
+	assert(paused and w.player.inventory_open and not live.has_node('Merchant'))
+	var back := InputEventKey.new()
+	back.keycode = KEY_ESCAPE
+	back.pressed = true
+	root.push_input(back,true)
+	await process_frame
+	assert(not paused and w.player.captured())
+	live.guild_shop.open(live)
+	panel = live.get_node('Merchant')
 	old_key = Bindings.key('character')
 	cfg['keys/character'] = KEY_ENTER
 	if not await buy_and_sell(panel,inv):

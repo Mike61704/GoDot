@@ -41,7 +41,16 @@ func run():
 	sun.rotation_degrees = Vector3(-51,158,0)
 	sun.shadow_enabled = true
 	root.add_child(sun)
-	for view in [['court',Vector3(-3,0,-8),Vector3(0,3.18,0)],['lesson',Vector3(-.25,0,-1.85),Vector3(.18,1.44,.6)],['practice',Vector3(.38,0,-1.69),Vector3(.72,1.2,.26)],['approach',Vector3(-10,0,-2.5),Vector3(0,2,0)],['plan',Vector3(-5,19,-6),Vector3(-4,0,-5)]]:
+	var views := [['court',Vector3(-3,0,-8),Vector3(0,3.18,0)],['lesson',Vector3(-.25,0,-1.85),Vector3(.18,1.44,.6)],['practice',Vector3(.38,0,-1.69),Vector3(.72,1.2,.26)],['approach',Vector3(-10,0,-2.5),Vector3(0,2,0)],['plan',Vector3(-5,19,-6),Vector3(-4,0,-5)]]
+	views.append_array([
+		['skyline',Vector3(-10,3,-13),Vector3(-.5,7,-1)],
+		['stairs',Vector3(-.66,0,1.38),Vector3(-1.94,2.25,-1.45)],
+		['archive',Vector3(-2.35,3.4,-3.72),Vector3(.69,4.62,.6)],
+		['gallery',Vector3(2.34,3.4,1.57),Vector3(-2.5,4.88,-2.7)],
+		['tower',Vector3(-2.87,6.8,1.69),Vector3(.7,8.09,-2.03)],
+		['range',Vector3(.28,6.8,.9),Vector3(.18,8,-3.72)],
+	])
+	for view in views:
 		w.player.position = p+view[1]+Vector3.UP*.85
 		cam.look_at(p+view[2])
 		if hall:
@@ -49,9 +58,12 @@ func run():
 				live.clock += .05
 				hall.tick(live,p+view[1])
 		for j in 6: await RenderingServer.frame_post_draw
-		var path := 'user://mage513_'+('before_' if before else '')+str(view[0])+'.png'
+		var path := 'user://mage514_'+('before_' if before else '')+str(view[0])+'.png'
 		print(ProjectSettings.globalize_path(path))
-		root.get_texture().get_image().save_png(path)
+		if root.get_texture().get_image().save_png(path)!=OK:
+			w.free()
+			quit(1)
+			return
 	print('MAGE_HALL_REVIEW_OK')
 	w.free()
 	quit()

@@ -18,15 +18,20 @@ func center(live) -> Vector3:
 	if not is_instance_valid(room) or room.is_queued_for_deletion() or room.get_parent()!=live.homes.get(HOME): return Vector3.ZERO
 	return room.global_position
 
-func _clear(live,base:Vector3) -> bool:
+const SHOP := [AABB(Vector3(28,0,17),Vector3(5,8,4)),
+	AABB(Vector3(33,0,20),Vector3(2,3,2)), AABB(Vector3(28,2,15),Vector3(1,2,2))]
+const UPPER := [AABB(Vector3(26,2,13),Vector3(8,17,9))]
+
+func _clear(live,base:Vector3,lots:=SHOP) -> bool:
 	# No writes to the region. Check the rack's new bay as well as the room.
 	var site := Vector3i(base.floor())
-	for lot in [AABB(Vector3(28,0,17),Vector3(5,8,4)),
-		AABB(Vector3(33,0,20),Vector3(2,3,2)), AABB(Vector3(28,2,15),Vector3(1,2,2))]:
+	for lot in lots:
 		var volume:AABB = lot
 		volume.position += Vector3(site)
-		for key in live.decor.pieces:
-			if volume.intersects(live.decor.box_for(live.decor.records[key]).grow(-.009)): return false
+		# Furniture can still be unmounted while the town is streaming in.
+		for data in live.decor.records.values():
+			if absf(data[1]-base.x-LOT.x)>16 or absf(data[3]-base.z-LOT.z)>16: continue
+			if volume.intersects(live.decor.box_for(data).grow(-.009)): return false
 		for x in range(volume.position.x,volume.end.x):
 			for z in range(volume.position.z,volume.end.z):
 				if lot.position.y==0 and live.world.get_block_world(x,site.y-1,z)!=Blocks.Id.COBBLESTONE: return false
@@ -80,8 +85,18 @@ func _sync(live,home) -> void:
 			room.queue_free()
 			room = null
 		return
+	# A player-built extension outside the original lot keeps the old guild,
+	# including its roof. Never grade, move or delete player builds.
+	var expanded := _clear(live,home.position,UPPER)
+	if room and room.expanded!=expanded:
+		lesson.stop(live,9)
+		room.restore_yard()
+		home.remove_child(room)
+		room.queue_free()
+		room = null
 	if not room:
 		room = Hall.new()
+		room.expanded = expanded
 		room.name = 'MagesGuild'
 		home.add_child(room)
 		room.position = LOT

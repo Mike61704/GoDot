@@ -31,9 +31,11 @@ func run():
 		if w._living.initialized and w.player.is_on_floor(): break
 	var live = w._living
 	w._inventory.set_creative(false)
+	live.guarding=true
 	await press(Bindings.key('character'))
 	var card = live.get_node('CharacterSheet').card
 	assert(paused and w.player.inventory_open)
+	assert(not live.guarding, 'paused shield must not block casting from K')
 	var controls = w.get_node_or_null('TouchControls')
 	if controls:
 		for b in card.get_children():

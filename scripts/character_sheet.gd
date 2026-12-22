@@ -1,5 +1,6 @@
 extends CanvasLayer
 
+const Grimoire = preload('res://scripts/grimoire.gd')
 const PanelScale = preload("res://scripts/panel_scale.gd")
 const P = preload('res://scripts/player_inventory.gd')
 const PanelTheme = preload("res://scripts/panel_style.gd")
@@ -59,6 +60,8 @@ func open(host) -> void:
 	live.world.player.inventory_open = true
 	live.world.player.release_capture()
 	live.world._lmb_held = false
+	# Shield release during a pause cannot reach the combat physics loop.
+	if 'guarding' in live: live.guarding = false
 	get_tree().paused = true
 	paint()
 	card.get_node('Skills').grab_focus()
@@ -75,6 +78,9 @@ func close() -> void:
 func _input(e:InputEvent) -> void:
 	if e is InputEventJoypadButton or e is InputEventJoypadMotion:
 		pad_nav.route(self,e)
+	elif e is InputEventKey and e.pressed and live.get('arcana') != null and e.keycode == Bindings.key('grimoire'):
+		get_viewport().set_input_as_handled()
+		if not e.echo: Grimoire.from_character(self)
 	elif e is InputEventKey and e.pressed and e.keycode in [KEY_ESCAPE,Bindings.key('character')]:
 		get_viewport().set_input_as_handled()
 		if not e.echo: close()
@@ -138,14 +144,24 @@ func paint() -> void:
 	box(0,0,1060,630,'bf9659')
 	box(2,2,1056,626,'0e1e27')
 	box(8,8,1044,69,'182f39')
+	var book := live.get('arcana') != null
+	var step := 172 if book else 215
 	for index in TABS.size():
 		var key:String = TABS[index]
 		var title := 'Skills   •   %d' % Skills.available(live) if key == 'Skills' else key
-		var tab := btn(title,17+index*215,15,207,change_tab.bind(key),key==page)
+		var tab := btn(title,17+index*step,15,step-8,change_tab.bind(key),key==page)
 		tab.name = key
 		tab.size.y = 55
-		tab.add_theme_font_size_override('font_size',23)
-		if page == key: box(int(tab.position.x)+4,66,199,4,'ebc582')
+		tab.add_theme_font_size_override('font_size',21 if book else 23)
+		if page == key: box(int(tab.position.x)+4,66,step-16,4,'ebc582')
+	if book:
+		var hint := PanelTheme.shortcut('grimoire','Grimoire')
+		var title := 'Grimoire' if live.world.player.get('touch_mode') or hint.length()>14 else hint
+		var link := btn(title,17+TABS.size()*step,15,step-8,Grimoire.from_character.bind(self),true)
+		link.tooltip_text = hint
+		link.name = 'Grimoire'
+		link.size.y = 55
+		link.add_theme_font_size_override('font_size',21)
 	# The global touch Back action already occupies this corner at 577x360.
 	if not (live.world is Node and live.world.has_node('TouchControls')):
 		var exit := btn('Esc   Close',887,15,154,close)
@@ -315,8 +331,17 @@ func paint_companions() -> void:
 	if wolf.armor is bool: armor = 'On' if wolf.armor else 'Off'
 	label('Armor   '+armor,797,377,22)
 	gauge(564,411,wolf.hp,wolf.max_hp,'e87d69')
-	label('Guarding' if wolf.get('guard',false) else ('Staying' if wolf.stay else 'Following'),564,435,22,SOFT)
-	label('1 wolf point' if wolf.points == 1 else '%d wolf points' % wolf.points,797,435,22,GOLD)
+	var current := 'Guard' if wolf.get('guard',false) else ('Stay' if wolf.stay else 'Follow')
+	label('1 wolf point' if wolf.points == 1 else '%d wolf points' % wolf.points,714,273,21,GOLD)
+	for i in 3:
+		var order:String = ['Follow','Stay','Guard'][i]
+		var x := 561+i*155
+		var choice := btn(order,x,428,147,order_wolf.bind(order),order==current)
+		choice.name = 'Order_'+order
+		choice.size.y = 46
+		choice.add_theme_font_size_override('font_size',21)
+		choice.disabled = wolf.hp<=0 or not live.wolf_friend.has_method('command')
+		if order==current: box(x+9,470,129,4,'ebc582')
 	for i in 3:
 		var key:String = ['fangs','hide','spirit'][i]
 		var x := 561+i*155
@@ -328,7 +353,20 @@ func paint_companions() -> void:
 		label('Rank %d / 3' % wolf[key],x+16,516,19,SOFT)
 		label(['+1 damage','+6 max HP','Fast recovery'][i],x+13,543,18,GOLD)
 		if not b.disabled: label('+',x+105,484,26,GOLD)
-	label(feedback if feedback else 'Training costs 1 wolf point per rank.',564,578,20,GOLD if feedback else SOFT)
+	var hint := '%s at your wolf opens its pack.' % interact
+	if inv.is_creative(): hint = 'Wolf pack   •   Survival only'
+	elif wolf.hp<=0: hint = 'Recovering · Orders available when healed.'
+	label(feedback if feedback else hint,564,578,19,GOLD if feedback else SOFT)
+
+func order_wolf(order:String) -> void:
+	if not live.wolf_friend.has_method('command'): return
+	var accepted:bool = live.wolf_friend.command(live,order)
+	feedback = 'Call your wolf with Follow first.'
+	if accepted:
+		feedback = {'Follow':'Roam nearby and follow when you move.', 'Stay':'Wait here without engaging foes.', 'Guard':'Defend this spot against enemies.'}[order]
+	preload('res://scripts/play_audio.gd').emit(self,'ui.select' if accepted else 'ui.error')
+	paint()
+	focus_button('Order_'+order)
 
 func train(key:String) -> void:
 	var wolf = live.get('wolf_friend')
@@ -360,12 +398,16 @@ func paint_conjuration() -> void:
 	label('Free' if inv.is_creative() else '%d MP' % guild.mana_cost,44,482,28)
 	label('%ds' % guild.duration,286,482,28)
 	var wait := ceili(guild.cooldown)
+	var full:bool = guild.active >= guild.capacity
 	var low:bool = not inv.is_creative() and live.mana < guild.mana_cost
 	var status := 'Ready to cast'
 	if low: status = 'Need %d more mana' % ceili(guild.mana_cost-live.mana)
+	if full:
+		label('Spirit slots full   •   %d/%d' % [guild.active,guild.capacity],44,532,22,GOLD)
+		status = 'Resume play until a spirit fades.'
 	if wait: status = 'Cooldown   %ds • paused' % wait
-	if feedback: status = feedback
-	label(status,44,552,22,GOLD)
+	if feedback and not full: status = feedback
+	label(status,44,568 if full else 552,22,GOLD)
 	label('Choose a spirit',545,99,26,GOLD)
 	var service = live.get('conjure')
 	var forms:Array = guild.unlocked
@@ -384,12 +426,12 @@ func paint_conjuration() -> void:
 		label(key.capitalize(),567,top,24,GOLD if chosen else IVORY)
 		if chosen: label('Selected',916,top+2,21,GOLD)
 		if hint: label(hint,567,y+55,20,SOFT)
-	if detailed: label('Leave clear ground beside you to cast.',546,485,20,SOFT)
+	if detailed and not full: label('Leave clear ground beside you to cast.',546,485,20,SOFT)
 	var cast := btn('Cast   •   '+str(guild.selected).capitalize(),543,532,494,cast_summon,true)
 	cast.name = 'Cast'
 	cast.size.y = 80
 	cast.add_theme_font_size_override('font_size',25)
-	cast.disabled = low or wait > 0 or guild.selected not in guild.unlocked or not service.has_method('cast')
+	cast.disabled = full or low or wait > 0 or guild.selected not in guild.unlocked or not service.has_method('cast')
 
 func select_summon(key:String,index:int) -> void:
 	var service = live.get('conjure')

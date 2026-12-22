@@ -18,6 +18,21 @@ var frame := 0
 func _alive(sim, actor:Dictionary) -> bool:
 	return actor.hp > 0 and is_same(sim.actors.get(actor.key), actor) and is_instance_valid(actor.node) and not actor.node.is_queued_for_deletion()
 
+func _valid_target(sim, hostile:bool, target:Variant) -> bool:
+	if target is Dictionary:
+		return not target.is_empty() and target.group in (FOLK if hostile else FOES) and _alive(sim, target)
+	if not hostile or sim.world._inventory.is_creative(): return false
+	if target is String: return target == "player"
+	return typeof(target) == TYPE_OBJECT and is_instance_valid(target) and target is Node3D and not target.is_queued_for_deletion() \
+		and "aggro" in sim and target in sim.aggro.defenders(sim)
+
+# Spirits carry orbiting motes and beams. Keep those out of the hurtbox.
+func _companion_body(sim, node:Node3D) -> AABB:
+	var wolf:bool = "wolf_friend" in sim and node == sim.wolf_friend.defender(sim)
+	# A Spectral Beast uses the wolf rig at 120% scale; bolts can pass overhead.
+	var height := .9 * node.scale.y if wolf or node.get_meta('predator','')=='wolf' else 1.7
+	return AABB(node.position - Vector3(.37,0,.37), Vector3(.74,height,.74))
+
 func _ready_to_cast(sim, a:Dictionary) -> bool:
 	return _alive(sim, a) and not a.get("sleeping", false) and sim.clock >= maxf(a.attack, a.get("stagger_until", 0)) and sim.clock >= a.get("hit", 0)
 
@@ -37,7 +52,7 @@ func tick(sim, dt:float) -> void:
 	frame += 1
 	for key in charges.keys():
 		var c:Dictionary = charges[key]
-		var lost_target:bool = c.target is Dictionary and not _alive(sim, c.target)
+		var lost_target := not _valid_target(sim, c.actor.group in FOES, c.target)
 		if lost_target or c.frame < frame - 1 or not _ready_to_cast(sim, c.actor) or c.actor.get("aim") != c.aim:
 			_cancel(sim, key)
 	for i in range(bolts.size() - 1, -1, -1):
@@ -49,11 +64,7 @@ func tick(sim, dt:float) -> void:
 func cast(sim, a:Dictionary, target:Variant, dt:float) -> bool:
 	if not STYLES.has(a.kind) or (a.group not in FOES and a.group not in FOLK): return false
 	var hostile:bool = a.group in FOES
-	var valid := false
-	if target is Dictionary:
-		valid = not target.is_empty() and target.group in (FOLK if hostile else FOES) and _alive(sim, target)
-	else:
-		valid = hostile and target == "player" and not sim.world._inventory.is_creative()
+	var valid := _valid_target(sim, hostile, target)
 	var c:Dictionary = charges.get(a.key, {})
 	if not valid or not _ready_to_cast(sim, a) or (not c.is_empty() and not is_same(c.target, target)):
 		_cancel(sim, a.key)
@@ -61,6 +72,8 @@ func cast(sim, a:Dictionary, target:Variant, dt:float) -> bool:
 	var origin:Vector3 = a.node.position + Vector3.UP * 1.16
 	var point:Vector3 = sim.world.player.global_position + Vector3.UP * .18
 	if target is Dictionary: point = sim.body_bounds(target).get_center()
+	elif target is Node3D:
+		point = c.point if c.has("point") else _companion_body(sim, target).get_center()
 	var delta := point - origin
 	if delta.length_squared() > 144 or delta.length_squared() < .36 or not sim.unobstructed(origin, point):
 		_cancel(sim, a.key)
@@ -75,8 +88,11 @@ func cast(sim, a:Dictionary, target:Variant, dt:float) -> bool:
 		var aim:String = target.key if target is Dictionary else "player"
 		c = {"actor":a, "target":target, "aim":aim, "time":0.0, "fan":fan, "duration":1.2 if enraged else style[3],
 			"fx":Fx.charge(sim, style[1], a.kind, fan)}
+		if target is Node3D:
+			c.aim = "@ally:" + str(target.get_instance_id())
+			c.point = point
 		charges[a.key] = c
-		a.aim = aim
+		a.aim = c.aim
 		a.node.set_meta("windup", c.duration)
 		a.node.set_meta("swing_start", sim.clock)
 		Audio.emit(sim.field, "magic.cast_start", origin, .35)
@@ -100,6 +116,7 @@ func cast(sim, a:Dictionary, target:Variant, dt:float) -> bool:
 	# interrupted, lose sight or miss a player who dodges again.
 	if a.group == "enemy" and a.kind == "sorcerer" and not c.get("repeat", false):
 		c.repeat = true
+		if target is Node3D: c.point = _companion_body(sim, target).get_center()
 		c.time = 0.0
 		a.node.set_meta("swing_start", sim.clock)
 		Fx.focus(c.fx, origin, direction, 0)
@@ -130,8 +147,17 @@ func _travel(sim, b:Dictionary, dt:float) -> bool:
 		if player_hit != null:
 			end = player_hit
 			victim = "player"
+		# Clip the same segment at each contact: a closer body always wins,
+		# even if the intended target dodged or vanished after release.
+		if "aggro" in sim:
+			for node in sim.aggro.defenders(sim):
+				if not is_instance_valid(node) or node.is_queued_for_deletion(): continue
+				var hit:Variant = _companion_body(sim, node).intersects_segment(start, end)
+				if hit != null:
+					end = hit
+					victim = node
 	for other in sim.actors.values():
-		if other.group not in (FOLK if hostile else FOES) or other.hp <= 0: continue
+		if other.group not in (FOLK if hostile else FOES) or not _alive(sim, other): continue
 		var closest := Geometry3D.get_closest_point_to_segment(other.node.position, start, end)
 		if closest.distance_squared_to(other.node.position) > 16: continue
 		var contact:Variant = sim.body_bounds(other).intersects_segment(start, end)
@@ -145,6 +171,7 @@ func _travel(sim, b:Dictionary, dt:float) -> bool:
 		var power := int(a.get("power", 1 + int(a.get("tier", 1)))) + 1
 		if not hostile: Life.guard_hit(sim, victim, power)
 		elif victim is Dictionary: sim.hit(victim, power)
+		elif victim is Node3D: sim.aggro.harm(sim, victim, power)
 		else: sim.damage(power, a.kind.capitalize(), end - b.velocity, true)
 		Fx.burst(sim, end, STYLES[a.kind][1])
 		return true

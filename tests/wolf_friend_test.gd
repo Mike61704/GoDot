@@ -68,6 +68,7 @@ func battle():
 	live.add_actor('enemy','enemy','goblin',q+Vector3.RIGHT*1.22)
 	var foe:Dictionary=live.actors.enemy
 	var pal:Dictionary=live.actors.pal
+	check(friend.defender(live)==null,'Stay does not draw enemies')
 	foe.power=5
 	foe.attack=live.clock+10
 	step(30)
@@ -75,6 +76,7 @@ func battle():
 	cam.look_at(q+Vector3.UP*.7)
 	friend.gear_hint(live,FEET,true)
 	check(friend.profile(live).get('guard',false),'guard command')
+	check(friend.defender(live)==friend.wolf.node and not friend.harm(live,0),'guard is active; empty hit rejected')
 	var jaw:Node3D=friend.wolf.node.get_node('Body/Neck/Head/Jaw')
 	for i in 30:
 		step(1)
@@ -87,7 +89,7 @@ func battle():
 	check(foe.hp==foe.max_hp and is_zero_approx(jaw.rotation.z),'wall cancels bite')
 	w.wall=false
 	foe.node.position=q+Vector3.RIGHT*1.22
-	# Isolate the bite and counter so neither can mask a missing dirty flag.
+	# Isolate the bite and enemy swing so neither can mask a missing dirty flag.
 	foe.attack=live.clock+10
 	for i in 30:
 		step(1)
@@ -97,12 +99,16 @@ func battle():
 	await capture('impact')
 	var saved:=flush_wolf()
 	check(saved.xp==4 and saved.trained.enemy==4,'partial training and encounter credit flushed')
+	check(live.aggro.pick(live,foe,foe.node.position,24)==friend.wolf.node,'bite provokes even beside player')
 	foe.attack=live.clock
+	step(6)
+	check(friend.profile(live).hp==24 and foe.attack<=live.clock,'wolf tick cannot spend an enemy swing or hurt itself')
 	for i in 18:
 		step(1)
+		live.foe_turn(foe,FEET,.05)
 		if friend.profile(live).hp<24: break
 	check(friend.profile(live).hp==21,'armor reduces 5 damage to 3')
-	check(flush_wolf().hp==21,'nonlethal counter flushed')
+	check(flush_wolf().hp==21,'nonlethal enemy hit flushed')
 	check(Audio.deadlines.has('wolf.alarm') and Audio.deadlines.has('wolf.injury'),'warning and return blow cues')
 	step(130)
 	check(foe.hp<=0 and pal.hp==pal.max_hp and live.xp==0 and live.piles.is_empty(),'no friendly fire or player loot')
@@ -114,9 +120,16 @@ func battle():
 	check(friend.profile(live).fangs==1 and friend.profile(live).points==0,'trained on disk')
 	live.add_actor('brute','enemy','troll',q+Vector3.RIGHT*1.22)
 	var brute:Dictionary=live.actors.brute
+	brute.special_ready=INF # Exercise heavy melee, not the area slam.
 	brute.power=99
 	brute.attack=live.clock+.75
-	step(30)
+	for i in 30:
+		step(1)
+		live.foe_turn(brute,FEET,.05)
+		if friend.profile(live).hp==0: break
+	step(12)
+	check(friend.defender(live)==null and not friend.harm(live,1),'downed wolf no longer a target')
+	check(not friend.command(live,'Follow'),'cannot command downed wolf')
 	check(brute.hp==brute.max_hp-5 and friend.profile(live).hp==0,'Fangs boosts damage; downed wolf stops biting')
 	brute.node.position+=Vector3.RIGHT*2
 	await capture('down')
@@ -161,9 +174,11 @@ func more_training(p:Vector3):
 	check(friend.learn(live,'hide') and friend.profile(live).max_hp==before.max_hp+6,'Hide adds six HP')
 	check(friend.learn(live,'spirit'),'train Spirit')
 	live.add_actor('crusher','enemy','troll',q+Vector3.RIGHT*1.2)
+	live.actors.crusher.special_ready=INF
 	live.actors.crusher.power=100
 	for i in 60:
 		step(1,p)
+		live.foe_turn(live.actors.crusher,p,.05)
 		if friend.profile(live).hp==0: break
 	check(friend.profile(live).hp==0,'second defeat')
 	live.remove_actor('crusher')
@@ -172,6 +187,97 @@ func more_training(p:Vector3):
 	step(10,p)
 	check(friend.profile(live).hp>0,'Spirit recovers in ten seconds')
 	print('WOLF_TRAINING ',friend.profile(live))
+
+func downtime(p:Vector3):
+	var dog:Node3D=friend.wolf.node
+	var body:Node3D=dog.get_node('Body')
+	var farthest:=0.0
+	var sniff:=false
+	var resting:=false
+	var returned:=false
+	for i in 260:
+		step(1,p)
+		var dist:=dog.position.distance_to(p)
+		farthest=maxf(farthest,dist)
+		if dist<2 and farthest>2.6: returned=true
+		if body.get_node('Neck').rotation.z<-.45: sniff=true
+		if body.get_node('RearLeft').rotation.z>.6 and friend.profile(live).hp>0: resting=true
+	check(farthest>2.6 and farthest<4.5 and returned,'idle patrol stays local and returns')
+	check(sniff and resting,'standing owner sees sniffing and rest')
+	for i in 220:
+		step(1,p)
+		if dog.position.distance_to(p)>2.6: break
+	var start:=dog.position
+	var moved:=p+p.direction_to(start)*-.12
+	w.player.velocity=Vector3.ZERO
+	step(1,moved)
+	check(start.distance_to(p)>2.6 and dog.position.distance_to(moved)<start.distance_to(moved),'feet displacement cancels patrol immediately')
+	print('WOLF_IDLE radius=',farthest,' sniff=',sniff,' rest=',resting,' return=',returned)
+
+func await_bite(p:Vector3)->bool:
+	for i in 120:
+		step(1,p)
+		if friend.wolf.node.get_meta('snarl',0)>.35: return true
+	return false
+
+func hunt(p:Vector3):
+	var dog:Node3D=friend.wolf.node
+	var q:=dog.position
+	var d:Dictionary=live.state.wolf_friend
+	check(not friend.command(live,'Fetch'),'ignore unsupported order')
+	live.add_actor('doe','animal','deer',q+Vector3.RIGHT*1.2)
+	var doe:Dictionary=live.actors.doe
+	for order in ['Stay','Guard']:
+		check(friend.command(live,order),'order without aiming: '+order)
+		step(100,p)
+		check(dog.position==q and doe.hp==doe.max_hp,order+' keeps post instead of hunting')
+	for kind in ['dog','cow','horse','sheep','chicken','pig']:
+		live.add_actor(kind,'animal',kind,q+Vector3.LEFT*.8)
+	check(friend.command(live,'Follow'),'follow from menu')
+	check(await_bite(p),'idle wolf stalks wild deer')
+	var moved:=p+Vector3.LEFT*.15
+	w.player.velocity=Vector3.ZERO
+	step(12,moved)
+	check(doe.hp==doe.max_hp and is_zero_approx(dog.get_meta('snarl')),'walking interrupts imminent hunting bite even at zero reported velocity')
+	check(await_bite(moved),'resume hunting only after owner stops')
+	live.add_actor('danger','enemy','goblin',dog.position+Vector3.FORWARD*1.2)
+	var danger:Dictionary=live.actors.danger
+	danger.no_reward=true
+	step(18,moved)
+	check(danger.hp<danger.max_hp and doe.hp==doe.max_hp,'defense interrupts hunting windup')
+	live.remove_actor('danger')
+	var before:=int(d.xp)
+	step(200,moved)
+	check(doe.hp<=0 and not live.actors.has('doe') and live.state.get('dead/doe')==w._day,'wild deer death recorded')
+	for a in live.actors.values(): check(a.hp==a.max_hp,'protect '+a.kind)
+	check(live.xp==0 and d.xp==before and inv.packs.is_empty(),'no farm XP or duplicate ground loot')
+	check(is_equal_approx(flush_wolf().hunt_wait,d.hunt_wait),'active hunting cooldown flushed')
+	var store=preload('res://scripts/chest_store.gd')
+	var spoils:={}
+	for stack in store.slots(live,store.WOLF):
+		if not stack.is_empty(): spoils[stack.id]=spoils.get(stack.id,0)+stack.count
+	check(spoils==Living.Hunt.drops('deer'),'exactly one set of deer drops in wolf pack')
+	reload_live()
+	step(1,moved)
+	live.add_actor('doe','animal','deer',q)
+	live.add_actor('hare','animal','rabbit',friend.wolf.node.position+Vector3.RIGHT)
+	var hare:Dictionary=live.actors.hare
+	step(160,moved)
+	check(not live.actors.has('doe') and hare.hp==hare.max_hp,'reload cannot farm the herd')
+	step(1000,moved)
+	check(hare.hp<=0 and live.xp==0 and friend.profile(live).xp==before,'rabbit hunt after rest, no XP')
+	print('WOLF_HUNT deer=',doe.hp,' rabbit=',hare.hp,' spoils=',spoils)
+
+func recall(p:Vector3):
+	check(friend.command(live,'Guard'),'post from menu')
+	reload_live()
+	step(1,p)
+	check(friend.profile(live).guard and friend.wolf.is_empty(),'distant guard remains unloaded')
+	check(not friend.command(live,'Stay') and not friend.command(live,'Guard'),'no remote posting')
+	check(friend.command(live,'Follow'),'recall from unloaded post')
+	reload_live()
+	step(1,p)
+	check(not friend.profile(live).stay and friend.wolf.node.position.distance_to(p)<4,'recall on disk')
 
 func travel():
 	# A different, generated region replaces the arena. There is no support
@@ -235,6 +341,8 @@ func run():
 	inv.add(312,2)
 	inv.select_item(312)
 	check(friend.profile(live).is_empty(),'old save has no wolf')
+	check(friend.defender(live)==null and not friend.harm(live,1),'absent wolf cannot take damage')
+	check(not friend.command(live,'Follow'),'menu orders require a bond')
 	w.wall=true
 	check(friend.gear_hint(live,FEET,true)=='' and inv.count_of(312)==2,'wall protects Bone')
 	w.wall=false
@@ -298,6 +406,9 @@ func run():
 	step(20,far+Vector3.RIGHT*4)
 	check(not friend.wolf.is_empty() and friend.wolf.node.visible and friend.wolf.node.position.x>=810,'recover blocked save')
 	w.blocked=false
+	downtime(far+Vector3.RIGHT*4)
+	hunt(far+Vector3.RIGHT*4)
+	recall(FEET)
 	travel()
 	w.free()
 	if not failed: print('WOLF_FRIEND_OK')

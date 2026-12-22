@@ -17,10 +17,10 @@ var drink_id := 0
 var show_drink := false
 var show_eat := false
 @onready var chart := world.hud.get_node_or_null("MiniMap") as Control
-const MENUS := ["inventory", "craft", "character", "map", "pause"]
+const MENUS := ["inventory", "craft", "character", "grimoire", "map", "pause"]
 const LABELS := {"attack":"Mine / Hit", "use":"Use / Place", "jump":"Jump",
 	"rotate":"Rotate", "interact":"Interact", "guard":"Guard", "pickup":"Pick up", "inventory":"Bag", "craft":"Craft",
-	"character":"Hero", "map":"Map", "pause":"Pause", "back":"Back", "exit":"Save & Quit"}
+	"character":"Hero", "grimoire":"Magic", "map":"Map", "pause":"Pause", "back":"Back", "exit":"Save & Quit"}
 
 func _ready() -> void:
 	player.touch_auto_jump = settings.get("touch/auto_jump", false)
@@ -219,7 +219,7 @@ func _press(id: int, point: Vector2) -> void:
 		"attack", "use": _button(action, true)
 		"pickup": Bindings.pickup()
 		"pause": back()
-		"inventory", "craft", "map", "character", "rotate", "interact":
+		"inventory", "craft", "map", "character", "grimoire", "rotate", "interact":
 			_key(Bindings.key(action))
 			_sync_modal()
 

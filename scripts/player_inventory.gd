@@ -151,9 +151,14 @@ func _load_ground_stacks(rows: Variant) -> void:
 	drops_loaded.emit()
 
 
+## Plain pickups must not inherit the wear or runes of a withdrawn item.
+static func _plain_stack(slot: Dictionary, id: int) -> bool:
+	return slot.size() == 2 and slot.get("id") == id
+
+
 func fits(id:int,n:int) -> bool:
 	for slot in _slots:
-		if slot.is_empty() or slot.get("id")==id:
+		if slot.is_empty() or _plain_stack(slot, id):
 			n -= MAX_STACK-int(slot.get("count",0))
 			if n<=0: return true
 	return false
@@ -200,7 +205,7 @@ func add(id: int, count: int = 1) -> int:
 	for s in _slots:
 		if remaining <= 0:
 			break
-		if int(s.get("id", 0)) == id:
+		if _plain_stack(s, id):
 			var take := mini(MAX_STACK - int(s["count"]), remaining)
 			if take > 0:
 				s["count"] = int(s["count"]) + take
@@ -331,6 +336,20 @@ func first_empty_slot() -> int:
 	return -1
 
 
+## Only ordinary stacks can combine. Wear and nested runes belong to a single item.
+static func can_merge(a: Dictionary, b: Dictionary) -> bool:
+	return a.size() == 2 and b.size() == 2 and a.id == b.id
+
+
+func return_cursor(held: Dictionary) -> Dictionary:
+	if held.size() > 2:
+		for i in _slots.size():
+			if _slots[i].is_empty(): return op_slot(i, held, 0)
+		return held
+	var remaining := int(held.count) - add(held.id, held.count)
+	return {"id":held.id, "count":remaining} if remaining > 0 else {}
+
+
 ## Click-manipulation primitive for the inventory panel (HUD holds the
 ## "cursor stack"; this applies one click to slot `i`):
 ##   button 0 (LMB): empty held -> pick whole stack up; held empty ->
@@ -348,6 +367,14 @@ func op_slot(i: int, held: Dictionary, button: int) -> Dictionary:
 	var hn := int(held.get("count", 0))
 	if hid > 0 and hn > MAX_STACK:
 		return held  # nonsense cursor: no-op
+	# Treat an instance as indivisible. Right-click may move a single instance,
+	# but cannot split one, copy its attributes or swap occupied slots.
+	if held.size() > 2 or s.size() > 2:
+		if button == 1 and (not held.is_empty() and not s.is_empty() or hn > 1 or int(s.get("count",0)) > 1):
+			return held
+		_slots[i] = held.duplicate(true)
+		_dirty = true
+		return s
 	if button == 1:
 		if hid <= 0:
 			if s.is_empty():
@@ -369,9 +396,9 @@ func op_slot(i: int, held: Dictionary, button: int) -> Dictionary:
 				hn -= 1
 			else:
 				return held  # different item or full stack: denied
+			_dirty = true
 			if hn <= 0:
 				return {}
-			_dirty = true
 			return {"id": hid, "count": hn}
 	# --- LMB ---
 	if hid <= 0:
@@ -497,7 +524,15 @@ func save_data() -> Dictionary:
 	for i in TOTAL_SLOTS:
 		var s: Dictionary = _slots[i]
 		if not s.is_empty():
-			slots_out.append({"i": i, "id": int(s["id"]), "n": int(s["count"])})
+			var entry := {"i": i, "id": int(s["id"]), "n": int(s["count"])}
+			# Keep plain v2 rows compact; instance fields travel with the item, not its slot.
+			if s.size() > 2:
+				var meta := s.duplicate(true)
+				meta.erase("id")
+				meta.erase("count")
+				meta.erase("slot")
+				if not meta.is_empty(): entry["meta"] = meta
+			slots_out.append(entry)
 	# M13l-F (t_0bc69b33): payload v2 -- slot id 15 is PLANKS now. v1 payloads
 	# (torch era) stored the torch as block id 15; load_data remaps ONLY v1.
 	return {"ground_stacks":ground_stacks.duplicate(true), "packs":packs.duplicate(true),"equipped":equipped.duplicate(),"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(),"coins":coins.duplicate(true),
@@ -560,6 +595,8 @@ func load_data(d: Dictionary) -> void:
 			id = Items.find_entity("torch")
 		if idx < 0 or idx >= TOTAL_SLOTS or id <= 0 or n <= 0:
 			continue
+		_slots[idx] = entry.meta.duplicate(true) if entry.get("meta") is Dictionary else {}
+		_slots[idx].erase("slot")
 		_slots[idx]["id"] = id
 		_slots[idx]["count"] = mini(n, MAX_STACK)
 

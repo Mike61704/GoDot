@@ -50,14 +50,15 @@ func open(host, storage_key: String) -> void:
 	var step := 64 if hud.touch_ui else 70
 	var belt := 320 if hud.touch_ui else 412
 
-	container_id = int(live.decor.records[key][0])
+	var wolf := key == Store.WOLF
+	container_id = 0 if wolf else int(live.decor.records[key][0])
 	if container_id in Store.HOME_IDS:
 		var home := PanelTheme.nav(card,"Set home",_set_home,630 if hud.touch_ui else 744,136,"SetHome")
 		home.position.y = close.position.y
 		home.size.y = close.size.y
 	var cart := container_id == 639
-	_label("Minecart" if cart else "Storage",28,12,31,PanelTheme.IVORY)
-	_label("CARGO" if cart else "CHEST",30,header,18,GOLD)
+	_label("Wolf pack" if wolf else ("Minecart" if cart else "Storage"),28,12,31,PanelTheme.IVORY)
+	_label("COMPANION" if wolf else ("CARGO" if cart else "CHEST"),30,header,18,GOLD)
 	usage = _label("",328,header,17,SOFT)
 	PanelTheme.strip(card,424,header,1,card.size.y-header-84,PanelTheme.LINE)
 	_label("BACKPACK",446,header,18,GOLD)
@@ -70,7 +71,7 @@ func open(host, storage_key: String) -> void:
 		_slot(false,i,Vector2(446+64*(i%9),y))
 	hover = _label("",446,490,18,PanelTheme.IVORY)
 	status = _label("",30,398 if hud.touch_ui else 550,18,SOFT)
-	if hud.touch_ui: hover.position = Vector2(200,22)
+	if hud.touch_ui: hover.position = Vector2(242 if wolf else 200,22)
 	preview = hud._slot_widget(card,Vector2.ZERO,54)
 	preview.bg.hide()
 	preview.lbl.add_theme_font_size_override("font_size",17)
@@ -137,10 +138,17 @@ func _cancel() -> void:
 	hud._inv_paint_slot(preview,{},false)
 
 func _move(to_chest: bool, dest: int) -> void:
-	var moved := Store.transfer(live,key,source.chest,source.index,to_chest,dest)
+	var origin := source
+	var expected: Dictionary = origin.stack
+	var moved := Store.transfer(live,key,source.chest,source.index,to_chest,dest,expected)
 	_cancel()
 	_refresh()
-	if not moved:
+	if moved: return
+	if origin.stack != expected:
+		status.text = "That stack changed. Select it again."
+	elif key == Store.WOLF and not live.wolf_pack.can_access(live):
+		status.text = "Move closer and face your wolf to transfer items."
+	else:
 		status.text = "No room in that slot." if dest >= 0 else "Not enough room for this stack."
 
 func _input(event: InputEvent) -> void:

@@ -2,6 +2,7 @@ extends RefCounted
 ## Scene-local only. Tick once before AI; renew each active windup via cast.
 const Audio = preload("res://scripts/play_audio.gd")
 const Fx = preload("res://scripts/spell_duel_fx.gd")
+const Life = preload("res://scripts/town_life.gd")
 # Cue suffix, tint, speed (blocks per second), windup (seconds).
 const STYLES := {
 	"necromancer": ["ember", Color("cc59ff"), 9.0, .85],
@@ -142,7 +143,8 @@ func _travel(sim, b:Dictionary, dt:float) -> bool:
 		return true
 	if victim != null:
 		var power := int(a.get("power", 1 + int(a.get("tier", 1)))) + 1
-		if victim is Dictionary: sim.hit(victim, power)
+		if not hostile: Life.guard_hit(sim, victim, power)
+		elif victim is Dictionary: sim.hit(victim, power)
 		else: sim.damage(power, a.kind.capitalize(), end - b.velocity, true)
 		Fx.burst(sim, end, STYLES[a.kind][1])
 		return true

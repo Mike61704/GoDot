@@ -48,7 +48,8 @@ func run() -> void:
 				var label:String=live.TASKS[a.node.task]
 				if live.ShopShift.keeper(a):
 					label={'stock':'Sorting stock','serve':'Serving a customer','craft':live.ShopShift.JOB[a.kind]}[a.shop_action]
-				assert(label in live.interact(a.node.position,false))
+				var prompt:String = live.interact(a.node.position,false)
+				assert(label in prompt, '%s: missing %s in %s' % [a.kind,label,prompt])
 			else:
 				assert(a.node.task==-1 and not a.has("route"))
 				if hour==.91 and a.kind!="guard": assert(a.sleeping)

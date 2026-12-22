@@ -5,6 +5,7 @@ const CREATURE_DIR = 'res://assets/audio/creature56/'
 const NONVERBAL = ['giant_spider','slime','dragon','troll','orc','goblin']
 static var deadlines:Dictionary={}
 static var speaker:WeakRef
+static var hoof_index := 0
 static var random:=RandomNumberGenerator.new()
 var current:AudioStreamPlayer3D
 var previous:String=''
@@ -52,6 +53,10 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13,street:=
 		if not notes.has(cue): notes[cue] = Trail.make(cue)
 		generated = notes[cue]
 	var path:=DIR+('court/' if cue.begins_with('voice.court.') else '')+cue+'.ogg'
+	if cue.begins_with('rpg.') or cue == 'potion.drink':
+		var take := 'drink' if cue == 'potion.drink' else cue.trim_prefix('rpg.')
+		if cue == 'rpg.hoof': take = ['hoof','hoof2','hoof3'][hoof_index]
+		path = 'res://assets/audio/rpg513/' + take + '.ogg'
 	var effect := cue.trim_prefix('voice.')
 	var creature := effect.get_slice('.',0) in NONVERBAL
 	if creature:
@@ -62,7 +67,7 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13,street:=
 		if cue.ends_with('.hurt'): delay = .55
 		path = CREATURE_DIR + cue + '.ogg'
 	if now<deadlines.get(cue,0) or (not generated and not ResourceLoader.exists(path)):return null
-	var voice:=cue.begins_with('voice.')
+	var voice:=cue.begins_with('voice.') or cue.begins_with('rpg.lesson')
 	var alarm:=cue.ends_with('.alarm') and voice
 	if voice:
 		var chatter=host.get_tree().get_nodes_in_group('street_voice')
@@ -93,7 +98,8 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13,street:=
 		player.add_to_group('street_voice')
 		player.max_db=-4
 	elif voice:speaker=weakref(player)
-	elif creature or cue.begins_with('steps.') or cue.begins_with('trail.'):player.pitch_scale=random.randf_range(.95,1.05)
+	elif creature or cue == 'rpg.hoof' or cue.begins_with('steps.') or cue.begins_with('trail.'):player.pitch_scale=random.randf_range(.95,1.05)
+	if cue == 'rpg.hoof': hoof_index = (hoof_index + 1) % 3
 	player.finished.connect(player.queue_free)
 	deadlines[cue]=now+int(delay*1000)
 	player.play()
@@ -245,7 +251,8 @@ func listen(live,p:Vector3,dark:bool):
 		options = []
 		if feed != '': options.append(feed)
 		if a.kind == 'robin' and not dark: options.append('robin.dawn_song')
-		if ResourceLoader.exists(DIR+a.kind+'.idle.ogg'):options.append(a.kind+'.idle')
+		if a.kind == 'horse': options.append_array(['rpg.neigh','rpg.snort'])
+		elif ResourceLoader.exists(DIR+a.kind+'.idle.ogg'):options.append(a.kind+'.idle')
 		if options.is_empty(): return
 	if options.size()>1:options.erase(a.get('last_vocal',''))
 	var pick:String=options[random.randi_range(0,options.size()-1)]

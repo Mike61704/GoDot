@@ -7,7 +7,7 @@ static var _models := {}
 const PACKS = [preload('res://scripts/architecture46.gd'), preload('res://scripts/interiors47.gd'),
 	preload('res://scripts/nature48.gd'), preload('res://scripts/adventure49.gd')]
 static func model(id: int) -> Mesh:
-	if id >= 640 and id <= 643: return preload("res://scripts/travel_gear.gd").mesh(id)
+	if id >= 640 and id <= 644: return preload("res://scripts/travel_gear.gd").mesh(id)
 	if id == 639: return preload("res://scripts/minecart.gd").mesh()
 	if id == 637:
 		if not _models.has(id): _models[id] = preload("res://scripts/bloomery.gd").new().build()

@@ -118,7 +118,9 @@ func _run() -> void:
 		print("HOME_ANCHOR ",id," ",text)
 		use_f()
 		if id in [940,1152]:
-			check("Sleep" in text and world._time == .25,"night sleep %s" % id)
+			check(paused and live.has_node("NightRest"),"resting")
+			while paused: await process_frame
+			check("Sleep" in text and absf(world._time - .25)<.001,"night sleep %s" % id)
 		else:
 			check(not live.state.has("home_spawn"),"storage must not reset home on open %s" % id)
 			if world.hud._station: world.hud._station._set_home()

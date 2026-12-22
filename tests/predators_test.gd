@@ -106,7 +106,7 @@ func run():
 	var health:=sim.health
 	sim.player_hit(wolf,wolf.hp)
 	step(20,1.2)
-	check(sim.health==health and not sim.actors.has('lunge') and sim.xp==5,'player interrupts with killing blow')
+	check(sim.health==health and not sim.actors.has('lunge') and sim.xp==1,'player interrupts with killing blow')
 	var reloaded:=Living.new()
 	w.add_child(reloaded)
 	reloaded.set_physics_process(false)

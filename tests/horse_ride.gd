@@ -33,8 +33,14 @@ func run():
 	inv.set_creative(false)
 	var feet:=Vector3(8.5,9,6.5)
 	var ride=live.horse_ride
+	assert(ride.profile(live).is_empty())
 	assert(ride.buy(live,feet))
 	assert(not ride.buy(live,feet))
+	assert(ride.has_method('profile'),'K screen needs the training profile')
+	var recruit:Dictionary=ride.profile(live)
+	assert(recruit.level==1 and recruit.xp==0 and recruit.threshold==80)
+	assert(recruit.speed>0 and recruit.jump>1 and not recruit.name.is_empty())
+	assert(not recruit.saddled and not recruit.tied)
 	var key=live.state.steeds.keys()[0]
 	live.remove_actor(key)
 	live.state=JSON.parse_string(FileAccess.get_file_as_string(live.path))
@@ -51,12 +57,19 @@ func run():
 		w.add_child(sun)
 		var floor_mesh:=MeshInstance3D.new()
 		floor_mesh.mesh=BoxMesh.new()
-		floor_mesh.mesh.size=Vector3(18,1,18)
+		floor_mesh.mesh.size=Vector3(11,1,18)
 		var mat:=StandardMaterial3D.new()
 		mat.albedo_color=Color('73854e')
 		floor_mesh.material_override=mat
-		floor_mesh.position=Vector3(8,8.5,8)
+		floor_mesh.position=Vector3(4.5,8.5,8)
 		w.add_child(floor_mesh)
+		for z in [2.5,13.5]:
+			var bank:=MeshInstance3D.new()
+			bank.mesh=BoxMesh.new()
+			bank.mesh.size=Vector3(7,1,7)
+			bank.position=Vector3(13.5,8.5,z)
+			bank.material_override=mat
+			w.add_child(bank)
 		cam.environment=Environment.new()
 		cam.environment.background_mode=Environment.BG_COLOR
 		cam.environment.background_color=Color('99c3e3')
@@ -67,42 +80,86 @@ func run():
 	assert('lasso' in live.interact(p,false).to_lower())
 	inv.add(641)
 	assert(inv.select_item(641))
-	press(Bindings.key("interact"))
-	press(Bindings.key("interact"))
-	assert(not live.state.steeds.has('wild'))
-	press(Bindings.key("interact"))
+	press(Bindings.key('interact'))
+	assert(ride.caught=='','Interact must not start a lasso cast')
+	live.guarding=true
+	assert(ride.gear_hint(live,p,true)=='' and ride.caught=='','Shield blocks gear use')
+	live.guarding=false
+	assert('RMB' in ride.gear_hint(live,p,false))
+	use_gear()
+	assert(ride.caught=='wild','Use must start a lasso cast')
+	use_gear()
+	assert(ride.caught=='' and not live.state.steeds.has('wild'))
+	use_gear()
 	w.player.inventory_open=true
 	ride.tick(live,p)
 	w.player.inventory_open=false
 	assert(ride.caught=='' and not live.state.steeds.has('wild'))
 	WorldGen.set_block(w.rd,7,10,8,Blocks.Id.STONE)
-	press(Bindings.key('interact'))
+	use_gear()
 	assert(ride.caught=='')
 	WorldGen.set_block(w.rd,7,10,8,Blocks.Id.AIR)
-	press(Bindings.key('interact'))
+	use_gear()
 	assert(wild.has_node('Body/Neck/Halter'))
 	for beat in 2:
 		live.clock+=.75
 		ride.tick(live,p)
-		assert('NOW' in live.interact(p,false))
+		assert('NOW' in ride.gear_hint(live,p,false))
 		if beat==0: await snap('lasso',live)
-		press(Bindings.key("interact"))
+		use_gear()
 	assert(live.state.steeds.has('wild') and inv.has(641))
 	for item in [642,640]:
 		inv.add(item,2)
 		assert(inv.select_item(item))
-		press(Bindings.key("interact"))
-		press(Bindings.key("interact"))
+		use_gear()
+		use_gear()
 		assert(inv.count_of(item)==1)
+	assert(not ride.mounted)
+	press(Bindings.key('interact'))
 	assert(wild.has_node('Body/Saddle'))
 	print('HORSE_LASSO_OK')
 	w.player.view_yaw=0
 	w.player.view_pitch=-.12
 	assert(ride.mounted and cam.position.y>1.6)
 	cam.rotation.y=0
+	var takeoff:Vector3=wild.position
+	WorldGen.set_block(w.rd,5,12,8,Blocks.Id.STONE)
+	Input.action_press('jump')
+	ride.drive(w.player,1.0/60)
+	assert(wild.position==takeoff,'rider must not clip a low ceiling')
+	Input.action_release('jump')
+	ride.drive(w.player,1.0/60)
+	WorldGen.set_block(w.rd,5,12,8,Blocks.Id.AIR)
+	var settings:=SettingsStore.current()
+	var old_jump:=Bindings.key('jump')
+	settings['keys/jump']=KEY_J
+	Bindings.apply()
+	assert('J Jump' in ride.hint(live,p,false))
+	var leap:=InputEventKey.new()
+	leap.keycode=KEY_J
+	leap.pressed=true
+	Input.parse_input_event(leap)
+	Input.flush_buffered_events()
+	w.player.external_drive=false
+	for i in 16: w.player._physics_process(1.0/60)
+	w.player.external_drive=true
+	assert(wild.position.y>takeoff.y+1,'Jump must lift both horse and rider')
+	assert(w.player.position.is_equal_approx(wild.position+ride.HIP))
+	assert('Dismount' not in ride.hint(live,p,false),'Hide dismount prompt while airborne')
+	press(Bindings.key('interact'))
+	assert(ride.mounted and 'land' in live.message.to_lower())
+	for i in 60: ride.drive(w.player,1.0/60)
+	assert(wild.position.is_equal_approx(takeoff),'holding Jump must not bounce')
+	leap=leap.duplicate()
+	leap.pressed=false
+	Input.parse_input_event(leap)
+	Input.flush_buffered_events()
+	settings['keys/jump']=old_jump
+	Bindings.apply()
+	print('HORSE_JUMP_OK')
 	Input.action_press('move_forward')
 	w.player.external_drive=false
-	for i in 10: w.player._physics_process(1.0/60)
+	for i in 19: w.player._physics_process(1.0/60)
 	w.player.external_drive=true
 	Input.action_release('move_forward')
 	assert(wild.position.z<7.4 and live.state.steeds.wild.xp>1)
@@ -119,7 +176,19 @@ func run():
 	await physics_frame
 	cam.look_at(stop+Vector3.UP*1.25)
 	assert(inv.select_item(641))
+	use_gear()
+	assert(live.state.steeds.wild.post=='' and not ride.mounted,'Aim at a post, not the horse')
 	press(Bindings.key('interact'))
+	assert(ride.mounted and live.state.steeds.wild.post=='','F rides even with lasso near a post')
+	press(Bindings.key('interact'))
+	var post_box:AABB=live.decor.box_for(live.decor.records[str(post)])
+	cam.look_at(post_box.get_center())
+	var at:Vector3=w.player.position-ride.HIP
+	WorldGen.set_block(w.rd,4,10,7,Blocks.Id.STONE)
+	assert(ride.gear_hint(live,at,false).is_empty(),'Do not tie a rope through a wall')
+	WorldGen.set_block(w.rd,4,10,7,Blocks.Id.AIR)
+	assert('Tie' in ride.gear_hint(live,at,false))
+	use_gear()
 	assert(live.state.steeds.wild.post==str(post) and not ride.mounted)
 	live.remove_actor('wild')
 	live.state=JSON.parse_string(FileAccess.get_file_as_string(live.path))
@@ -128,20 +197,27 @@ func run():
 	ride.tick(live,stop)
 	wild=live.actors.wild.node
 	assert(wild.position.is_equal_approx(stop) and wild.has_node('Body/Saddle') and wild.has_node('Tether'))
-	assert(live.actors.size()==2)
+	assert(live.actors.size()==2 and ride.profile(live).tied)
 	if DisplayServer.get_name()!='headless':
 		var rest:Transform3D=cam.global_transform
 		cam.global_position=stop+Vector3(-2.3,2.3,-3.5)
 		cam.look_at(stop+Vector3(-.65,1,0))
 		await snap('hitch',live)
 		cam.global_transform=rest
+	cam.look_at(stop+Vector3.UP*1.25)
 	press(Bindings.key('interact'))
-	assert(live.state.steeds.wild.post=='')
-	print('HORSE_HITCH_OK')
-	inv.select_item(640)
+	assert(live.state.steeds.wild.post==str(post) and not ride.mounted)
+	cam.look_at(post_box.get_center())
 	w.player.touch_mode=true
 	var pad=preload('res://scripts/touch_controls.gd').new()
+	pad.name='HorseTouch'
 	w.add_child(pad)
+	assert('Use' in ride.gear_hint(live,at,false) and 'Untie' in ride.gear_hint(live,at,false))
+	use_gear()
+	assert(live.state.steeds.wild.post=='')
+	cam.look_at(stop+Vector3.UP*1.25)
+	print('HORSE_HITCH_OK')
+	inv.select_item(640)
 	for down in [true,false]:
 		var tap:=InputEventScreenTouch.new()
 		tap.position=pad.zones.interact.get_center()
@@ -158,26 +234,30 @@ func run():
 	var earned:float=data.xp
 	for i in 5: ride.drive(w.player,1.0/60)
 	assert(wild.position==blocked and blocked.y==9 and earned==data.xp)
-	data.xp=79.95
+	data.xp=79.995
 	w.player.touch_move=Vector2.DOWN
 	ride.drive(w.player,1.0/60)
 	assert(data.xp>=80)
+	var trained:Dictionary=ride.profile(live)
+	assert(trained.level==2 and trained.threshold==240 and trained.xp>=80)
+	assert(trained.saddled and trained.speed>recruit.speed and trained.jump>recruit.jump)
 	var pos:Vector3=wild.position
 	ride.drive(w.player,1.0/60)
 	assert(wild.position.distance_to(pos)>pos.distance_to(blocked))
 	w.player.touch_move=Vector2.UP
-	for i in 4: ride.drive(w.player,1.0/60)
+	for i in 12: ride.drive(w.player,1.0/60)
 	assert(wild.position.y==11)
 	live.save()
 	live.remove_actor('wild')
 	live.state=JSON.parse_string(FileAccess.get_file_as_string(live.path))
 	ride.tick(live,w.player.position-Vector3.UP*.85)
 	assert(live.actors.has('wild') and live.actors.wild.node.position.y==11)
+	assert(ride.profile(live).level==2 and ride.profile(live).jump==trained.jump)
 	press(Bindings.key('interact'))
 	assert(ride.mounted and 'safe footing' in live.message)
 	wild=live.actors.wild.node
 	w.player.touch_move=Vector2.DOWN
-	for i in 8: ride.drive(w.player,1.0/60)
+	for i in 25: ride.drive(w.player,1.0/60)
 	w.player.touch_move=Vector2.ZERO
 	assert(wild.position.y==9 and wild.position.z>6.39 and ride.mounted)
 	assert(w.player.position.is_equal_approx(wild.position+Vector3.UP*.85))
@@ -192,25 +272,139 @@ func run():
 		press(Bindings.key('interact'))
 		assert(ride.mounted)
 		if lethal:
+			var anchor:Vector3=wild.position
+			for down in [true,false]:
+				var jump:=InputEventScreenTouch.new()
+				jump.position=pad.zones.jump.get_center()
+				jump.pressed=down
+				root.push_input(jump,true)
+				if down:
+					for i in 22: ride.drive(w.player,1.0/60)
+			assert(wild.position.y>anchor.y+2,'training improves actual jump height')
 			live.damage(999,'Mounted defeat')
-			assert(not ride.mounted and w.player.position==live.origin)
+			assert(not ride.mounted and w.player.position==live.origin and wild.position==anchor)
 		else:
 			w.player.position=live.origin
 		press(Bindings.key('interact'))
 		assert(not ride.mounted and cam.position.y==.75 and w.player.position==live.origin)
+	pad.free()
+	w.player.touch_mode=false
 	print('HORSE_DETACH_OK')
+	assert(await gap_run(live))
 	if has_meta('audio_probe'):
-		for cue in ['trail.lasso','trail.saddle','trail.hooves']:
-			assert(preload('res://scripts/play_audio.gd').notes.has(cue))
+		for cue in ['trail.lasso','trail.saddle','rpg.hoof','rpg.neigh','rpg.snort']:
+			assert(preload('res://scripts/play_audio.gd').deadlines.has(cue),'Missing playback: '+cue)
 		await create_timer(2).timeout
 		print('HORSE_AUDIO_OK')
+	print('HORSE_INPUT_OK')
 	print('HORSE_TRAINING_OK')
 	w.free()
 	quit()
 
+func use_gear():
+	for down in [true,false]:
+		if w.player.touch_mode:
+			var tap:=InputEventScreenTouch.new()
+			tap.position=w.get_node('HorseTouch').zones.use.get_center()
+			tap.pressed=down
+			root.push_input(tap,true)
+		else:
+			var click:=InputEventMouseButton.new()
+			click.button_index=MOUSE_BUTTON_RIGHT
+			click.pressed=down
+			root.push_input(click,true)
+
+func gap_run(live):
+	var ride=live.horse_ride
+	var start:=Vector3(12.5,9,14.5)
+	for x in range(10,16):
+		for z in range(6,10): WorldGen.set_block(w.rd,x,8,z,Blocks.Id.AIR)
+	assert(ride.buy(live,start))
+	var key=live.state.steeds.keys().back()
+	live.state.steeds[key].saddle=true
+	var horse:Node3D=live.actors[key].node
+	w.player.position=start+Vector3(0,.85,1.45)
+	var cam:Camera3D=w.player.camera()
+	cam.look_at(start+Vector3.UP*1.25)
+	ride.tick(live,start)
+	press(Bindings.key('interact'))
+	assert(ride.mounted and ride.riding==key)
+	w.player.view_yaw=0
+	Input.action_press('move_forward')
+	var speed:=0.0
+	for i in 32:
+		if i==24: Input.action_press('sprint')
+		var z:=horse.position.z
+		ride.drive(w.player,1.0/60)
+		var now:=(z-horse.position.z)*60
+		assert(now>=speed-.001 and now-speed<.9,'Walk, canter and gallop should blend')
+		if i==23: assert(now>7 and now<10)
+		speed=now
+	assert(is_equal_approx(snappedf(speed,.01),ride.profile(live).speed))
+	var launch:=horse.position
+	var fore=horse.get_node('Body/FrontLeft')
+	assert(absf(fore.rotation.z+horse.get_node('Body/FrontRight').rotation.z)>.01,'gallop has a leading foreleg')
+	await side_view(live,horse,'gallop')
+	Input.action_press('jump')
+	ride.drive(w.player,1.0/60)
+	Input.action_release('jump')
+	Input.action_release('move_forward')
+	Input.action_release('sprint')
+	for i in 21: ride.drive(w.player,1.0/60)
+	assert(horse.position.z<10 and horse.position.y>10.5)
+	assert(fore.get_node('FrontLeftLower').rotation.z<-.6,'knees tucked over gap')
+	await side_view(live,horse,'jump')
+	live.save()
+	var saved=JSON.parse_string(FileAccess.get_file_as_string(live.path)).steeds[key]
+	assert(Vector3(saved.feet[0],saved.feet[1],saved.feet[2]).is_equal_approx(launch))
+	Input.action_press('jump')
+	for i in 20: ride.drive(w.player,1.0/60)
+	assert(fore.get_node('FrontLeftLower').rotation.z>-.45,'unfold front legs for touchdown')
+	for i in 6: ride.drive(w.player,1.0/60)
+	Input.action_release('jump')
+	assert(horse.position.z<6 and horse.position.y==9 and ride.mounted,'land without a second jump')
+	assert(absf(live.state.steeds[key].xp-(start.z-horse.position.z))<.01)
+	press(Bindings.key('interact'))
+	assert(not ride.mounted)
+	var landing:=horse.position
+	live.remove_actor(key)
+	live.state=JSON.parse_string(FileAccess.get_file_as_string(live.path))
+	ride.tick(live,landing)
+	assert(live.actors[key].node.position.is_equal_approx(landing))
+	# A standing forward jump has less range than a gallop; a tall wall
+	# catches the horse even if one update spans most of a block.
+	horse=live.actors[key].node
+	cam.look_at(landing+Vector3.UP*1.25)
+	w.player.view_yaw=PI
+	press(Bindings.key('interact'))
+	assert(ride.mounted and ride.riding==key)
+	for y in range(9,15): WorldGen.set_block(w.rd,12,y,5,Blocks.Id.STONE)
+	Input.action_press('jump')
+	Input.action_press('move_forward')
+	ride.drive(w.player,1.0/60)
+	Input.action_release('jump')
+	Input.action_release('move_forward')
+	for i in 8:
+		ride.drive(w.player,.1)
+		assert(horse.position.z<=4.61,'no tunnelling through the wall')
+	assert(horse.position.z>4.3 and horse.position.y==9,'push off from rest and land by the wall')
+	press(Bindings.key('interact'))
+	assert(not ride.mounted)
+	print('HORSE_GAP_OK ',launch,' -> ',landing,' gallop=',speed)
+	return true
+
+func side_view(live,horse:Node3D,id:String):
+	if DisplayServer.get_name()=='headless': return
+	var cam:Camera3D=w.player.camera()
+	var rest:=cam.global_transform
+	cam.global_position=horse.position+Vector3(-4.25,2.2,1.3)
+	cam.look_at(horse.position+Vector3.UP*.9)
+	await snap(id,live)
+	cam.global_transform=rest
+
 func snap(id:String,live):
 	if DisplayServer.get_name()=='headless': return
-	live.label.text=live.interact(w.player.position-Vector3.UP*.85,false)
+	live.label.text=live.gear_action(w.player.position-Vector3.UP*.85,false) if id=='lasso' else live.interact(w.player.position-Vector3.UP*.85,false)
 	await process_frame
 	await RenderingServer.frame_post_draw
 	var file:=OS.get_environment('APPDATA')+'/horse_'+id+'.png'

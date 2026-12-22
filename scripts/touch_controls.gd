@@ -15,6 +15,7 @@ var pause_open := false
 var drink_slot := -1
 var drink_id := 0
 var show_drink := false
+var show_eat := false
 @onready var chart := world.hud.get_node_or_null("MiniMap") as Control
 const MENUS := ["inventory", "craft", "character", "map", "pause"]
 const LABELS := {"attack":"Mine / Hit", "use":"Use / Place", "jump":"Jump",
@@ -45,7 +46,9 @@ func _notification(what: int) -> void:
 func _process(_delta: float) -> void:
 	_sync_modal()
 	var potion := world._inventory != null and world._inventory.selected_id() in preload("res://scripts/sustenance.gd").POTIONS
-	if potion != show_drink:
+	var food := world._inventory != null and Items.category(world._inventory.selected_id()) == "food"
+	if potion != show_drink or food != show_eat:
+		show_eat = food
 		show_drink = potion
 		canvas.queue_redraw()
 	# Keep the live chart clear of both thumb clusters, including left-handed mode.
@@ -133,6 +136,7 @@ func _draw_button(action: String, fill: Color, rim: Color) -> void:
 	var font := ThemeDB.fallback_font
 	var text: String = LABELS[action]
 	if action == "use" and show_drink: text = "Drink"
+	elif action == "use" and show_eat: text = "Eat"
 	var px := 15
 	while px > 10 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > rect.size.x - 5: px -= 1
 	var base := rect.position + Vector2(0, (rect.size.y + font.get_ascent(px) - font.get_descent(px)) / 2).round()
@@ -151,7 +155,7 @@ func _release(action: String, canceled: bool) -> void:
 		"use" when drink_slot >= 0:
 			var inv := world._inventory
 			if not canceled and inv.selected_index() == drink_slot and inv.selected_id() == drink_id:
-				world._drink.begin(world._living)
+				_key(Bindings.key("eat"))
 			drink_slot = -1
 		"move":
 			player.touch_move = Vector2.ZERO
@@ -175,18 +179,6 @@ func _guard(down: bool) -> void:
 	event.keycode = guard_key
 	event.pressed = down
 	Input.parse_input_event(event)
-
-func _pickup() -> void:
-	# LivingWorld distinguishes taking a station from opening it by polling Shift.
-	var shifted := Input.is_key_pressed(KEY_SHIFT)
-	var interact := Bindings.key("interact")
-	for code in [KEY_SHIFT, interact, -interact, -KEY_SHIFT]:
-		if shifted and absi(code) == KEY_SHIFT: continue
-		var event := InputEventKey.new()
-		event.keycode = absi(code)
-		event.pressed = code > 0
-		event.shift_pressed = code != -KEY_SHIFT
-		Input.parse_input_event(event)
 
 func _button(action: String, down: bool) -> void:
 	# Reuse world attack/archery/place logic without injecting a GUI click.
@@ -221,11 +213,11 @@ func _press(id: int, point: Vector2) -> void:
 	match action:
 		"jump": Input.action_press(action)
 		"guard": _guard(true)
-		"use" when world._inventory.selected_id() in preload("res://scripts/sustenance.gd").POTIONS:
+		"use" when world._inventory.selected_id() in preload("res://scripts/sustenance.gd").POTIONS or Items.category(world._inventory.selected_id()) == "food":
 			drink_slot = world._inventory.selected_index()
 			drink_id = world._inventory.selected_id()
 		"attack", "use": _button(action, true)
-		"pickup": _pickup()
+		"pickup": Bindings.pickup()
 		"pause": back()
 		"inventory", "craft", "map", "character", "rotate", "interact":
 			_key(Bindings.key(action))

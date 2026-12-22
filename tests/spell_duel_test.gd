@@ -149,6 +149,29 @@ func run():
 		assert(live.health < hp)
 		hp = live.health
 		live.remove_actor("hostile")
+	live.add_actor("defender", "citizen", "sorcerer", Vector3.FORWARD * 6)
+	mage = live.actors.defender
+	mage.power = 6
+	live.add_actor("raider", "enemy", "zombie", Vector3.BACK * 2)
+	var raider:Dictionary = live.actors.raider
+	var xp := live.xp
+	live.player_hit(raider, raider.hp - 3)
+	advance(20, raider)
+	assert(spells.bolts.size() == 1 and raider.hp == 3)
+	advance(50, null) # Resolve the hit and let the defender recover.
+	assert(not live.actors.has("raider") and spells.bolts.is_empty())
+	assert(live.xp == xp + 10 and arena._inventory.coins.has("raider/1"), "Guild mage finish must credit the player's assist")
+	live.add_actor("warden", "boss", "necromancer", Vector3.BACK * 2)
+	var boss:Dictionary = live.actors.warden
+	boss.hp = 3
+	xp = live.xp
+	advance(20, boss)
+	assert(spells.bolts.size() == 1 and boss.hp == 3)
+	advance(20, null)
+	assert(boss.hp == 1 and not live.state.has("dead/warden"), "Guild mage must leave an unassisted boss alive")
+	assert(live.xp == xp and not arena._inventory.rewards.has("crypt_bounty/warden"))
+	live.player_hit(boss, 1)
+	assert(arena._inventory.rewards.has("crypt_bounty/warden"))
 	# Allow the last positional hurt sounds to drain before tearing down the mixer.
 	await create_timer(2.0).timeout
 	arena.queue_free()

@@ -33,7 +33,8 @@ func run():
 	var live = w._living
 	var inv = w._inventory
 	inv.set_creative(false)
-	live.gain_xp(450)
+	for i in 3: live.gain_xp(live.threshold)
+	live.gain_xp(75)
 	inv.gold = 320
 	for id in [254,255,256,257,202,568,585,634,635,636,574,262,204]:
 		assert(inv.add(id)==1)

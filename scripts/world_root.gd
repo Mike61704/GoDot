@@ -778,13 +778,24 @@ func _seed_save_dir() -> String:
 	return _save_base.path_join("seed_%d" % _cfg_seed)
 
 
+## Autosave, menu return and quit must all resume from the same checkpoint.
+func _save_player() -> void:
+	var pos: Variant = player.position if player != null else null
+	if player != null and is_instance_valid(_living):
+		pos = _living.horse_ride.resume_position(_living, player)
+	var rot: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
+	if not _inventory.save_to_disk("", pos, rot, _time, _day, _torch_save_list()):
+		return
+	# A player save may land between timed horse saves. LivingWorld clears
+	# its dirty flag before calling back to _inventory_save_if_dirty().
+	if is_instance_valid(_living) and _living.horse_ride.mounted and _living.mana_dirty:
+		_inventory.take_dirty()
+		_living.save()
+
+
 func _inventory_save_if_dirty() -> void:
 	if _inventory != null and _inventory.take_dirty():
-		# M13f: the transform rides along so a mid-session autosave also
-		# refreshes the resume position, not just the inventory.
-		var _tp: Variant = player.position if player != null else null
-		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr, _time, _day, _torch_save_list())
+		_save_player()
 		print("M10_INV_SAVE slots=%d" % _inventory.save_data()["slots"].size())
 
 
@@ -1161,15 +1172,27 @@ func _hold_tick() -> void:
 	# LivingWorld cannot tick while held. A restored seat on clear, loaded
 	# water can support the player even when the bottom is out of range.
 	var seated := false
-	if _resume_boat and _living:
+	if _resume_boat:
 		var column := Vector2i(floori(feet.x) >> 4, floori(feet.z) >> 4)
-		if regions.has(Vector2i(column.x >> 4, column.y >> 4)) and _cols.has(column):
+		if not regions.has(Vector2i(column.x >> 4, column.y >> 4)) or not _cols.has(column):
+			return
+		if _living:
 			seated = _living.rowboat.resume_seat(_living)
-			# A shallow bottom can arrive before the far edge of the hull.
-			# Bound the extra hold if the neighbor never streams (e.g. radius zero).
-			if _living.rowboat.resume_pending and not hit.is_empty() and _boat_ground_wait < 300:
+			# Give a saved hull priority over swimming. A missing neighbor may
+			# still stream in; a blocked or malformed seat must not pin us forever.
+			var boat = _living.state.get("rowboat")
+			var retry := 300 if _living.rowboat.resume_pending else 0
+			if retry == 0 and not seated and hit.is_empty() and boat is Dictionary and not is_same(boat.get("aboard"), false):
+				retry = 60
+			if _boat_ground_wait < retry:
 				_boat_ground_wait += 1
 				return
+		if not seated and hit.is_empty():
+			# For a saved swimmer or fall the 3.5 m ray can't see the bottom.
+			# Verify loaded collision below, then resume at the saved height:
+			# normal buoyancy/gravity, not a teleport to the ray hit.
+			q.to = Vector3(feet.x, -1.0, feet.z)
+			hit = get_world_3d().direct_space_state.intersect_ray(q)
 	if seated or not hit.is_empty():
 		_resume_boat = false
 		player.velocity = Vector3.ZERO
@@ -1933,6 +1956,10 @@ func _flush_cell(cell: Vector2i) -> bool:
 func flush_dirty() -> int:
 	if is_instance_valid(_living) and _living.mana_dirty:
 		_living.save()
+	return _flush_dirty_regions()
+
+
+func _flush_dirty_regions() -> int:
 	var n := 0
 	for cell in _rmeta:
 		if _rmeta[cell]["dirty"] and _flush_cell(cell):
@@ -2971,6 +2998,10 @@ func _unhandled_input(event: InputEvent) -> void:
 			_swing.set_held(true)
 		elif event.button_index == MOUSE_BUTTON_RIGHT:
 			if _living and _living.guarding: return
+			if event.canceled: return
+			if _living and _inventory and not _living.gear_action(player.global_position-Vector3.UP*.85,true).is_empty():
+				get_viewport().set_input_as_handled()
+				return
 			_rmb_held = true
 		# ---- M10 (solo-run forensics 11-20 22:11): wheel + hotbar keys +
 		# creative toggle act on PRESS (Minecraft idiom). They were dead
@@ -3314,15 +3345,9 @@ func region_file_path(rx: int, rz: int) -> String:
 ## on every normal quit. NOTIFICATION_PREDELETE stays as the last-resort
 ## backstop for get_tree().quit() paths (headless gates, script quits).
 func save_and_quit() -> int:
-	# M10: player_save.json rides the same quit-to-save promise as the
-	# GDR1 regions (WM_CLOSE / PREDELETE backstops call through here).
+	# PREDELETE only backs up dirty regions, never the player transform.
 	if _inventory != null:
-		# M13f: capture the resume position on EVERY save-and-flush path
-		# (ESC-to-menu AND quit/WM_CLOSE/PREDELETE), so the player lands
-		# where they left off regardless of how they left the world.
-		var _tp: Variant = player.position if player != null else null
-		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr, _time, _day, _torch_save_list())
+		_save_player()
 	var n := flush_dirty()
 	get_tree().quit()
 	return n
@@ -3350,12 +3375,7 @@ func _do_menu_return() -> void:
 	# M10: player_save.json joins the quit-to-save promise (the GDR1
 	# region flush below is untouched — separate file, separate format).
 	if _inventory != null:
-		# M13f: capture the resume position on EVERY save-and-flush path
-		# (ESC-to-menu AND quit/WM_CLOSE/PREDELETE), so the player lands
-		# where they left off regardless of how they left the world.
-		var _tp: Variant = player.position if player != null else null
-		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr, _time, _day, _torch_save_list())
+		_save_player()
 	var n := flush_dirty()
 	var st := stream_stats()
 	print("MENU_RETURN_FLUSH flushes=%d seed=%d dirty_left=%d regions=%d" % [
@@ -3435,10 +3455,16 @@ func _notification(what: int) -> void:
 	if not streaming:
 		return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		flush_dirty()  # M4: user closed the window -> save before teardown
+		# LivingWorld.save() can also write the player via dirty inventory.
+		# Until the seed and spawn are ready, only flush region edits.
+		if not _inv_loaded or player_held_by_stream or not is_instance_valid(player) or not is_instance_valid(_inventory):
+			_flush_dirty_regions()
+			return
+		_save_player()  # Movement alone doesn't dirty inventory.
+		flush_dirty()
 	elif what == NOTIFICATION_PREDELETE:
 		_dbg("NOTIF_PRE t=%d gen=%d col=%d" % [_st_n, _gen_inflight.size(), _col_inflight.size()])
-		flush_dirty()  # best-effort backstop (writes once, dirty flags clear)
+		_flush_dirty_regions()  # no player or living writes during teardown
 		_dbg("NOTIF_FLUSHED t=%d" % _st_n)
 		_join_inflight()
 		_dbg("NOTIF_JOINED t=%d" % _st_n)  # M5a: bound Callables keep this instance alive for

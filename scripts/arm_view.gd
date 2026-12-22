@@ -307,7 +307,15 @@ func _attach_icon(id: int) -> void:
 func tick_swing(delta: float, hspeed: float, swinging: bool, clock: ArmSwing = null) -> void:
 	_clock = clock
 	if _eat_left > 0:
+		var previous := _eat_left
 		_eat_left = 0.0 if swinging or _guarding else maxf(0,_eat_left - delta)
+		if not swinging and not _guarding and previous > EAT_DURATION-.19 and _eat_left <= EAT_DURATION-.19:
+			var cue := "rpg.meal"
+			match _held_id:
+				350,357,556: cue = "rpg.crunch"
+				351,558: cue = "rpg.bread"
+				356,560,561: cue = "rpg.drink"
+			preload("res://scripts/play_audio.gd").emit(self, cue, Vector3.INF, .1)
 		if _eat_left == 0:
 			_held.scale = Vector3.ONE
 			_mount_item(_selection)

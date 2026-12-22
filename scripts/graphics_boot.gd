@@ -33,6 +33,12 @@ func _enter_tree()->void:
 		OS.set_restart_on_exit(true,args)
 		get_tree().quit()
 
+# Install once, including on the Android and editor early-return paths above.
+func _ready() -> void:
+	var pad := preload("res://scripts/pad_input.gd").new()
+	pad.name = "PadInput"
+	add_child(pad)
+
 var mobile_enabled := false
 
 func setup_mobile() -> void:

@@ -45,7 +45,7 @@ func run():
 	assert(not live.state.has('skill_paths'))
 	press(KEY_ESCAPE)
 	await process_frame
-	live.gain_xp(100)
+	live.gain_xp(live.threshold)
 	press(KEY_K)
 	await process_frame
 	sheet = live.get_node('CharacterSheet')
@@ -67,7 +67,8 @@ func run():
 		return
 	assert(skills.damage_bonus(live,202) == 1 and skills.damage_bonus(live,574) == 0)
 	assert(not skills.select(live,2,'Warrior') and not skills.select(live,4,'Mage'))
-	live.gain_xp(350)
+	for i in 2: live.gain_xp(live.threshold)
+	live.gain_xp(75)
 	press(KEY_K)
 	await process_frame
 	sheet = live.get_node('CharacterSheet')

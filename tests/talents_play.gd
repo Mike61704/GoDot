@@ -30,7 +30,7 @@ func run():
 		if w._living.initialized and player.is_on_floor(): break
 	var live = w._living
 	w._inventory.set_creative(false)
-	live.gain_xp(375)
+	for i in 3: live.gain_xp(live.threshold)
 	assert(player.is_on_floor() and Skills.buy(live,'double_jump'))
 	var controls = w.get_node_or_null('TouchControls')
 	for attempt in 2:

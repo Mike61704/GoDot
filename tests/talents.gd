@@ -26,9 +26,9 @@ func run():
 		quit(1)
 		return
 	assert(skills.available(live) == 0)
-	live.gain_xp(225)
+	for i in 2: live.gain_xp(live.threshold)
 	assert(skills.available(live) == 2 and not skills.buy(live,'double_jump'))
-	live.gain_xp(150)
+	live.gain_xp(live.threshold)
 	assert(skills.select(live,4,'Mage') and live.allocate('Strength'))
 	assert(skills.buy(live,'double_jump') and skills.available(live) == 0)
 	assert(live.points() == 8 and not skills.buy(live,'stride'))

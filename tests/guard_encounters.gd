@@ -80,7 +80,7 @@ func run():
 	w.wall = false
 	sim.player_hit(sim.actors.blocked,sim.actors.blocked.hp-3)
 	advance(g,40)
-	check(not sim.actors.has('blocked') and sim.xp == 25 and w._inventory.coins.has('blocked/1'),'player keeps assisted kill XP and loot once')
+	check(not sim.actors.has('blocked') and sim.xp == 10 and w._inventory.coins.has('blocked/1'),'player keeps assisted kill XP and loot once')
 	sim.add_actor('caster','boss','necromancer',base+Vector3.RIGHT*11)
 	var caster:Dictionary = sim.actors.caster
 	advance(bow,7)

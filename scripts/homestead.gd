@@ -97,15 +97,23 @@ static func _sleep(live, key: String, use: bool) -> String:
 		if use: Home.bind_home(live, key)
 		return "Set home (respawn)"
 	if use:
-		if world._time > 0.77: world._day += 1
-		world._time = 0.25
-		live.health = live.max_health
-		live.stamina = live.max_stamina
-		live.winded = false
-		world._inventory.mark_dirty() # The player save owns the clock.
-		if Home.bind_home(live, key):
-			live.say("Home set • Rested until dawn")
+		if world is WorldRoot and is_instance_valid(world.player) and live.is_inside_tree():
+			preload("res://scripts/rest513.gd").new().begin(live, _dawn.bind(live,key))
 		else:
-			live.save()
-			live.say("Rested • Home not set: no safe space")
+			_dawn(live,key)
 	return "Set home + Sleep until dawn"
+
+static func _dawn(live, key:String) -> void:
+	var world = live.world
+	if world._time > 0.77: world._day += 1
+	world._time = 0.25
+	live.health = live.max_health
+	live.stamina = live.max_stamina
+	live.winded = false
+	world._inventory.mark_dirty() # The player save owns the clock.
+	if Home.bind_home(live, key):
+		live.say("Home set • Rested until dawn")
+	else:
+		live.save()
+		live.say("Rested • Home not set: no safe space")
+	if world is WorldRoot: world._apply_daylight()

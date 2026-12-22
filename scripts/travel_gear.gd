@@ -13,6 +13,7 @@ static func mesh(id: int) -> Mesh:
 			641: kit.lasso()
 			642: kit.feed()
 			643: kit.rowboat()
+			644: kit.wolf_armor()
 		var mat := StandardMaterial3D.new()
 		mat.vertex_color_use_as_albedo = true
 		mat.roughness = .82
@@ -74,6 +75,40 @@ func feed() -> void:
 	piece(0,6,0,13,4,7,"8b4225")
 	piece(0,6,0,13.3,2,7.3,"e09242")
 	piece(1,6,4,3,3,2,"ffcc7a")
+
+func wolf_armor() -> void:
+	# A raised, hollow collar over articulated iron back and flank plates.
+	piece(-2, 9, 0, 15.8, 2, 11.9, "733524")
+	for side in [-1, 1]:
+		piece(-1, 6, side*5, 17.9, 6.95, 1.95, "a85029")
+		piece(-1, 2, side*5, 16, 1, 2, "592923")
+		piece(7, 11, side*5, 5, 5.9, 1.95, "742e1c")
+		piece(7, 14, side*5, 6.2, 1, 2.12, "de8c38")
+		piece(7, 11, side*6, 5, 2, 1, "ce4526")
+		piece(7, 11, side*6.5, 1.93, 3, 1.12, "ffca62")
+		piece(7+side*2.5, 12, 0, 1, 4, 8.1, "9a4126")
+		piece(7+side*2.5, 14, 0, 1.04, .98, 8.06, "eba148")
+	for i in 4:
+		var x := 4 - 4*i
+		var h := 11 - i*.5
+		var steel: String = ["7b94a9", "627d93", "738ca2", "52647a"][i]
+		piece(x, h, 0, 4, 2, 12, steel)
+		piece(x-1.5, h+.5, 0, 1, 1.4, 12.1, "45546a")
+		for side in [-1, 1]:
+			piece(x, h-3, side*6, 3.97, 6, 2, "425165")
+			piece(x+.35, h-3, side*7, 3.3, 5, 1, steel)
+			piece(x+.35, h-.45, side*7, 3.35, 1, 1.1, "a6bbca")
+			if i == 0:
+				piece(x+.3, h-3, side*7.5, 3.4, 5.1, .4, "ac342c")
+				piece(x+.3, h-3, side*7.8, 1, 3.7, .4, "e9b458")
+				piece(x+.3, h-3, side*7.9, 2.6, 1.3, .4, "e9b458")
+			else:
+				piece(x+.5, h-4, side*7.5, 1, 1, 1, "e9b458")
+	for x in [-5, 3]:
+		piece(x, 1.5, 0, 2, 1, 10, "602d22")
+		for side in [-1,1]:
+			piece(x, 3, side*5, 2, 4, 2.2, "753629")
+			piece(x, 3, side*6, 2.5, 1, 1, "dc9335")
 
 func rowboat() -> void:
 	piece(0,1,0,20,2,9,"653621")

@@ -68,26 +68,7 @@ func advance(live, dt: float) -> void:
 		live.mana += mp
 		live.say("Mana Potion  +%s mana" % String.num(mp, 2))
 	live.save()
-	preload("res://scripts/play_audio.gd").emit(live.field, "potion.drink", Vector3.INF, .1, false, _gulp())
-
-# A pair of short, rising liquid bubbles. Only the committed swallow plays.
-static var gulp: AudioStreamWAV
-static func _gulp() -> AudioStreamWAV:
-	if gulp: return gulp
-	gulp = AudioStreamWAV.new()
-	gulp.format = AudioStreamWAV.FORMAT_16_BITS
-	gulp.mix_rate = 22050
-	var data := PackedByteArray()
-	data.resize(11026)
-	for i in 5513:
-		var t := float(i) / gulp.mix_rate
-		var hz := 235.0 if t < .11 else 155.0
-		if t >= .11: t -= .11
-		var phase := TAU * hz * t * (1.0 + 4.0 * t)
-		var env := smoothstep(0, .009, t) * (1 - smoothstep(.015, .11, t))
-		data.encode_s16(i * 2, int(13000 * env * (sin(phase) + .24 * sin(2 * phase))))
-	gulp.data = data
-	return gulp
+	preload("res://scripts/play_audio.gd").emit(live.field, "potion.drink", Vector3.INF, .1)
 
 static func eat(live) -> bool:
 	var inv:PlayerInventory=live.world._inventory

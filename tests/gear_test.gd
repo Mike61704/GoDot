@@ -38,7 +38,7 @@ func run():
 		quit(1)
 		return
 	assert(not live.allocate('Vitality'))
-	live.gain_xp(100)
+	live.gain_xp(live.threshold)
 	assert(live.points()==3)
 	assert(live.allocate('Vitality') and live.max_health==25)
 	var cap = live.max_mana

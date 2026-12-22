@@ -25,10 +25,11 @@ func run():
 	sun.shadow_enabled = true
 	var part := MeshInstance3D.new()
 	view.add_child(part)
-	for id in [640,641,642,643]:
-		cam.size = {640:.93,641:.85,642:.73,643:1.04}[id]
-		var target := Vector3(0,{640:6,641:5,642:9,643:4}[id]/32.0,0)
-		cam.position = target + {640:Vector3(1.35,1.2,3),641:Vector3(.7,.45,3),642:Vector3(1,.85,3),643:Vector3(1.8,2.5,3)}[id]
+	for id in [640,641,642,643,644]:
+		if "--wolf" in OS.get_cmdline_user_args() and id != 644: continue
+		cam.size = {640:.93,641:.85,642:.73,643:1.04,644:.87}[id]
+		var target := Vector3(0,{640:6,641:5,642:9,643:4,644:7}[id]/32.0,0)
+		cam.position = target + {640:Vector3(1.35,1.2,3),641:Vector3(.7,.45,3),642:Vector3(1,.85,3),643:Vector3(1.8,2.5,3),644:Vector3(1.7,1.95,3)}[id]
 		cam.look_at(target)
 		part.mesh = Gear.mesh(id)
 		var name := Items.item_name(id).to_snake_case()

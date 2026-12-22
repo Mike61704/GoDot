@@ -61,6 +61,7 @@ func _run() -> void:
 	check(live.health == 15 and inv.selected_id() != 577 and inv.count_of(577)==1, "heal +10 from selected bottle once")
 	check(arm._held_id == 577 and arm._arm_root.position.x < .18, "last bottle retained at lips")
 	check(cues.has("potion.drink"), "swallow cue")
+	check(get_nodes_in_group("field_sound").any(func(n): return n.stream.resource_path.ends_with("rpg513/drink.ogg")), "recorded drink")
 	await shot("sip")
 	tick(40)
 	check(arm._held_id != 577, "release empty bottle")
@@ -110,7 +111,14 @@ func _run() -> void:
 	check(inv.count_of(577)==0 and live.health==live.max_health and live.message.contains("+2 HP"), "capped heal via remap or touch")
 	inv.select_slot(3)
 	live.state.hunger = 20
-	key(KEY_U)
+	if pad:
+		finger(5, pad.zones.use.get_center())
+		finger(5, pad.zones.use.get_center(), false)
+	else: key(KEY_U)
+	tick(8)
+	check(not cues.has("rpg.crunch"), "silent before bite")
+	tick(7)
+	check(cues.has("rpg.crunch"), "apple bite at lips")
 	check(inv.count_of(350)==0 and live.state.hunger>20, "remapped food")
 	await create_timer(1.5).timeout
 	world.queue_free()

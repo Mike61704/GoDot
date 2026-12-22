@@ -3,7 +3,8 @@ extends Control
 ## Live valley and responsive title, world picker and settings.
 const PanelScale = preload("res://scripts/panel_scale.gd")
 const WORLD_SCENE := "res://scenes/world.tscn"
-const VERSION_STRING := "VoxelCraft   /   Development build"
+const VERSION_STRING := "VoxelCraft   /   5.13   Oath & Ember"
+const SaveNames := preload("res://scripts/save_names.gd")
 
 const WORDMARK_FONT_PATH := "res://assets/fonts/PressStart2P-Regular.ttf"
 
@@ -40,10 +41,11 @@ var main_box: VBoxContainer
 var single_panel: VBoxContainer
 var settings_panel: VBoxContainer
 var seed_input: LineEdit
+var name_input: LineEdit
 var saves_list: ItemList
 var hover_sfx: AudioStreamPlayer
 var click_sfx: AudioStreamPlayer
-var _save_seeds: Array = []     # parallel to SavesList rows (-1 = note row)
+var _save_seeds: Array[int] = []
 var _rows := {}                 # settings key -> [control, value-label|null]
 var _preset_btns: Array = []    # [Button, preset-name] for highlight sync
 var _sb_btn_accent: StyleBoxFlat  # active-preset / hover-accent plate
@@ -407,7 +409,10 @@ func _input(event: InputEvent) -> void:
 		_save_keys({pending:event.keycode})
 	elif event.keycode == KEY_ESCAPE and card.visible:
 		get_viewport().set_input_as_handled()
-		show_main()
+		if single_panel.visible and rename_actions.visible:
+			_finish_rename()
+		else:
+			show_main()
 
 
 
@@ -539,6 +544,8 @@ func show_main() -> void:
 func show_single() -> void:
 	_view(false,true)
 	_refresh_saves()
+	if not _touch:
+		start_button.grab_focus()
 
 func show_settings() -> void:
 	_view(false,false)
@@ -561,6 +568,12 @@ func _on_quit_pressed() -> void:
 # ---- single player view ----------------------------------------------------
 
 var delete_button: Button
+var rename_button: Button
+var start_button: Button
+var play_actions: HBoxContainer
+var rename_actions: HBoxContainer
+var rename_seed: int
+var _draft_name := ""
 var confirm_delete: ConfirmationDialog
 var delete_seed: int
 var world_note: Label
@@ -583,50 +596,62 @@ func _delete_confirmed() -> void:
 	if error != OK:
 		world_note.text = "Could not remove world %d. Your save was kept." % delete_seed
 		return
-	_refresh_saves()
 	seed_input.text = str(delete_seed)
-	world_note.text = "World %d removed. Start to regenerate this seed." % delete_seed
+	_refresh_saves()
+	world_note.text = "World %d removed. Create a world to reuse this seed." % delete_seed
 
 func _trash_world(path: String) -> Error:
 	return OS.move_to_trash(path)
 
 func _build_single_player() -> void:
-	var sl := Label.new()
-	sl.text = "World seed"
-	sl.add_theme_font_size_override("font_size",32)
-	sl.add_theme_color_override("font_color",ACCENT)
-	single_panel.add_child(sl)
-	seed_input = LineEdit.new()
-	seed_input.name = "SeedInput"
+	var fields := HBoxContainer.new()
+	fields.add_theme_constant_override("separation", 16)
+	single_panel.add_child(fields)
+	name_input = _world_field(fields, "WorldNameInput", "World name")
+	name_input.max_length = SaveNames.LIMIT
+	name_input.text_submitted.connect(_name_submitted)
+	seed_input = _world_field(fields, "SeedInput", "Seed", 310)
 	seed_input.text = str(WorldConfig.DEFAULT_SEED)
-	seed_input.max_length = 19
+	seed_input.max_length = 20
 	if _touch:
 		seed_input.virtual_keyboard_type = LineEdit.KEYBOARD_TYPE_NUMBER
-		seed_input.custom_minimum_size.y = 64
 	seed_input.text_changed.connect(_on_seed_changed)
-	single_panel.add_child(seed_input)
-	var row := HBoxContainer.new()
-	row.add_theme_constant_override("separation", 8)
-	var startb := _mk_button(row, "StartButton", "Start")
-	startb.pressed.connect(_on_start_pressed)
-	var backb := _mk_button(row, "SPBackButton", "Back")
-	backb.pressed.connect(show_main)
-	single_panel.add_child(row)
+	play_actions = _world_actions()
+	start_button = _mk_button(play_actions, "StartButton", "Create world")
+	start_button.add_theme_stylebox_override("normal", _sb_btn_accent)
+	start_button.pressed.connect(_on_start_pressed)
+	_mk_button(play_actions, "NewSeed", "New seed").pressed.connect(_new_seed)
+	_mk_button(play_actions, "SPBackButton", "Back").pressed.connect(show_main)
+	rename_actions = _world_actions()
+	var save := _mk_button(rename_actions, "SaveWorldName", "Save name")
+	save.add_theme_stylebox_override("normal", _sb_btn_accent)
+	save.pressed.connect(_save_name)
+	_mk_button(rename_actions, "CancelRename", "Cancel").pressed.connect(_finish_rename)
+	rename_actions.hide()
 	var svl := Label.new()
 	svl.text = "Saved worlds"
+	svl.add_theme_font_size_override("font_size", 26)
+	svl.add_theme_color_override("font_color", ACCENT)
 	single_panel.add_child(svl)
 	saves_list = ItemList.new()
 	saves_list.name = "SavesList"
-	saves_list.custom_minimum_size = Vector2(440, 188 if _touch else 245)
-	saves_list.add_theme_constant_override("v_separation",10)
+	saves_list.auto_translate_mode = AUTO_TRANSLATE_MODE_DISABLED
+	saves_list.add_theme_font_size_override("font_size", 21)
+	single_panel.size_flags_vertical = SIZE_EXPAND_FILL
+	saves_list.size_flags_vertical = SIZE_EXPAND_FILL
+	saves_list.add_theme_constant_override("v_separation", 30 if _touch else 15)
 	saves_list.item_selected.connect(_on_save_activated)
 	saves_list.item_activated.connect(_on_save_activated)
 	single_panel.add_child(saves_list)
-	delete_button = _mk_button(single_panel,"DeleteWorld","Delete selected world")
+	var actions := _world_actions()
+	rename_button = _mk_button(actions, "RenameWorld", "Rename")
+	rename_button.pressed.connect(_begin_rename)
+	delete_button = _mk_button(actions,"DeleteWorld","Delete world")
 	delete_button.add_theme_color_override("font_color",Color("ffab90"))
 	delete_button.pressed.connect(_request_delete)
 	world_note = Label.new()
-	world_note.add_theme_font_size_override("font_size",18)
+	world_note.add_theme_font_size_override("font_size", 21 if _touch else 18)
+	world_note.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	single_panel.add_child(world_note)
 	confirm_delete = ConfirmationDialog.new()
 	confirm_delete.title = "Delete world"
@@ -635,9 +660,34 @@ func _build_single_player() -> void:
 	add_child(confirm_delete)
 
 
+func _world_actions() -> HBoxContainer:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 12)
+	single_panel.add_child(row)
+	return row
+
+
+func _world_field(fields: HBoxContainer, id: String, caption: String, width := 0) -> LineEdit:
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = SIZE_EXPAND_FILL if width == 0 else SIZE_FILL
+	column.custom_minimum_size.x = width
+	fields.add_child(column)
+	var label := Label.new()
+	label.text = caption
+	label.add_theme_font_size_override("font_size", 26)
+	label.add_theme_color_override("font_color", ACCENT)
+	column.add_child(label)
+	var field := LineEdit.new()
+	field.name = id
+	field.add_theme_color_override("font_uneditable_color", Color("bed2e2"))
+	field.add_theme_color_override("font_placeholder_color", INK_DIM)
+	field.add_theme_font_size_override("font_size", 22 if _touch else 20)
+	field.custom_minimum_size.y = 64 if _touch else 50
+	column.add_child(field)
+	return field
+
+
 func _on_seed_changed(t: String) -> void:
-	saves_list.deselect_all()
-	delete_button.disabled = true
 	# sanitize to digits + a single optional leading minus (int64 seeds)
 	var out := ""
 	for i in t.length():
@@ -646,45 +696,139 @@ func _on_seed_changed(t: String) -> void:
 			out += c
 	if out != t:
 		seed_input.text = out
+	_sync_seed()
 
 
-func _parse_seed(t: String) -> int:
-	var s := t.strip_edges()
-	if s.is_valid_int():
-		return int(s)
-	return WorldConfig.DEFAULT_SEED
+func _valid_seed() -> bool:
+	# Don't silently select the default save mid-edit, or clamp an overflow
+	# to a different seed. Accept zero, negative seeds and leading zeroes.
+	var text := seed_input.text
+	if not text.is_valid_int(): return false
+	var digits := text.trim_prefix("-").lstrip("0")
+	var limit := "9223372036854775808" if text.begins_with("-") else "9223372036854775807"
+	return digits.length() < limit.length() or (digits.length() == limit.length() and digits <= limit)
 
 
 func _refresh_saves() -> void:
-	delete_button.disabled = true
-	world_note.text = "Select a saved world or enter a seed to play."
 	saves_list.clear()
 	_save_seeds.clear()
 	var lst := SettingsStore.list_world_saves()
 	if lst.is_empty():
 		saves_list.add_item("(no saved worlds yet)", null, false)
-		_save_seeds.append(-1)
-		return
 	for entry in lst:
-		var e: Dictionary = entry
-		saves_list.add_item("World   /   Seed %d" % e["seed"])
-		_save_seeds.append(int(e["seed"]))
+		var sd := int(entry["seed"])
+		_set_world_row(saves_list.add_item(""), sd)
+		_save_seeds.append(sd)
+	_sync_seed()
+
+
+func _set_world_row(row: int, sd: int) -> void:
+	var title := SaveNames.read(sd)
+	saves_list.set_item_text(row, "%s   /   Seed %d" % ["World" if title.is_empty() else title, sd])
+	saves_list.set_item_metadata(row, title)
+
+
+func _new_seed() -> void:
+	var sd := randi_range(1, 999999999)
+	while sd in _save_seeds:
+		sd += 1
+	seed_input.text = str(sd)
+	_sync_seed()
+	if not _touch:
+		name_input.grab_focus()
+
+
+func _sync_seed() -> void:
+	# Typing an existing seed resumes that world, never implicitly renames it.
+	# Keep the new-world draft separate while editing through a matching seed.
+	var valid := _valid_seed()
+	var idx := _save_seeds.find(seed_input.text.to_int()) if valid else -1
+	var existing := idx >= 0
+	if name_input.editable and not rename_actions.visible:
+		_draft_name = name_input.text
+	name_input.editable = not existing
+	name_input.focus_mode = FOCUS_NONE if existing else FOCUS_ALL
+	name_input.text = saves_list.get_item_metadata(idx) if existing else _draft_name
+	name_input.placeholder_text = "World" if existing else "Optional · up to %d characters" % SaveNames.LIMIT
+	start_button.disabled = not valid
+	start_button.text = "Play world" if existing else "Create world"
+	delete_button.disabled = not existing
+	rename_button.disabled = not existing
+	if existing:
+		saves_list.select(idx)
+		saves_list.ensure_current_is_visible()
+		world_note.text = "Choose New seed to create a different world."
+	else:
+		saves_list.deselect_all()
+		world_note.text = "Choose a saved world or start with a new seed." if valid else "Enter a valid seed or choose New seed."
 
 
 func _on_save_activated(idx: int) -> void:
 	if idx < 0 or idx >= _save_seeds.size():
 		return
-	var s: int = int(_save_seeds[idx])
-	if saves_list.is_item_selectable(idx):
-		seed_input.text = str(s)
-		delete_button.disabled = false
+	if not rename_actions.visible:
+		seed_input.text = str(_save_seeds[idx])
+		_sync_seed()
+
+
+func _begin_rename() -> void:
+	var rows := saves_list.get_selected_items()
+	if rows.size() != 1: return
+	rename_seed = _save_seeds[rows[0]]
+	play_actions.hide()
+	rename_actions.show()
+	seed_input.editable = false
+	seed_input.focus_mode = FOCUS_NONE
+	saves_list.mouse_filter = MOUSE_FILTER_IGNORE
+	saves_list.focus_mode = FOCUS_NONE
+	delete_button.disabled = true
+	rename_button.disabled = true
+	name_input.editable = true
+	name_input.focus_mode = FOCUS_ALL
+	name_input.grab_focus()
+	name_input.edit()
+	name_input.select_all()
+	world_note.text = "Leave the name blank to restore the default."
+
+
+func _finish_rename() -> void:
+	seed_input.editable = true
+	seed_input.focus_mode = FOCUS_ALL
+	saves_list.mouse_filter = MOUSE_FILTER_STOP
+	saves_list.focus_mode = FOCUS_ALL
+	_sync_seed()
+	rename_actions.hide()
+	play_actions.show()
+	rename_button.grab_focus()
+
+
+func _name_submitted(_text: String) -> void:
+	if rename_actions.visible:
+		_sfx_click()
+		_save_name()
+	else:
+		seed_input.grab_focus()
+
+
+func _save_name() -> void:
+	if not rename_actions.visible: return
+	if not SaveNames.write(rename_seed, name_input.text, false):
+		world_note.text = "Could not save the name. Try again or cancel."
+		return
+	_set_world_row(_save_seeds.find(rename_seed), rename_seed)
+	_finish_rename()
+	world_note.text = "World name saved for seed %d." % rename_seed
 
 
 func _on_start_pressed() -> void:
 	# THE SEED MECHANISM (M7 API): process-global WorldConfig static pair;
 	# WorldRoot resolves world_seed=0 -> WorldConfig.seed at _ready.
-	var sd := _parse_seed(seed_input.text)
-	WorldConfig.set_world(sd)
+	if rename_actions.visible or not _valid_seed(): return
+	var sd := seed_input.text.to_int()
+	if not sd in _save_seeds and not SaveNames.write(sd, name_input.text, true):
+		world_note.text = "Could not save the world name. Check the seed and try again."
+		return
+	WorldConfig.set_world(sd, WorldConfig.save_root)
 	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	print("MENU_START seed=%d save_root=%s" % [sd, WorldConfig.save_root])
 	get_tree().call_deferred("change_scene_to_file", WORLD_SCENE)

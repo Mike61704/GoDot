@@ -76,7 +76,7 @@ func run() -> void:
 	var prey:Dictionary = live.actors.hunt
 	live.hit(prey,999,true)
 	live.hit(prey,999,true)
-	check(live.xp == 5 and live.state.xp == 5, 'animal XP saved once immediately')
+	check(live.xp == 1 and live.state.xp == 1, 'animal XP saved once immediately')
 	await create_timer(.46).timeout
 	await capture('drop')
 	check(get_node_count_in_group('reward_orb') > 0, 'orbs after hunt')
@@ -86,22 +86,22 @@ func run() -> void:
 	check(is_instance_valid(orb) and orb.global_position.distance_to(w.player.global_position) < distance*.85, 'orb flies toward player')
 	await capture('flight')
 	await create_timer(.55).timeout
-	check(live.xp == 5 and get_node_count_in_group('reward_orb') == 0, 'arrival does not credit again')
+	check(live.xp == 1 and get_node_count_in_group('reward_orb') == 0, 'arrival does not credit again')
 	check(preload('res://scripts/play_audio.gd').deadlines.has('reward.xp'), 'arrival note')
 	live.add_actor('friend','town','guard',pos)
 	live.actors.friend.village = 'test'
 	live.hit(live.actors.friend,999,true)
 	live.add_actor('guardkill','enemy','goblin',pos)
 	live.hit(live.actors.guardkill,999,false)
-	check(live.xp == 5 and get_node_count_in_group('reward_orb') == 0, 'no civilian or passive XP')
+	check(live.xp == 1 and get_node_count_in_group('reward_orb') == 0, 'no civilian or passive XP')
 	live.add_actor('foe','enemy','goblin',pos)
 	live.hit(live.actors.foe,999,true)
-	check(live.xp == 30 and get_node_count_in_group('reward_orb') > 0, 'immediate hostile XP')
+	check(live.xp == 11 and get_node_count_in_group('reward_orb') > 0, 'immediate hostile XP')
 	await create_timer(.35).timeout
 	live.free()
 	w._living = preload('res://scripts/living_world.gd').new()
 	w.add_child(w._living)
-	check(w._living.xp == 30 and get_node_count_in_group('reward_orb') == 0, 'unload cancels flight without losing XP')
+	check(w._living.xp == 11 and get_node_count_in_group('reward_orb') == 0, 'unload cancels flight without losing XP')
 	w.free()
 	await process_frame
 	print('REWARD_FAIL' if failed else 'REWARD_OK')

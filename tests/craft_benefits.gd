@@ -90,7 +90,10 @@ func _check_catalog(panel: CraftPanel, note: Label) -> void:
 		var r: Dictionary = panel._cards[i].r
 		var id := int(r.output.id)
 		var text := note.text
-		if id in [516,624,640,641,642,643,940,1152]:
+		if id in [312,624,640,641,642,644]:
+			var verb := "Use" if panel._touch else "Right-click"
+			_check(text.begins_with(verb), "Wrong held control for %d: %s" % [id, text])
+		if id in [516,625,626,627,640,643,940,1152]:
 			var action := "Interact" if panel._touch else "J"
 			_check(("press " + action.to_lower() + " ") in text.to_lower(), "Wrong control for %d: %s" % [id, text])
 		_check(r.has("source") or (note.is_visible_in_tree() and not text.strip_edges().is_empty() and text != panel._sel_name.text),

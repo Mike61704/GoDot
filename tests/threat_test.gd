@@ -31,11 +31,12 @@ func run():
 			assert(foe.patrol!=foe.home)
 	assert(found)
 	sim.stats.Intelligence=35
+	assert(sim.resist(true)==30 and sim.resist()==0) # 15 effective Intelligence.
 	for title in ['Veteran Ghost','Warden 2 Necromancer','Witch','Sorcerer']:
 		sim.hurt_until=-1
 		sim.health=20
 		sim.damage(10,title,Vector3.INF,true)
-		assert(sim.health==17)
+		assert(sim.health==13)
 	print('THREAT_OK')
 	w.free()
 	quit()

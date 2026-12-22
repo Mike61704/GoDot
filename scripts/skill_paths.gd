@@ -42,6 +42,9 @@ const TALENTS := {
 	'stride': {'title':'Long Stride', 'cost':1, 'limit':2, 'hint':'+10% sprint speed per rank.'},
 	'efficiency': {'title':'Efficiency', 'cost':1, 'limit':3, 'hint':'+15% pickaxe speed per rank.'},
 	'fieldwork': {'title':'Fieldwork', 'cost':2, 'limit':1, 'hint':'+30% axe and shovel speed.'},
+	'hardy': {'title':'Hardy', 'cost':1, 'limit':2, 'hint':'+2 max HP per rank.'},
+	'reservoir': {'title':'Reservoir', 'cost':1, 'limit':2, 'hint':'+10 max mana per rank.'},
+	'second_wind': {'title':'Second Wind', 'cost':1, 'limit':1, 'hint':'+25% stamina recovery.'},
 }
 
 static func ranks(live) -> Dictionary:

@@ -31,11 +31,12 @@ const NOTES := {
 	205: "Shoot arrows at range. Dexterity boosts damage.",
 	206: "Supply ammunition for both bows and crossbows.",
 	304: "Forge diamond gear or bind powerful spellbooks.",
+	312: "{apply} to tame a wild wolf.",
 	313: "Fire clay in a furnace to make brick blocks.",
 
 	# Utility items and ingredients
 	400: "Fill at a village well to make a water bucket.",
-	401: "Carry well water. Only loose water works in the obsidian recipe.",
+	401: "Empty at a Horse Trough for loose water and your bucket back.",
 	402: "Carry a fire striker. Furnaces use fuel, not a spark.",
 	403: "Check your heading on the HUD without equipping a compass.",
 	404: "Open the world map even without this decorative copy.",
@@ -86,7 +87,7 @@ const NOTES := {
 	536: "Open crafting or use as a part in either mill design.",
 	537: "Fit into a millhouse with millstones and a sluice.",
 	538: "Park a cart beside a market stall or barn.",
-	539: "Stack bales in a hayloft or beside a stable.",
+	539: "Split a bale at a Hay Rack for two portions of Horse Feed.",
 	540: "Decorate a granary or unpack into a wheat sheaf.",
 	541: "Bake bread with fuel or mix into apple pie.",
 	542: "Grind into flour, separate seeds or barter for dairy goods.",
@@ -171,14 +172,15 @@ const NOTES := {
 	621: "Span a narrow ditch or stream on foot.",
 	622: "Park a covered wagon at a caravan stop.",
 	623: "Build a sheltered stall for a stable yard.",
-	624: "Hold a lasso and press {use} near the post to tie your horse.",
-	640: "Press {use} to saddle a tame horse so you can ride it.",
-	641: "Press {use} to rope a wild horse, then pull twice on green to tame it.",
-	642: "Press {use} to feed your horse for +15% speed for 90 seconds.",
+	624: "{apply} with a lasso on this post to tie or untie a horse.",
+	640: "{apply} to saddle a tame horse, then press {use} to ride.",
+	641: "{apply} to rope a wild horse, then pull twice on green.",
+	642: "{apply} to feed your horse for +15% speed for 90 seconds.",
 	643: "Aim at water and press {use} to launch a boat you can row.",
-	625: "Line a stable yard with watering troughs.",
-	626: "Add a feeding rack to a stable stall.",
-	627: "Set a saddle display beside a stable bay.",
+	644: "{apply} to equip your tame wolf. Blocks up to 2 damage per hit.",
+	625: "Hold a Water Bucket and press {use} to get loose water and a Bucket.",
+	626: "Hold a Hay Bale and press {use} to make 2 Horse Feed.",
+	627: "Hold 2 Leather and press {use} to bind a Saddle with 2 Sticks.",
 	628: "Light a smithy and cook meat or bake bread with fuel.",
 	629: "Set a cooling tub beside the forge.",
 	630: "Mount a row of smithing tools on a workshop wall.",
@@ -193,6 +195,8 @@ const NOTES := {
 
 
 static func format_control(note: String, touch: bool) -> String:
+	if "{apply}" in note:
+		note = note.replace("{apply}", "Use" if touch else "Right-click")
 	if "{use}" not in note: return note
 	var action := "Interact" if touch else OS.get_keycode_string(Bindings.key("interact"))
 	return note.replace("{use}", action)

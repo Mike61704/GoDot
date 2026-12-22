@@ -54,6 +54,8 @@ func _scan(live,p:Vector3):
 			if q.distance_to(p)<16 or q.distance_to(p)>50 or absf(q.y-p.y)>14: continue
 			if occupied.any(func(home): return home.distance_to(q)<24): continue
 			var kind:=habitat(live.gen.landscape(x,z).y,roll>>20)
+			# The bonded individual travels with its owner; don't also spawn it at the den tomorrow.
+			if kind=='wolf' and live.state.get('wolf_friend') is Dictionary and live.state.wolf_friend.get('source')==key: continue
 			if kind=='' or not Ground.allowed(live,q): continue
 			live.add_actor(key,'animal',kind,q)
 			return

@@ -7,10 +7,32 @@ const GOLD := PanelTheme.GOLD
 const IVORY := PanelTheme.IVORY
 const SOFT := PanelTheme.SOFT
 const LABELS := ['Head','Chest','Legs','Boots','Main hand','Off hand','Neck','Ring I','Ring II','Cloak','Belt']
-const HINTS := ['+1 melee power','+3 maximum health','+10 mana, +1 spell, +2% ward','+1 bow power','+10 stamina, +3% resistance']
+const LevelCurve = preload('res://scripts/progression.gd')
+
+static func stat_hint(index:int, raw:int) -> String:
+	var rank := LevelCurve.effective(raw)
+	return ['+%d melee power'%rank, '+%d maximum health'%(3*rank),
+		'+%d mana, +%d spell, +%d%% ward'%[10*rank,mini(raw,10),2*rank],
+		'+%d bow power'%rank, '+%d stamina, +%d%% resist'%[10*rank,3*rank]][index]
+
+static func stat_title(key:String, raw:int) -> String:
+	if raw >= LevelCurve.ATTRIBUTE_LIMIT: return key + '  ·  Max'
+	var next := raw+1
+	while next < LevelCurve.ATTRIBUTE_LIMIT and LevelCurve.effective(next) == LevelCurve.effective(raw):
+		next += 1
+	return key + ('  ·  Next rank in %d'%(next-raw) if next > raw+1 else '')
+const Art = preload('res://scripts/party_sheet_art.gd')
 const Skills = preload('res://scripts/skill_paths.gd')
 const PERKS := [['+1 melee power', '+1 bow power', '+1 spell power'], ['+6% physical resist', '+20% draw speed', 'Spells cost 5 less MP']]
-var show_skills := false
+const SPIRIT_HINTS := {
+	'Spirit Knight':'A swordsman for close melee combat.',
+	'Spectral Beast':'A swift hunter with a rapid bite.',
+	'Ghost Monster':'A ranged attacker with a long reach.'
+}
+const TABS := ['Equipment','Skills','Companions','Conjuration']
+var talent_page := 0
+var pad_nav := preload('res://scripts/pad_input.gd').PanelNavigation.new()
+var page := 'Equipment'
 var live
 var inv:PlayerInventory
 var card := Control.new()
@@ -51,7 +73,9 @@ func close() -> void:
 	queue_free()
 
 func _input(e:InputEvent) -> void:
-	if e is InputEventKey and e.pressed and e.keycode in [KEY_ESCAPE,Bindings.key('character')]:
+	if e is InputEventJoypadButton or e is InputEventJoypadMotion:
+		pad_nav.route(self,e)
+	elif e is InputEventKey and e.pressed and e.keycode in [KEY_ESCAPE,Bindings.key('character')]:
 		get_viewport().set_input_as_handled()
 		if not e.echo: close()
 
@@ -87,6 +111,7 @@ func choose(which:String) -> void:
 	slot = which
 	feedback = ''
 	paint()
+	focus_button('Slot_'+slot)
 
 func equip(id:int) -> void:
 	if inv.wear(slot,id):
@@ -95,10 +120,12 @@ func equip(id:int) -> void:
 		feedback = 'Equipped '+Items.item_name(id) if id else 'Returned to pack'
 	else: feedback = 'Make room in your pack'
 	paint()
+	focus_button('Slot_'+slot)
 
 func spend(key:String) -> void:
 	if live.allocate(key): feedback = key+' increased'
 	paint()
+	focus_button('Add_'+key)
 
 func rotate_body(step:float) -> void:
 	angle += step
@@ -110,17 +137,28 @@ func paint() -> void:
 		child.queue_free()
 	box(0,0,1060,630,'bf9659')
 	box(2,2,1056,626,'0e1e27')
-	box(8,8,1044,67,'182f39')
-	label('Character',28,18,31)
-	label('LEVEL  %d     /     %d of %d XP' % [live.level,live.xp,live.threshold],253,29,18,GOLD)
-	label('%d gold' % inv.gold,765,26,21,GOLD)
-	btn('Esc   Close',909,22,121,close)
-	var tab := btn('Equipment' if show_skills else 'Skills   •   %d' % Skills.available(live),580,17,158,toggle_skills,show_skills)
-	tab.size.y = 48
-	tab.name = 'Skills'
-	if show_skills:
-		paint_skills()
-		return
+	box(8,8,1044,69,'182f39')
+	for index in TABS.size():
+		var key:String = TABS[index]
+		var title := 'Skills   •   %d' % Skills.available(live) if key == 'Skills' else key
+		var tab := btn(title,17+index*215,15,207,change_tab.bind(key),key==page)
+		tab.name = key
+		tab.size.y = 55
+		tab.add_theme_font_size_override('font_size',23)
+		if page == key: box(int(tab.position.x)+4,66,199,4,'ebc582')
+	# The global touch Back action already occupies this corner at 577x360.
+	if not (live.world is Node and live.world.has_node('TouchControls')):
+		var exit := btn('Esc   Close',887,15,154,close)
+		exit.size.y = 55
+		exit.add_theme_font_size_override('font_size',21)
+		exit.name = 'Close'
+	match page:
+		'Skills': paint_skills()
+		'Companions': paint_companions()
+		'Conjuration': paint_conjuration()
+		_: paint_equipment()
+
+func paint_equipment() -> void:
 	label('EQUIPMENT',28,90,16,GOLD)
 	for i in P.SLOTS.size():
 		var key:String = P.SLOTS[i]
@@ -158,12 +196,12 @@ func paint() -> void:
 	var index := 0
 	for key in live.stats:
 		var y := 122+index*49
-		label(key,659,y,17)
-		label(HINTS[index],659,y+21,14,SOFT)
+		label(stat_title(key,live.stats[key]),659,y,17)
+		label(stat_hint(index,live.stats[key]),659,y+21,14,SOFT)
 		label(str(live.stats[key]),937,y+6,18,GOLD)
 		var add := btn('+',977,y,52,spend.bind(key))
 		add.name = 'Add_'+key
-		add.disabled = live.points()==0 or inv.is_creative()
+		add.disabled = live.points()==0 or inv.is_creative() or live.stats[key]>=LevelCurve.ATTRIBUTE_LIMIT
 		index += 1
 	box(657,370,374,1,'466369')
 	label('PACK   /   '+LABELS[P.SLOTS.find(slot)].to_upper(),659,382,15,GOLD)
@@ -189,20 +227,190 @@ func paint() -> void:
 	list.item_activated.connect(func(i):
 		if not inv.is_creative() and list.get_item_metadata(i)!=null: equip.call_deferred(list.get_item_metadata(i)))
 	box(26,566,1005,1,'466369')
-	label('Survival only  /  switch out of Creative to edit' if inv.is_creative() else 'Select slot, then double-click pack item. Empty hotbar slot draws your weapon.',26,583,16,SOFT)
-	label(feedback,740,581,17,GOLD)
+	label('Level %d    /    %d of %d XP    /    %d gold' % [live.level,live.xp,live.threshold,inv.gold],26,581,18,GOLD)
+	var hint := 'Pick a slot, then double-click a pack item.'
+	if live.world.player.get('touch_mode'): hint = 'Pick a slot, then double-tap a pack item.'
+	if inv.is_creative(): hint = 'Switch out of Creative to edit.'
+	label(feedback if feedback else hint,510,571,17,GOLD if feedback else IVORY)
+	label('An empty hotbar slot draws your weapon.',510,594,16,SOFT)
 
-func toggle_skills() -> void:
-	show_skills = not show_skills
+func change_tab(key:String) -> void:
+	# Keep the original Skills toggle and Enter-to-learn flow.
+	talent_page = 0
+	page = 'Equipment' if key == 'Skills' and key == page else key
 	feedback = ''
 	paint()
-	focus_skill('')
+	if page == 'Skills': focus_skill('')
+	else: card.get_node(key).grab_focus()
+
+func profile(service:String) -> Dictionary:
+	var source = live.get(service)
+	if source is Object and source.has_method('profile'):
+		var data = source.profile(live)
+		if data is Dictionary: return data
+	return {}
+
+func banner(x:int,kind:int,title:String,tag:String) -> void:
+	box(x-1,91,498,522,'426067')
+	box(x,92,496,520,'172e39')
+	var art := Art.new(kind)
+	art.position = Vector2(x,92)
+	art.clip_contents = true
+	card.add_child(art)
+	box(x,254,496,3,'bc975f')
+	label(title,x+21,267,29,GOLD)
+	label(tag,x+342,273,21,SOFT)
+
+func gauge(x:int,y:int,value:float,total:float,tint:String) -> void:
+	box(x,y,452,10,'0a1a24')
+	if total > 0: box(x,y,roundi(452*clampf(value/total,0,1)),10,tint)
+
+func progress(x:int,data:Dictionary) -> void:
+	label('Level %d' % data.level,x+22,315,22)
+	if data.threshold > 0:
+		label('%d / %d XP' % [data.xp,data.threshold],x+255,315,22)
+		gauge(x+22,353,data.xp,data.threshold,'e0ad59')
+	else:
+		label('Max level',x+255,315,22,GOLD)
+		gauge(x+22,353,1,1,'e0ad59')
+
+func paint_companions() -> void:
+	var horse := profile('horse_ride')
+	var wolf := profile('wolf_friend')
+	var touch:bool = live.world.player.get('touch_mode') == true
+	var interact := 'Interact' if touch else OS.get_keycode_string(Bindings.key('interact'))
+	var use := 'Use' if touch else 'RMB'
+	banner(22,0,horse.get('name','Find a mount'),'HORSE')
+	banner(542,1,wolf.get('name','Tame a wolf'),'WOLF')
+	if horse.is_empty():
+		label('Castle Stable',44,335,26)
+		label('Buy a tame horse or pick up a lasso.',44,379,22,SOFT)
+		label('In the wild',44,451,26)
+		label('Equip the lasso. Aim at a wild horse.',44,493,22,SOFT)
+		label('%s   Lasso, then pull twice on green.' % use,44,530,21,SOFT)
+	else:
+		progress(22,horse)
+		label('Speed',44,390,21,SOFT)
+		label('Jump height',299,390,21,SOFT)
+		label('%.2f blocks/s' % horse.speed,44,421,28)
+		label('%.2f blocks' % horse.jump,299,421,28)
+		box(44,483,452,2,'426067')
+		label('Saddled' if horse.saddled else 'No saddle',44,501,24,GOLD)
+		label('Tied' if horse.tied else 'Untied',299,501,24,GOLD)
+		var action := interact + '   Ride'
+		if live.horse_ride.get('mounted'): action = interact + '   Dismount'
+		elif horse.tied: action = use + '   Use a lasso on the post to untie.'
+		elif not horse.saddled: action = use + '   Fit a saddle.'
+		label(action,44,554,22,SOFT)
+	if wolf.is_empty():
+		label('Wild wolves',564,335,26)
+		label('Hold a Bone and aim at a wild wolf.',564,379,22,SOFT)
+		label('%s   Offer the Bone to tame it.' % use,564,416,22,SOFT)
+		label('Training',564,488,26)
+		label('Spend wolf points here as it levels up.',564,530,22,SOFT)
+		return
+	progress(542,wolf)
+	label('HP   %d / %d' % [wolf.hp,wolf.max_hp],564,377,22,Color('ffb09f'))
+	var armor := str(wolf.armor)
+	if wolf.armor is bool: armor = 'On' if wolf.armor else 'Off'
+	label('Armor   '+armor,797,377,22)
+	gauge(564,411,wolf.hp,wolf.max_hp,'e87d69')
+	label('Guarding' if wolf.get('guard',false) else ('Staying' if wolf.stay else 'Following'),564,435,22,SOFT)
+	label('1 wolf point' if wolf.points == 1 else '%d wolf points' % wolf.points,797,435,22,GOLD)
+	for i in 3:
+		var key:String = ['fangs','hide','spirit'][i]
+		var x := 561+i*155
+		var b := btn('',x,481,147,train.bind(key))
+		b.name = 'Train_'+key
+		b.size.y = 94
+		b.disabled = wolf.points <= 0 or wolf[key] >= 3 or not live.wolf_friend.has_method('learn')
+		label(key.capitalize(),x+16,486,23)
+		label('Rank %d / 3' % wolf[key],x+16,516,19,SOFT)
+		label(['+1 damage','+6 max HP','Fast recovery'][i],x+13,543,18,GOLD)
+		if not b.disabled: label('+',x+105,484,26,GOLD)
+	label(feedback if feedback else 'Training costs 1 wolf point per rank.',564,578,20,GOLD if feedback else SOFT)
+
+func train(key:String) -> void:
+	var wolf = live.get('wolf_friend')
+	if not wolf is Object or not wolf.has_method('learn'): return
+	feedback = key.capitalize()+' increased' if wolf.learn(live,key) else 'Cannot train this rank.'
+	paint()
+	focus_button('Train_'+key)
+
+func focus_button(id:String) -> void:
+	var b := card.get_node_or_null(id) as Button
+	if not b or b.disabled: b = card.get_node(page)
+	b.grab_focus()
+
+func paint_conjuration() -> void:
+	var guild := profile('conjure')
+	if not guild.get('joined',false):
+		banner(282,2,'Mages Guild','LOCKED')
+		label('Learn to summon a spirit ally.',304,343,25)
+		label('Speak to the wizard at the Mages Guild',304,414,22,SOFT)
+		label('and join the guild.',304,451,22,SOFT)
+		label('Return here to choose and cast.',304,530,22,GOLD)
+		return
+	banner(22,2,'Conjuration','GUILD')
+	progress(22,guild)
+	label('Mana   %d / %d' % [live.mana,live.max_mana],44,382,23,Color('a6dfff'))
+	gauge(44,419,live.mana,live.max_mana,'64b9ed')
+	label('Cost',44,451,21,SOFT)
+	label('Duration',286,451,21,SOFT)
+	label('Free' if inv.is_creative() else '%d MP' % guild.mana_cost,44,482,28)
+	label('%ds' % guild.duration,286,482,28)
+	var wait := ceili(guild.cooldown)
+	var low:bool = not inv.is_creative() and live.mana < guild.mana_cost
+	var status := 'Ready to cast'
+	if low: status = 'Need %d more mana' % ceili(guild.mana_cost-live.mana)
+	if wait: status = 'Cooldown   %ds • paused' % wait
+	if feedback: status = feedback
+	label(status,44,552,22,GOLD)
+	label('Choose a spirit',545,99,26,GOLD)
+	var service = live.get('conjure')
+	var forms:Array = guild.unlocked
+	var detailed := forms.size() <= 3
+	var step := 109 if detailed else floori(362.0/forms.size())
+	for i in forms.size():
+		var key:String = forms[i]
+		var chosen:bool = key == guild.selected
+		var y := 154 + step*i
+		var b := btn('',543,y,494,select_summon.bind(key,i),chosen)
+		b.name = 'Summon_'+str(i)
+		b.size.y = step-9
+		b.disabled = not service.has_method('choose')
+		var hint:String = SPIRIT_HINTS.get(key,'') if detailed else ''
+		var top := y+12 if hint else y+roundi((b.size.y-32)*.5)
+		label(key.capitalize(),567,top,24,GOLD if chosen else IVORY)
+		if chosen: label('Selected',916,top+2,21,GOLD)
+		if hint: label(hint,567,y+55,20,SOFT)
+	if detailed: label('Leave clear ground beside you to cast.',546,485,20,SOFT)
+	var cast := btn('Cast   •   '+str(guild.selected).capitalize(),543,532,494,cast_summon,true)
+	cast.name = 'Cast'
+	cast.size.y = 80
+	cast.add_theme_font_size_override('font_size',25)
+	cast.disabled = low or wait > 0 or guild.selected not in guild.unlocked or not service.has_method('cast')
+
+func select_summon(key:String,index:int) -> void:
+	var service = live.get('conjure')
+	if not service is Object or not service.has_method('choose'): return
+	feedback = '' if service.choose(live,key) else 'Cannot select this spirit.'
+	paint()
+	focus_button('Summon_'+str(index))
+
+func cast_summon() -> void:
+	var service = live.get('conjure')
+	if not service is Object or not service.has_method('cast') or is_queued_for_deletion(): return
+	if service.cast(live):
+		close()
+		return
+	feedback = 'Cast failed. Try open ground.'
+	paint()
+	focus_button('Cast')
 
 func focus_skill(preferred:String) -> void:
 	if preferred != '':
-		var target := card.get_node(preferred) as Button
-		if target.disabled: target = card.get_node('Skills')
-		target.grab_focus()
+		focus_button(preferred)
 		return
 	for b in card.get_children():
 		if b is Button and not b.disabled and String(b.name).begins_with('Learn_'):
@@ -220,47 +428,63 @@ func learn(key:String) -> void:
 		paint()
 		focus_skill('Learn_'+key)
 
+func more_talents() -> void:
+	talent_page = (talent_page + 1) % ceili(Skills.TALENTS.size() / 8.0)
+	paint()
+	focus_skill('')
+
 func paint_skills() -> void:
-	label('SKILL POINTS    %d' % Skills.available(live),28,86,23,GOLD)
-	label('Survival only' if inv.is_creative() else 'Earn 1 per level. Purchases are permanent.',276,88,20)
-	label('MOVEMENT',30,132,18,SOFT)
-	label('MINING',542,132,18,SOFT)
-	for branch in [['double_jump','stride'],['efficiency','fieldwork']]:
-		var x := 28 if branch[0] == 'double_jump' else 540
-		for key in branch:
-			var y:int = 161 + 87 * branch.find(key)
-			var spec:Dictionary = Skills.TALENTS[key]
-			var n := Skills.rank(live,key)
-			var b := btn('',x,y,492,learn.bind(key),n > 0)
-			b.name = 'Learn_'+key
-			b.size.y = 79
-			b.disabled = not Skills.can_buy(live,key)
-			label(spec.title,x+16,y+7,22)
-			label(spec.hint,x+16,y+40,18,SOFT)
-			label('Rank %d / %d' % [n,spec.limit],x+366,y+10,17,GOLD)
-			var cost := '%d pt' % spec.cost if spec.cost == 1 else '%d pts' % spec.cost
-			var action := ('Need ' if b.disabled else 'Buy  ') + cost
-			if inv.is_creative(): action = 'Survival'
-			if n == spec.limit: action = 'Learned'
-			label(action,x+366,y+40,18,SOFT if b.disabled and n == 0 else GOLD)
-	box(26,347,1005,1,'466369')
-	label('FREE PATHS',28,360,20,GOLD)
-	label('Choose one per level. Switch freely without spending points.',208,360,19)
+	var left := Skills.available(live)
+	label('1 skill point' if left == 1 else '%d skill points' % left,25,83,24,GOLD)
+	label('Survival only' if inv.is_creative() else 'Earn 1 per level. Purchases are permanent.',262,86,20,SOFT)
+	var talents := Skills.TALENTS.keys()
+	if talents.size() > 8:
+		var more := btn('More   %d / %d' % [talent_page+1,ceili(talents.size()/8.0)],827,80,210,more_talents)
+		more.size.y = 42
+		more.name = 'MoreTalents'
+	var visible_keys := talents.slice(talent_page*8,talent_page*8+8)
+	for index in visible_keys.size():
+		var key:String = visible_keys[index]
+		var spec:Dictionary = Skills.TALENTS[key]
+		var n := Skills.rank(live,key)
+		var x := 22 + (index%2)*520
+		var y := 126 + floori(index*.5)*74
+		var b := btn('',x,y,496,learn.bind(key),n > 0)
+		b.name = 'Learn_'+key
+		b.size.y = 68
+		b.disabled = not Skills.can_buy(live,key)
+		label(spec.title,x+17,y+3,22)
+		label(spec.hint,x+17,y+34,19,SOFT)
+		for pip in spec.limit:
+			box(x+222+pip*24,y+16,18,8,'ebc582' if pip < n else '456069')
+		box(x+353,y+9,2,50,'375158')
+		label('Rank %d / %d' % [n,spec.limit],x+370,y+5,19,SOFT)
+		var cost := '%d pt' % spec.cost if spec.cost == 1 else '%d pts' % spec.cost
+		var action := ('Need ' if b.disabled else 'Buy ') + cost
+		if inv.is_creative(): action = 'Survival'
+		if n == spec.limit: action = 'Learned'
+		label(action,x+370,y+34,19,SOFT if b.disabled and n == 0 else GOLD)
+	if visible_keys.size() < 8:
+		label('Level %d' % live.level,562,353,21,GOLD)
+		label('%d / %d XP' % [live.xp,live.threshold],797,353,21)
+		gauge(562,390,live.xp,live.threshold,'e0ad59')
+	label('Free paths',23,424,23,GOLD)
+	label('Choose one per tier. Switch freely without spending points.',262,426,20,SOFT)
 	for i in Skills.PATHS.size():
 		var path:String = Skills.PATHS[i]
-		var x := 176 + i * 288
+		var x := 159 + i * 296
 		for j in Skills.TIERS.size():
 			var tier:int = Skills.TIERS[j]
-			var y := 404 + j * 100
+			var y := 463 + j * 79
 			var selected := Skills.choice(live,tier) == path
 			var locked:bool = live.level < tier
 			if i == 0:
-				label('Level %d' % tier,32,y+13,22,GOLD)
-				label('Locked' if locked else 'Choose one',32,y+47,17,SOFT)
-			var b := btn('',x,y,278,pick_skill.bind(tier,path),selected)
+				label('Level %d' % tier,24,y+4,21,GOLD)
+				label('Locked' if locked else 'Choose one',24,y+37,18,SOFT)
+			var b := btn('',x,y,287,pick_skill.bind(tier,path),selected)
 			b.name = path + str(tier)
-			b.size.y = 90
+			b.size.y = 72
 			b.disabled = locked or inv.is_creative() or selected
-			label(path,x+18,y+10,22,GOLD if selected else IVORY)
-			label(PERKS[j][i],x+18,y+47,19,SOFT)
-			if selected: label('Active',x+188,y+13,17,GOLD)
+			label(path,x+17,y+4,22,GOLD if selected else IVORY)
+			label(PERKS[j][i],x+17,y+36,19,SOFT)
+			if selected: label('Active',x+202,y+7,18,GOLD)

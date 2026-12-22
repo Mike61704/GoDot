@@ -12,7 +12,7 @@ func run():
 	var live = w._living
 	assert(live.initialized)
 	w._inventory.set_creative(false)
-	live.gain_xp(150)
+	live.gain_xp(live.threshold + 50)
 	live.damage(5,'Spike trap')
 	live.spend_mana(25)
 	for dim in [Vector2i(577,360),Vector2i(1280,720),Vector2i(1920,1080)]:

@@ -17,6 +17,10 @@ var belt_lantern=preload('res://scripts/belt_lantern.gd').new()
 var old_mines=preload('res://scripts/old_mines.gd').new()
 var cave_encounters=preload('res://scripts/cave_encounters.gd').new()
 var rowboat=preload('res://scripts/rowboat.gd').new()
+var wolf_friend=preload("res://scripts/wolf_friend.gd").new()
+var conjure=preload("res://scripts/conjure.gd").new()
+var mage_hall=preload("res://scripts/mage_hall.gd").new()
+var guild_shop=preload("res://scripts/guild_shop.gd").new()
 var castle_stable=preload('res://scripts/castle_stable.gd').new()
 var predators=preload('res://scripts/predators.gd').new()
 var wood_witch=preload('res://scripts/wood_witch.gd').new()
@@ -53,9 +57,10 @@ var health := 20
 var level := 1
 var xp := 0
 var max_health: int:
-	get: return 20 + 2 * (level - 1) + 3*int(stats.Vitality)
+	get: return 20 + 2 * (level - 1) + 3*Progression.effective(stats.Vitality) + 2*Skills56.rank(self,'hardy')
+const Progression = preload("res://scripts/progression.gd")
 var threshold: int:
-	get: return 100 + 25 * (level - 1)
+	get: return Progression.threshold(level)
 
 var stats := {"Strength":0,"Vitality":0,"Intelligence":0,"Dexterity":0,"Endurance":0}
 const Food = preload('res://scripts/sustenance.gd')
@@ -71,7 +76,7 @@ var focus_until:=0.0
 var stamina := 100.0
 var winded := false
 var max_stamina:int:
-	get: return 100 + 10*int(stats.Endurance)
+	get: return 100 + 10*Progression.effective(stats.Endurance)
 
 func can_sprint(request:bool,dt:float) -> bool:
 	if world._inventory.is_creative(): return request
@@ -80,12 +85,13 @@ func can_sprint(request:bool,dt:float) -> bool:
 		stamina = maxf(0,stamina - 12*dt)
 		winded = stamina<=0
 		return not winded
-	stamina = minf(max_stamina,stamina+16*dt)
+	var recovery := 16 + 4*Skills56.rank(self,'second_wind')
+	stamina = minf(max_stamina,stamina+recovery*dt)
 	if stamina>=25: winded = false
 	return false
 
 var max_mana:int:
-	get: return 100 + 10*int(stats.Intelligence) + 15*bonus(635) + 10*bonus(585)
+	get: return 100 + 10*Progression.effective(stats.Intelligence) + 15*bonus(635) + 10*bonus(585) + 10*Skills56.rank(self,'reservoir')
 
 func bonus(id:int) -> int:
 	return world._inventory.equipped.values().count(id)
@@ -97,6 +103,7 @@ func points() -> int:
 
 func allocate(key:String) -> bool:
 	if world._inventory.is_creative() or not stats.has(key) or points()<=0: return false
+	if stats[key] >= Progression.ATTRIBUTE_LIMIT: return false
 	stats[key] += 1
 	save()
 	return true
@@ -111,8 +118,8 @@ func armor_rating() -> int:
 
 const Skills56 = preload('res://scripts/skill_paths.gd')
 func resist(magic:=false) -> int:
-	if magic: return mini(75,stats.Intelligence*2+bonus(585)*12+bonus(583)*15)
-	return mini(75,armor_rating()*3+stats.Endurance*3+Skills56.physical_resist(self))
+	if magic: return mini(75,Progression.effective(stats.Intelligence)*2+bonus(585)*12+bonus(583)*15)
+	return mini(75,armor_rating()*3+Progression.effective(stats.Endurance)*3+Skills56.physical_resist(self))
 
 const WeaponStats = preload("res://scripts/weapon_stats.gd")
 
@@ -122,14 +129,10 @@ func attack_power(id:int) -> int:
 
 func _weapon_power(id:int) -> int:
 	var base := WeaponStats.base_damage(id)
-	if id in [205,571]: return base + stats.Dexterity
+	if id in [205,571]: return base + Progression.effective(stats.Dexterity)
 	if WeaponStats.Magic.SPELLS.has(id):
 		return base + mini(10, int(stats.Intelligence))
-	# Full early returns; late all-Strength builds still improve without
-	# multiplying every point by the dagger's 19-frame swing rate.
-	var strength := int(stats.Strength)
-	if strength > 6: strength = 6 + floori(2 * sqrt(strength - 5)) - 1
-	var extra := strength + 2 * bonus(634)
+	var extra := Progression.effective(stats.Strength) + 2 * bonus(634)
 	if id == 566: return WeaponStats.dagger_damage(extra)
 	return maxi(3, base) + extra
 
@@ -183,7 +186,7 @@ func _ready() -> void:
 	add_child(decor)
 	decor.setup(world,state)
 	level = clampi(int(state.get("level",1)),1,1000000)
-	xp = clampi(int(state.get("xp",0)),0,threshold-1)
+	xp = Progression.restore_xp(state,level)
 	if state.get("stats") is Dictionary:
 		for key in stats: stats[key] = clampi(int(state.stats.get(key,0)),0,points())
 	health = clampi(int(state.get("health",20)),1,max_health)
@@ -223,6 +226,7 @@ func save() -> void:
 	state.regen_delay = regen_delay
 	state.level = level
 	state.xp = xp
+	state.xp_curve = Progression.XP_CURVE
 	state.health = health
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
 	var file := FileAccess.open(path,FileAccess.WRITE)
@@ -825,11 +829,18 @@ func sync_packs(p:Vector3) -> void:
 			pack_nodes[i]=Packs.marker(packs[i])
 			add_child(pack_nodes[i])
 
+func gear_action(p:Vector3, use:bool) -> String:
+	if guarding or horse_ride.mounted or rowboat.mounted: return ''
+	var hint:String = horse_ride.gear_hint(self,p,use)
+	if hint.is_empty(): hint = wolf_friend.gear_hint(self,p,use)
+	return hint
+
 func interact(p:Vector3,use:bool) -> String:
 	# A dismount attempt must never fall through into trading or taking loot.
 	if rowboat.mounted: return rowboat.hint(self,p,use)
 	if horse_ride.mounted: return horse_ride.hint(self,p,use)
-	var travel:String=horse_ride.hint(self,p,use)
+	var travel:String=mage_hall.hint(self,p,use)
+	if travel.is_empty(): travel=horse_ride.hint(self,p,use)
 	if travel.is_empty(): travel=castle_stable.hint(self,p,use)
 	if travel.is_empty(): travel=rowboat.hint(self,p,use)
 	if not travel.is_empty(): return travel
@@ -862,6 +873,9 @@ func interact(p:Vector3,use:bool) -> String:
 				save()
 		return hint
 	if not decor.pieces.is_empty():
+		if world is WorldRoot:
+			var job := preload("res://scripts/prop_use.gd").hint(self,p,use)
+			if not job.is_empty(): return job
 		var picked := decor.target(world.player.get_node_or_null("Camera3D"))
 		if picked!="":
 			var bind:=OS.get_keycode_string(Bindings.key('interact'))
@@ -938,6 +952,8 @@ func interact(p:Vector3,use:bool) -> String:
 	elif chosen.node.task>=0: title += " · "+TASKS[chosen.node.task]
 	if use and Input.is_key_pressed(KEY_SHIFT):
 		preload('res://scripts/court_dialogue.gd').talk(self,chosen)
+	elif chosen.kind=='hunter' and chosen.group=='town':
+		return castle_stable.livestock(self,chosen,use)
 	elif use:
 		var panel := Market.new()
 		add_child(panel)
@@ -957,12 +973,18 @@ func open_character() -> void:
 	panel.open(self)
 
 func _unhandled_key_input(event:InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == Bindings.key('summon') and world.player.captured() and not world.player.inventory_open:
+		if Bindings.conflict('summon',event.keycode).is_empty():
+			get_viewport().set_input_as_handled()
+			conjure.cast(self)
+			return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key('eat') and world.player.captured():
 		get_viewport().set_input_as_handled()
 		var serving:int=world._inventory.selected_id()
 		if serving in Food.POTIONS and world is WorldRoot:
 			world._drink.begin(self)
 			return
+		if world is WorldRoot and (world._drink.bottle or (is_instance_valid(world._arm_view) and world._arm_view._eat_left > 0)): return
 		if Food.eat(self) and world is WorldRoot and is_instance_valid(world._arm_view):
 			world._arm_view.play_eat(serving)
 		return
@@ -1125,7 +1147,7 @@ func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 			var bounty := economy.reward(world._inventory,"crypt_bounty",a.key) if by_player else 0
 			say("Reliquary unlocked    Bounty +%d gold" % bounty)
 		if by_player and a.group in ["enemy","boss","animal"] and not world._inventory.is_creative():
-			var reward:int = 5 if a.group == 'animal' else (100 if a.group=="boss" else 25)+10*(a.get("rank",1)-1)
+			var reward := Progression.reward(a)
 			gain_xp(reward)
 			preload('res://scripts/reward_fx.gd').burst(self,world.player,body.position,2 if reward < 25 else 4)
 		save()
@@ -1251,6 +1273,9 @@ func _physics_process(dt:float) -> void:
 	wood_witch.tick(self,p)
 	predators.tick(self,p)
 	castle_stable.tick(self,p)
+	mage_hall.tick(self,p)
+	wolf_friend.tick(self,p)
+	conjure.tick(self,p)
 	rowboat.tick(self,p)
 	cave_encounters.tick(self,p)
 	spells.tick(self,dt)
@@ -1321,10 +1346,13 @@ func _physics_process(dt:float) -> void:
 		if world is WorldRoot:field.listen(self,p,night)
 	for village in homes.values(): village.tick(dt,world._time,p)
 	label.visible = world.player.captured()
-	var prompt := interact(p,false)
+	var prompt := gear_action(p,false)
+	if prompt.is_empty(): prompt = interact(p,false)
 	if prompt.is_empty() and world._inventory.selected_id() in Food.POTIONS:
 		prompt = Food.prompt(self, world._inventory.selected_id())
 	if decor.ghost and decor.ghost.visible:
 		prompt=('RMB   Place' if decor.valid else 'Blocked')+'    '+OS.get_keycode_string(Bindings.key('rotate'))+'   Rotate'
+	var controller := get_node_or_null("/root/GraphicsBoot/PadInput")
+	if controller: prompt = controller.prompt(prompt)
 	hud.refresh(self)
 	label.text = "    %d gold    " % world._inventory.gold+(message if until>clock else prompt)

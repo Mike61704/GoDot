@@ -28,7 +28,7 @@ static func section(id: int) -> String:
 	if (id >= 101 and id <= 115) or (id >= 200 and id <= 206) or (id >= 250 and id <= 265) \
 			or (id >= 562 and id <= 585) or (id >= 634 and id <= 636) or id in [554,555]:
 		return "gear"
-	if id >= 640 and id <= 643:
+	if id >= 640 and id <= 644:
 		return "outdoors"
 	if id not in Fittings.IDS:
 		return ""
@@ -86,11 +86,16 @@ static func label(output: Dictionary) -> String:
 	return String(output.label)
 
 const TRAVEL := {
+	312: "wolf tame companion skeleton",
 	624: "horse stable tie tether hitch",
+	625: "horse stable bucket water",
+	626: "horse stable feed fodder bale",
+	627: "horse stable leather saddle",
 	640: "horse leather ride riding mount",
 	641: "horse rope tame capture",
 	642: "horse fodder speed riding",
 	643: "boat row boat water river oars",
+	644: "wolf armour companion pet barding protection",
 }
 
 static func keywords(recipe: Dictionary) -> String:

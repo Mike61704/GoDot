@@ -51,6 +51,7 @@ func _run() -> void:
 	live = boot()
 	for frame in 30: await physics_frame
 	check(world.player_held_by_stream and not live.rowboat.mounted,"Malformed aboard flag released hold")
+	check(await wait_ready() and not live.rowboat.mounted and world.player.is_physics_processing(),"Malformed seat prevented swimming recovery")
 	await close_world()
 	write_state(path,saved)
 	world = WorldRoot.new()

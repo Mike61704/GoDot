@@ -8,6 +8,8 @@ const LASSO := 641
 const FEED := 642
 const POST := 624
 const HIP := Vector3.UP*.85
+const Motion = preload('res://scripts/horse_ride_motion.gd')
+const Gait = preload('res://scripts/horse_ride_gait.gd')
 const Tack = preload('res://scripts/horse_ride_tack.gd')
 var caught := ''
 var beat := 0.0
@@ -15,7 +17,8 @@ var pulls := 0
 var rope:Node3D
 var bar:ColorRect
 var eye_rest:=Vector3.ZERO
-var phase:=0.0
+var motion:=Motion.new()
+var gait:=Gait.new()
 var checkpoint:=0.0
 var mounted := false
 var riding := ''
@@ -87,7 +90,7 @@ func tick(live,p:Vector3) -> void:
 			a.group='steed'
 			a.node.position=q
 			a.node.rotation.y=float(data.yaw) if _number(data.get('yaw')) else 0.0
-			data.xp=clampf(data.xp,0,1000000) if _number(data.get('xp')) else 0.0
+			data.xp=_xp(data)
 			data.saddle=data.get('saddle') is bool and data.saddle
 			if not data.get('post') is String: data.post=''
 		Tack.halter(a.node)
@@ -155,6 +158,7 @@ func _pull(live,p:Vector3,use:bool,bind:String) -> String:
 		else:
 			_release(live)
 			_own(live,a)
+			Audio.emit(live.field,'rpg.neigh',a.node.position,12)
 			live.say('Horse tamed • Equip a saddle')
 	return text
 
@@ -165,17 +169,52 @@ func hint(live,p:Vector3,use:bool) -> String:
 		if not _seated(live,player):
 			_leave(player)
 			return ''
-		var data:Dictionary=_herd(live)[riding]
-		var text:='%s   Dismount • Riding %d • %d XP • Step %d' % [bind,_rank(data),data.xp,_rise(data)]
+		if motion.flying:
+			if use: _dismount(live)
+			return ''
+		var jump:='Jump' if player.touch_mode else OS.get_keycode_string(Bindings.key('jump'))+' Jump'
+		var fast:='Rim Gallop' if player.touch_mode else OS.get_keycode_string(Bindings.key('sprint'))+' Gallop'
 		if use: _dismount(live)
-		return text
-	if caught!='': return _pull(live,p,use,bind)
+		return '%s Dismount • %s • %s' % [bind,jump,fast]
+	if caught!='': return ''
 	var a:=_target(live,p)
 	if a.is_empty(): return ''
+	if a.group=='animal': return 'Wild horse • Equip a lasso'
+	if not _herd(live).has(a.key): return ''
+	var data:Dictionary=_herd(live)[a.key]
+	if data.post!='': return 'Tied • Use lasso on the post'
+	if not data.saddle: return 'Tame horse • Equip a saddle'
+	if use:
+		var q:Vector3=a.node.position
+		if not _clear(live,q,.39,true) or not live.unobstructed(p+HIP,q+HIP):
+			live.say('Move closer • Clear space above the saddle')
+		else:
+			mounted=true
+			riding=a.key
+			motion.held=Input.is_action_pressed('jump')
+			a.eat_until=0
+			eye_rest=player.camera().position
+			player.velocity=Vector3.ZERO
+			player.global_position=q+HIP
+			_record_feet(live,data,q)
+			live.until=live.clock
+			_pose(player,a,0)
+			Audio.emit(live.field,'rpg.snort',q,15)
+	return bind+'   Ride horse'
+
+func gear_hint(live,p:Vector3,use:bool) -> String:
+	if mounted or live.rowboat.mounted or live.guarding: return ''
+	var player=live.world.player
+	var bind:='Use' if player.get('touch_mode') else 'RMB'
+	if caught!='': return _pull(live,p,use,bind)
 	var inv=live.world._inventory
 	var item:int=inv.active_item()
+	if item not in [LASSO,SADDLE,FEED]: return ''
+	var a:=_target(live,p)
+	if a.is_empty():
+		return _hitch(live,p,use,bind) if item==LASSO else ''
 	if a.group=='animal':
-		if item!=LASSO: return 'Wild horse • Equip a lasso'
+		if item!=LASSO: return ''
 		if use:
 			caught=a.key
 			a.stagger_until=live.clock+3.1
@@ -198,56 +237,68 @@ func hint(live,p:Vector3,use:bool) -> String:
 			live.say('Fed • Faster for 90 seconds')
 			live.save()
 		return bind+'   Feed horse'
-	if data.post!='':
-		if use:
-			data.post=''
-			_tether(live,a,data)
-			live.save()
-		return bind+'   Untie horse'
-	if item==LASSO:
-		var post:=_post(live,a.node.position)
-		if post!='':
-			if use:
-				data.post=post
-				_tether(live,a,data)
-				live.save()
-			return bind+'   Tie horse to post'
-	if not data.saddle:
-		if item!=SADDLE: return 'Tame horse • Equip a saddle'
+	if item==SADDLE and not data.saddle:
 		if use and (inv.is_creative() or inv.remove(SADDLE)):
 			data.saddle=true
 			Audio.emit(live.field,'trail.saddle',a.node.position)
 			Tack.saddle(a.node)
 			live.save()
 		return bind+'   Fit saddle'
-	if use:
-		var q:Vector3=a.node.position
-		if not _clear(live,q,.39,true) or not live.unobstructed(p+HIP,q+HIP):
-			live.say('Move closer • Clear space above the saddle')
-		else:
-			mounted=true
-			riding=a.key
-			a.eat_until=0
-			eye_rest=player.camera().position
-			player.velocity=Vector3.ZERO
-			player.global_position=q+HIP
-			live.until=live.clock
-			_pose(player,a,0)
-	return bind+'   Ride horse • Lasso near post to tie'
+	return ''
+
+# Use the mounted horse first, otherwise the closest valid owned horse,
+# including streamed-out steeds. XP is cumulative across the three ranks.
+func profile(live) -> Dictionary:
+	var herd:=_herd(live)
+	var best:=INF
+	var key:=''
+	for id in herd:
+		var q:=_position(herd[id])
+		if not q.is_finite(): continue
+		var d:=q.distance_squared_to(live.world.player.global_position)
+		if id==riding or d<best:
+			key=id
+			best=d
+			if id==riding: break
+	if key=='': return {}
+	var data:Dictionary=herd[key]
+	var level:=_rank(data)
+	var name:String='Stable horse' if key.begins_with('stable/') else 'Trail horse'
+	return {'name':name,'level':level,'xp':floori(_xp(data)),'threshold':[80,240,0][level-1],
+		'speed':_speed(live,live.actors.get(key,{}),level),'jump':_height(level),
+		'tied':data.get('post') is String and not data.post.is_empty(),'saddled':data.get('saddle') is bool and data.saddle}
+
+func _xp(data:Dictionary) -> float:
+	return clampf(data.xp,0,1000000) if _number(data.get('xp')) else 0.0
 
 func _rank(data:Dictionary) -> int:
-	return 3 if data.xp>=240 else (2 if data.xp>=80 else 1)
+	var xp:=_xp(data)
+	return 3 if xp>=240 else (2 if xp>=80 else 1)
+
+func _height(rank:int) -> float:
+	return 1.6+.55*(rank-1)
+
+func _speed(live,a:Dictionary,rank:int) -> float:
+	return (9.5+1.5*rank)*(1.15 if live.clock<a.get('fed_until',0) else 1.0)
 
 func _rise(data:Dictionary) -> int:
 	return 2 if _rank(data)>=2 else 1
 
 func _leave(player) -> void:
+	if motion.flying:
+		var live=player.get_parent()._living
+		if live.actors.has(riding): live.actors[riding].node.position=motion.launch
+	motion=Motion.new()
+	gait=Gait.new()
 	player.camera().position=eye_rest
 	player.velocity=Vector3.ZERO
 	riding=''
 	mounted=false
 
 func _dismount(live) -> void:
+	if motion.flying:
+		live.say('Wait for landing to dismount')
+		return
 	var player=live.world.player
 	var horse:Node3D=live.actors[riding].node
 	for side in [1,-1,2,-2,0,3,-3,4]:
@@ -256,46 +307,47 @@ func _dismount(live) -> void:
 			var landing:Vector3=q+Vector3.UP*dy
 			if not _clear(live,landing,.32) or not live.unobstructed(horse.position+HIP,landing+HIP): continue
 			if player.test_move(Transform3D(player.basis,landing+HIP+Vector3.UP*.02),Vector3.ZERO): continue
-			Fauna.pose(horse,phase)
+			Fauna.pose(horse,0)
 			_leave(player)
 			player.global_position=landing+HIP+Vector3.UP*.01
 			live.save()
 			return
 	live.say('No safe footing • Ride to open ground')
 
-func _pose(player,a:Dictionary,amount:float) -> void:
+func _pose(player,a:Dictionary,dt:float) -> bool:
 	player.rotation.y=player.view_yaw
 	player.camera().rotation.x=player.view_pitch
-	player.camera().position.y=1.89+.038*amount*absf(cos(phase))
 	a.node.rotation.y=player.view_yaw+PI*.5
-	Fauna.pose(a.node,phase,amount)
-
-# Check the whole hoofprint before advancing; climb only a contiguous face,
-# never an overhang. Require room for both rider and horse during the rise.
-func _step(live,start:Vector3,offset:Vector3,rise:int) -> Vector3:
-	var q:=start+offset
-	var h:=-9999
-	for x in range(floori(q.x-.39),floori(q.x+.39)+1):
-		for z in range(floori(q.z-.39),floori(q.z+.39)+1):
-			var y:=roundi(start.y)
-			while y<start.y+rise and Blocks.is_solid(live.world.get_block_world(x,y,z)): y+=1
-			while y>start.y-rise and not Blocks.is_solid(live.world.get_block_world(x,y-1,z)): y-=1
-			if Blocks.is_solid(live.world.get_block_world(x,y-1,z)): h=maxi(h,y)
-	if h<start.y-rise or h>start.y+rise: return start
-	q.y=h
-	if h>start.y and not live.clear_body(start+Vector3.UP*(h-start.y+1),.39): return start
-	# Sweep rider clearance from the ledge down to the landing.
-	for layer in range(2,roundi(start.y)-h+2):
-		if not live.clear_body(q+Vector3.UP*layer,.39): return start
-	if not live.clear_body(q,.39) or not live.clear_body(q+Vector3.UP,.39): return start
-	if live.world.get_block_world(floori(q.x),h,floori(q.z))==Blocks.Id.WATER: return start
-	var player=live.world.player
-	if player.test_move(Transform3D(player.basis,q+HIP+Vector3.UP*.02),Vector3.ZERO): return start
-	return q
+	return gait.pose(player,a.node,motion,dt)
 
 func _seated(live,player) -> bool:
 	var a:Dictionary=live.actors.get(riding,{})
 	return _herd(live).has(riding) and is_instance_valid(a.get('node')) and player.global_position.distance_to(a.node.position+HIP)<=.6
+
+func _resume_feet(live,q:Vector3) -> Vector3:
+	# The horse can stop or push off with only one hoof on a ledge. The unmounted
+	# player's stream hold needs support directly beneath the capsule centre.
+	if not _clear(live,q,.32):
+		for x in range(floori(q.x-.39),floori(q.x+.39)+1):
+			for z in range(floori(q.z-.39),floori(q.z+.39)+1):
+				var footing:=Vector3(x+.5,q.y,z+.5)
+				if _clear(live,footing,.32): return footing
+	return q
+
+func _record_feet(live,data:Dictionary,q:Vector3) -> Vector3:
+	# LivingWorld can save before it asks the player to save. Keep the record
+	# safe from the outset without moving the live horse or its launch point.
+	var feet:=_resume_feet(live,q)
+	var xyz:=[feet.x,feet.y,feet.z]
+	if data.get('feet')!=xyz:
+		data.feet=xyz
+		live.mana_dirty=true  # shared living.json flush flag, as for rowboats
+	return feet
+
+func resume_position(live,player) -> Vector3:
+	if not mounted or not _seated(live,player): return player.position
+	var q:Vector3=motion.launch if motion.flying else live.actors[riding].node.position
+	return _record_feet(live,_herd(live)[riding],q)+HIP
 
 func drive(player,delta:float) -> bool:
 	if not mounted: return false
@@ -312,41 +364,70 @@ func drive(player,delta:float) -> bool:
 	var axis:Vector2=(player.touch_move+Input.get_vector('move_left','move_right','move_forward','move_back')).limit_length()
 	var data:Dictionary=_herd(live)[riding]
 	var rank:=_rank(data)
-	var speed:=7.5+1.5*rank
-	if Input.is_action_pressed('sprint'): speed+=2
-	if live.clock<a.get('fed_until',0): speed*=1.15
-	var move:=Vector3(axis.x,0,axis.y).rotated(Vector3.UP,player.view_yaw)*speed*minf(.1,delta)
-	var steps:=ceili(move.length()/.17)
-	var start:Vector3=a.node.position
-	var q:=start
-	for i in steps: q=_step(live,q,move/steps,_rise(data))
+	var speed:=_speed(live,a,rank)
+	gait.top=speed
+	if not Input.is_action_pressed('sprint'): speed*=.8
+	var wish:=Vector3(axis.x,0,axis.y).rotated(Vector3.UP,player.view_yaw)*speed
+	var start:Vector3=motion.launch if motion.flying else a.node.position
+	var in_air:=motion.flying
+	var q:=motion.advance(live,a.node.position,wish,delta,_rise(data),_height(rank))
+	a.node.position=q
+	player.global_position=q+HIP
+	var contact:=_pose(player,a,minf(.1,delta))
+	if motion.flying:
+		# The last timed save may predate the run-up. Persist the horse at
+		# takeoff once, without awarding travel XP until landing.
+		if not in_air: live.save()
+		return true
+	if contact or in_air: Audio.emit(live.field,'rpg.hoof',q,.08)
 	var dist:=Vector2(q.x-start.x,q.z-start.z).length()
 	if dist>.001:
-		a.node.position=q
-		player.global_position=q+HIP
-		phase+=dist*2.35
-		data.feet=[q.x,q.y,q.z]
-		data.yaw=player.view_yaw+PI*.5
+		_record_feet(live,data,q)
+		data.yaw=a.node.rotation.y
 		data.xp+=dist
-		Audio.emit(live.field,'trail.hooves',q,.27)
-		if rank!=_rank(data): live.say('Riding %d • Faster • Step %d' % [_rank(data),_rise(data)])
-		if live.clock>=checkpoint:
+		if rank!=_rank(data): live.say('Riding %d • Faster • Jump %.1f' % [_rank(data),_height(_rank(data))])
+		if in_air or live.clock>=checkpoint:
 			checkpoint=live.clock+5
 			live.save()
-	_pose(player,a,axis.length() if dist>.001 else 0.0)
 	return true
 
-func _post(live,pos:Vector3) -> String:
+# Aim chooses the post, not proximity. Prefer its current occupant; otherwise
+# hitch the nearest free steed with a clear lead to that exact post.
+func _hitch(live,p:Vector3,use:bool,bind:String) -> String:
+	if not live.world.player.has_method('camera'): return ''
+	var cam:Camera3D=live.world.player.camera()
+	var post:String=live.decor.target(cam)
+	if post=='' or int(live.decor.records[post][0])!=POST: return ''
+	var box:AABB=live.decor.box_for(live.decor.records[post])
+	var eye:=cam.global_position
+	var hit=box.intersects_ray(eye,-cam.global_basis.z)
+	if hit==null or not live.unobstructed(eye,hit+cam.global_basis.z*.025): return ''
+	var herd:=_herd(live)
 	var best:=3.6
-	var key:=''
-	for id in live.decor.pieces:
-		if int(live.decor.records[id][0])!=POST: continue
-		var point:Vector3=live.decor.pieces[id].position
-		var dist:=pos.distance_to(point)
-		if dist<best and live.unobstructed(pos+Vector3.UP*1.5,point+Vector3.UP*1.6):
-			key=id
+	var chosen:={}
+	for a in live.actors.values():
+		if a.group!='steed' or a.hp<=0 or not a.node.visible or not herd.has(a.key): continue
+		var data:Dictionary=herd[a.key]
+		if data.post==post:
+			chosen=a
+			break
+		var feet:Vector3=a.node.position
+		var dist:=feet.distance_to(live.decor.pieces[post].position)
+		if data.post!='' or dist>=best or feet.distance_to(p)>4.5: continue
+		var from:=feet+Vector3.UP*1.4
+		var dir:=from.direction_to(box.get_center())
+		var face=box.intersects_ray(from,dir)
+		if face!=null and live.unobstructed(from,face-dir*.025):
 			best=dist
-	return key
+			chosen=a
+	if chosen.is_empty(): return ''
+	var record:Dictionary=herd[chosen.key]
+	var tied:bool=record.post==post
+	if use:
+		record.post='' if tied else post
+		_tether(live,chosen,record)
+		live.save()
+	return bind+('   Untie horse' if tied else '   Tie horse to post')
 
 func _tether(live,a:Dictionary,data:Dictionary) -> void:
 	var lead:Node3D=a.node.get_node_or_null('Tether')

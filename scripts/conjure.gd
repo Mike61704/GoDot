@@ -75,15 +75,21 @@ func choose(live, key:String) -> bool:
 		live.save()
 	return true
 
-func _space(live, feet:Vector3) -> Vector3:
+func _space(live, feet:Vector3, slot:int) -> Vector3:
 	var facing:Basis = live.world.player.global_basis
-	for offset in [Vector3(1,0,-1),Vector3(-1,0,-1),Vector3(0,0,-1.6),Vector3(1,0,1),Vector3(-1,0,1)]:
+	var spots := [Vector3(1.65,0,-.7),Vector3(-1.65,0,-.7),Vector3(1,0,1),Vector3(-1,0,1),Vector3(0,0,1.6)]
+	# Keep emergency casts close enough to intercept a charging attacker.
+	if not live.actors.values().any(func(a): return _hostile(live,a,feet)):
+		spots.push_front(FILES[slot])
+	for offset in spots:
 		var q:Vector3 = feet + facing*offset
 		q.y = live.floor_at(floori(q.x),roundi(feet.y),floori(q.z),true)
 		if q.y == -9999 or not live.clear_body(q,.36): continue
 		if not live.unobstructed(feet+Vector3.UP,q+Vector3.UP): continue
 		if live.actors.values().any(func(a): return a.node.position.distance_to(q)<.9): continue
 		if allies.any(func(a): return is_instance_valid(a.node) and a.node.position.distance_to(q)<.9): continue
+		var wolf:Dictionary = live.wolf_friend.wolf
+		if not wolf.is_empty() and wolf.node.visible and wolf.node.position.distance_to(q)<1.2: continue
 		return q
 	return Vector3.INF
 
@@ -99,7 +105,9 @@ func cast(live) -> bool:
 	if p.cooldown>0:
 		live.say('Conjuration   •   %ds remaining' % ceili(p.cooldown))
 		return false
-	var spot := _space(live,live.world.player.global_position-Vector3.UP*.84)
+	var slot := 0
+	while allies.any(func(s): return s.slot==slot): slot+=1
+	var spot := _space(live,live.world.player.global_position-Vector3.UP*.84,slot)
 	if not spot.is_finite():
 		live.say('Need clear ground nearby')
 		return false
@@ -127,12 +135,10 @@ func cast(live) -> bool:
 	node.rotation.y = live.world.player.rotation.y+PI+facing
 	# Reuse ground navigation (including one-block steps and closed doors),
 	# not the resident, wildlife or hostile AI. No registration in live.actors.
-	var slot := 0
-	while allies.any(func(s): return s.slot==slot): slot+=1
 	var hp:int = style.hp+4*p.level
 	allies.append({hp=hp,max_hp=hp,hurt=0.0,node=node,form=p.selected,kind=style.kind,group='animal',goal=spot,
 		slot=slot,anchor=live.world.player.global_position-Vector3.UP*.84,
-		heading=Vector3.FORWARD,follow=0.0,pause=live.clock+.85+.18*slot,
+		pause=live.clock+.85+.18*slot,
 		style=style,facing=facing,start=live.clock,end=live.clock+p.duration,scan=0.0,
 		attack=live.clock+.4,target={},creative=creative,earned=0,power=style.damage+p.level,
 		protection=live.hurt_until,look=Look.new(node,style.tint)})
@@ -212,7 +218,6 @@ func _update(live,spirit:Dictionary,p:Vector3,dt:float):
 		_escort(live,spirit,p,dt)
 		_separate(live,spirit,dt)
 	else:
-		spirit.erase('patrol')
 		spirit.pause = live.clock+.5
 		_engage(live,spirit,foe,dt)
 	preload('res://scripts/stride.gd').track(node,dt)
@@ -220,44 +225,57 @@ func _update(live,spirit:Dictionary,p:Vector3,dt:float):
 	spirit.look.pose(node,live.clock)
 	spirit.look.recoil(node,spirit.hurt-live.clock)
 
-# Patrol in short arcs while the player rests. Hold each destination; never
-# start a path search for an optional stroll, or follow a stale detour to it.
+# Anchor to the player's yaw, not the last step: strafing or backing up should
+# not swing the rear rank across the crosshair. The fourth place is Ash's.
+const FILES := [Vector3(-5.15,0,.7),Vector3(-2.2,0,5.2),Vector3(2.2,0,5.2),Vector3(5.15,0,.7)]
+
+func station(live,member:Dictionary,p:Vector3,slot:int,roam:float) -> Vector3:
+	var basis:Basis = live.world.player.global_basis
+	var offset:Vector3 = FILES[slot]
+	offset += offset.normalized()*roam
+	# Test clearance at intervals, not on every step. Fold into single file
+	# in a passage, then use shorter offsets if there isn't room to trail.
+	if live.clock>=member.get('check_at',0) or member.get('roam')!=roam:
+		member.check_at = live.clock+.32
+		member.roam = roam
+		member.place = Vector3.ZERO
+		for local in [offset,Vector3(0,0,3.0+1.6*slot),offset*.6,offset*.35]:
+			var q:Vector3 = p+basis*local
+			q.y = live.floor_at(floori(q.x),roundi(p.y),floori(q.z),true)
+			if q.y==-9999 or not live.clear_body(q,.36): continue
+			if not live.unobstructed(p+Vector3.UP*.8,q+Vector3.UP*.8): continue
+			member.place = local
+			break
+	var goal:Vector3 = basis*member.place
+	var here:Vector3 = member.node.position-p
+	here.y = 0
+	if goal.is_zero_approx(): return member.node.position if here.length()<3 else p
+	# Sweep around the owner on sharp turns instead of cutting through them.
+	if here.length()>2.0 and goal.length()>4:
+		var turn := here.signed_angle_to(goal,Vector3.UP)
+		if absf(turn)>.85:
+			goal = here.normalized().rotated(Vector3.UP,signf(turn)*.65)*goal.length()
+	return p+goal
+
 func _escort(live,spirit:Dictionary,p:Vector3,dt:float):
 	var start:Vector3 = spirit.node.position
 	var delta:Vector3 = p-spirit.anchor
 	delta.y = 0
 	if delta.length_squared()>.000025:
 		spirit.anchor = p
-		spirit.heading = delta.normalized()
-		spirit.follow = live.clock+.38
-	if live.clock<spirit.follow or start.distance_to(p)>3.8:
-		spirit.erase('patrol')
 		spirit.pause = live.clock+.38
-		var dir:Vector3 = spirit.heading
-		var wing:float = [1.2,-1.2,0.0][spirit.slot]
-		var goal := p-dir*(2.1 if wing==0 else 1.25)+dir.cross(Vector3.UP)*wing
-		if start.distance_to(goal)>.16: _move(live,spirit,goal,dt*6.4)
-	elif live.clock>=spirit.pause:
-		if not spirit.has('patrol'):
-			var offset := start-p
-			var angle := atan2(offset.z,offset.x)
-			for turn in [1.12,-1.12,.76,-.76]:
-				var target := p+Vector3(cos(angle+turn),0,sin(angle+turn))*(2.1+.36*int(spirit.slot))
-				if live.floor_at(floori(target.x),roundi(start.y),floori(target.z),false)!=roundi(start.y): continue
-				target.y=start.y
-				if not live.clear_body(target,.36) or not live.unobstructed(start+Vector3.UP*.5,target+Vector3.UP*.5): continue
-				spirit.patrol=target
-				break
-			if not spirit.has('patrol'):
-				spirit.pause=live.clock+.65
-				return
-		var probe := {node=spirit.node,group='animal',goal=spirit.patrol,replan=INF}
-		var next:Vector3 = live.advance(probe,dt*1.85)
-		if next.y==start.y and (next.distance_to(p)>1.0 or next.distance_to(p)>start.distance_to(p)):
-			spirit.node.position=next
-		if spirit.node.position==start or next.distance_to(spirit.patrol)<.08:
-			spirit.erase('patrol')
-			spirit.pause=live.clock+.45+.13*spirit.slot
+		spirit.turn_at = spirit.pause
+	var strolling:bool = live.clock>=spirit.pause and start.distance_to(p)<8
+	var drift := 0.0
+	if strolling:
+		if live.clock>=spirit.get('turn_at',0):
+			spirit.turn_at = live.clock+1.7+.09*spirit.slot
+			spirit.drift = -.85 if spirit.get('drift',0)>0 else 1.15
+		drift = spirit.drift
+	var goal := station(live,spirit,p,spirit.slot,drift)
+	if start.distance_to(goal)>.09:
+		var speed := 1.85 if strolling else 9.6
+		_move(live,spirit,goal,dt*speed)
 	_face(spirit,spirit.node.position-start,dt)
 
 func _engage(live,spirit:Dictionary,foe:Dictionary,dt:float):
@@ -267,7 +285,7 @@ func _engage(live,spirit:Dictionary,foe:Dictionary,dt:float):
 	# Keep moving through the windup. Stopping at the reach boundary made
 	# every step by a fleeing opponent restart the same swing indefinitely.
 	var spacing:float = spirit.style.reach - .28
-	var travel:float = dt*spirit.style.speed
+	var travel:float = dt*(6.6 if spirit.form==GHOST and gap>spirit.style.reach else spirit.style.speed)
 	if gap>spacing:
 		_move(live,spirit,point,minf(travel,gap-spacing))
 	elif gap<.87 and gap>.01 and spirit.form!=GHOST:
@@ -295,15 +313,19 @@ func _face(spirit:Dictionary,dir:Vector3,dt:float) -> bool:
 # Small lateral steps let several allies surround the same foe. Don't let
 # a blocked sidestep consume the pursuit path or trigger its own detour.
 func _separate(live,spirit:Dictionary,dt:float):
-	for other in allies:
+	var near := allies.duplicate()
+	var wolf:Dictionary = live.wolf_friend.wolf
+	if not wolf.is_empty() and wolf.node.visible: near.append(wolf)
+	for other in near:
 		if is_same(spirit,other) or not is_instance_valid(other.node): continue
 		var pos:Vector3 = spirit.node.position
 		var away:Vector3 = pos-other.node.position
 		var gap := away.length()
-		if gap>=1.06: continue
+		var clearance := 1.8 if spirit.target.is_empty() else 1.06
+		if gap>=clearance: continue
 		if gap<.001: away = Vector3.RIGHT
 		var probe := {node=spirit.node,group='animal',goal=pos+away.normalized(),replan=INF}
-		var next:Vector3 = live.advance(probe,minf(1.06-gap,dt*3.5))
+		var next:Vector3 = live.advance(probe,minf(clearance-gap,dt*3.5))
 		if next.y==pos.y: spirit.node.position = next
 
 func _move(live,spirit:Dictionary,goal:Vector3,travel:float):

@@ -46,6 +46,7 @@ func _process(_delta: float) -> void:
 	var p := player.global_position
 	center = Vector2(p.x,p.z)
 	heading = Vector2.UP.rotated(-player.view_yaw)
+	waypoints.clear()
 	if underground:
 		markers.clear()
 		queue_redraw()
@@ -89,6 +90,38 @@ func _sample_rows() -> void:
 
 var heading: Vector2
 var markers := {}
+var waypoints := {}
+const Icons = preload("res://scripts/compass_icons.gd")
+
+func _project_waypoints() -> void:
+	# Keep nav IDs separate from actors and the vault-completion registry.
+	var mid := size * .5
+	for marker in world.hud.waypoints:
+		var offset: Vector2 = marker.pos - center
+		var selected: bool = marker.id == world.hud.tracked
+		var edge := maxf(absf(offset.x), absf(offset.y)) > 23
+		if edge and not selected: continue
+		var delta := offset * ((size.x-10)/52)
+		var extent := maxf(absf(delta.x),absf(delta.y))
+		if extent > mid.x - 11: delta *= (mid.x - 11) / extent
+		var at := mid + delta
+		# Reserve the player, north and map key. Keep close allies visible.
+		if delta.length() < 17:
+			if delta.length() < .5: continue
+			at = mid + delta.normalized()*17
+		if absf(at.x-mid.x) < 17: at.y = maxf(28,at.y)
+		if at.x < 86: at.y = minf(at.y,size.y-29)
+		waypoints[marker.id] = {"at":at.round(), "kind":marker.kind, "edge":edge}
+
+func _draw_waypoints() -> void:
+	var selected: String = world.hud.tracked
+	for id in waypoints:
+		if id == selected: continue
+		var mark: Dictionary = waypoints[id]
+		Icons.draw(self,mark.at,mark.kind,false,size.x < 140)
+	if waypoints.has(selected):
+		var mark: Dictionary = waypoints[selected]
+		Icons.draw(self,mark.at,mark.kind,true,size.x < 140)
 
 func _update_markers() -> void:
 	markers.clear()
@@ -113,6 +146,7 @@ func _update_markers() -> void:
 		at = at.clamp(Vector2(14,30),size-Vector2(14,33))
 		if at.distance_to(size*.5) < 22: at.x = size.x*.5+22
 		markers[v.key] = [at,"cleared"]
+	_project_waypoints()
 
 func _draw() -> void:
 	var underground := atlas.chart.dungeon.inside
@@ -129,7 +163,6 @@ func _draw() -> void:
 	for key in markers:
 		var p: Vector2 = markers[key][0]
 		match markers[key][1]:
-			"cleared": Surface.draw_check(self,p)
 			"town":
 				draw_circle(p,r+1.5,INK,true,-1,true)
 				draw_circle(p,r,Color("54f3ee"),true,-1,true)
@@ -140,6 +173,9 @@ func _draw() -> void:
 				var diamond := PackedVector2Array([p+Vector2.UP*6,p+Vector2.RIGHT*5,p+Vector2.DOWN*6,p+Vector2.LEFT*5,p+Vector2.UP*6])
 				draw_colored_polygon(diamond,Color("ff5247"))
 				draw_polyline(diamond,INK,1.6,true)
+	_draw_waypoints()
+	for key in markers:
+		if markers[key][1] == "cleared": Surface.draw_check(self,markers[key][0])
 	var mid := size * .5
 	var side := heading.orthogonal() * (r+3)
 	var tail := mid - heading * 6

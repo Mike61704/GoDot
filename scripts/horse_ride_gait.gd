@@ -32,13 +32,17 @@ func pose(player,horse:Node3D,motion,dt:float) -> bool:
 	var lift:=stride*lerpf(absf(wave)*.022,(1-wave)*.041,canter)*(1-air)
 	var pitch:=air*clampf(motion.vertical*.022,-.14,.19)
 	var compression:=sin(PI*landing)*.065
-	player.camera().position.y=1.89+lift*.65-compression
+	if player:
+		# Lean past the saddle bow without leaving the tested footprint.
+		player.camera().position.x=.27*motion.duck
+		player.camera().position.z=-.2*motion.duck
+		player.camera().position.y=1.89+lift*.65-compression-.84*motion.duck
 	Fauna.pose(horse,breath)
 	var body:=horse.get_node('Body')
 	body.position.y+=lift-compression
 	body.rotation.z+=pitch+.046*wave*canter*stride*(1-air)
 	body.rotation.x=.022*stride*wave*(1-air)
-	body.get_node('Neck').rotation.z-=body.rotation.z*.55+.055*wave*stride+.07*air
+	body.get_node('Neck').rotation.z-=body.rotation.z*.55+.055*wave*stride+.07*air+.7*motion.duck
 	body.get_node('Tail').rotation.y+=.23*stride*sin(cycle*TAU-.5)
 	# Reach for the bank before touching down, not after landing.
 	var extend:=smoothstep(3.0,8.0,-motion.vertical) if motion.flying else 1.0

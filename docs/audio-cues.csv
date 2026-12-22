@@ -1,4 +1,8 @@
 id,phase,type,target_seconds,trigger,prompt,status
+wayfarers.map,5.15,effect,0.2,Discoveries and map pins,Reuse ui.select on discovery and selection; ui.confirm / ui.drop / ui.error on marker edits. Compass and redraws stay quiet.,integrated; listening pending
+wayfarers.travel,5.15,effect,0.3,Passing travelers on roads and bridges,Reuse steps.gravel and steps.timber for walkers and rpg.hoof for riders; combat.blade / combat.flesh on attacks and damage.,integrated; listening pending
+wayfarers.horse,5.15,effect,0.2,Horse follow and wait,Reuse ui.select / ui.error for orders and positional rpg.hoof for following.,integrated; listening pending
+wayfarers.party,5.15,effect,0.3,Companion hunt and spacing,Keep existing bites and loot cues; do not repeat orders during formation changes.,integrated; listening pending
 arcana.wolf,5.14,effect,0.2,Companions panel orders and wolf loot,Reuse ui.select or ui.error on command; trade.pickup once per successful collection.,integrated; listening pending
 arcana.grimoire,5.14,effect,0.2,Spellbook navigation and training,Reuse ui.open / ui.close / ui.select / ui.error; magic.grove for learning or refund.,integrated; listening pending
 arcana.binding,5.14,effect,0.5,Bound weapon and armor,Reuse magic.cast_start and combat.blade or combat.bow at release; magic.grove for armor.,integrated; listening pending

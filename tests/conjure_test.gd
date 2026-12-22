@@ -332,7 +332,7 @@ func patrol():
 			safe=safe and at.x<2.65 and live.clear_body(at,.36)
 		spread=minf(spread,a.distance_to(b))
 	print('SPIRIT_PATROL travel=',walked,' radius=',limit,' step=',step,' separation=',spread,' yaw=',turning)
-	check(walked.min()>5 and limit<=4.0 and spread>.72,'distinct bounded idle patrols')
+	check(walked.min()>5 and limit<=8.0 and spread>1.5,'distinct bounded idle patrols')
 	check(safe and step<.12 and turning<.28,'smooth steps and turns behind a wall')
 	world.wall=false
 	# Move the feet, not velocity. A short walk inside the old follow radius

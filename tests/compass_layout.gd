@@ -4,8 +4,21 @@ func run():
 	var hud:=GameHUD.new()
 	root.add_child(hud)
 	hud.set_process(false)
-	var compass:Label=hud.get_node('Root2D/TopCompass')
-	compass.text='NW    N    [NE]    E    SE\nDay 123   17:42'
+	var compass:Control=hud.get_node('Root2D/TopCompass')
+	if not compass.has_method("refresh"):
+		push_error("TopCompass lacks scrolling heading scale")
+		quit(1)
+		return
+	var party := [
+		{"kind":"horse", "id":"mount", "label":"Horse", "pos":Vector2(-3,-15)},
+		{"kind":"spirit", "id":"ally", "label":"Spirit Knight", "pos":Vector2(5,-10)},
+		{"kind":"wolf", "id":"wolf", "label":"Ash", "pos":Vector2(12,-1)},
+		{"kind":"mine", "id":"site", "label":"Abandoned mine", "pos":Vector2(-65,14)},
+	]
+	compass.refresh(-PI/4, "Day 123   17:42", Vector2.ZERO, party, "site")
+	assert(compass.target.edge == -1 and compass.marks.size() == 4)
+	assert(is_equal_approx(compass.heading, 45.0))
+	assert(compass.get_global_rect().end.y <= GameHUD.COMPASS_BOTTOM)
 	var stats:=preload('res://scripts/character_hud.gd').new()
 	root.add_child(stats)
 	stats.last=[4,16,20,90,20,100,100,75,100,68,false,'Dark Knight',6,9,Vector2.ZERO,false,'',3]

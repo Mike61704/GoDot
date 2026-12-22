@@ -46,7 +46,7 @@ func run() -> void:
 	move.position = mid + Vector2(60,0)
 	move.relative = Vector2(60,0)
 	move.button_mask = MOUSE_BUTTON_MASK_LEFT
-	root.push_input(move)
+	root.push_input(move,true)
 	mouse(move.position,MOUSE_BUTTON_LEFT,false)
 	assert(chart.center.x < home.x and not world._lmb_held)
 	var button = panel.get_node("Card/CenterButton")
@@ -101,4 +101,5 @@ func mouse(at: Vector2, index: MouseButton, pressed = null) -> void:
 		e.position = at
 		e.button_index = index
 		e.pressed = down
-		root.push_input(e)
+		# Callers pass viewport coordinates, not native window pixels.
+		root.push_input(e,true)

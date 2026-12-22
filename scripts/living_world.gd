@@ -10,10 +10,12 @@ const WILDLIFE = [[],["robin"],["robin"],["cow","horse","sheep","pig","rabbit","
 	["deer","wolf","robin"],["wolf","deer"],["robin","pig"],["rabbit"],["rabbit"],["sheep","deer"],["wolf"]]
 const NIGHT = ["ghost","skeleton","slime","zombie","goblin","troll","giant_spider","bandit","orc","dark_knight","necromancer"]
 var world
+var save_store=preload('res://scripts/living_store.gd').new()
 var door_siege = preload("res://scripts/door_siege.gd").new()
 var gen := WorldGen.new()
 var vaults=preload('res://scripts/vault_run.gd').new()
 var belt_lantern=preload('res://scripts/belt_lantern.gd').new()
+var wayfinder=preload('res://scripts/wayfinder.gd').new()
 var old_mines=preload('res://scripts/old_mines.gd').new()
 var cave_encounters=preload('res://scripts/cave_encounters.gd').new()
 var rowboat=preload('res://scripts/rowboat.gd').new()
@@ -23,7 +25,8 @@ var conjure=preload("res://scripts/conjure.gd").new()
 var arcana=preload("res://scripts/arcana.gd").new()
 var bound_magic=preload("res://scripts/bound_magic.gd").new()
 var school_magic=preload("res://scripts/school_magic.gd").new()
-var aggro=preload("res://scripts/party_aggro.gd").new()
+var road_folk=preload("res://scripts/road_folk.gd").new()
+var aggro=road_folk
 var mage_hall=preload("res://scripts/mage_hall.gd").new()
 var guild_shop=preload("res://scripts/guild_shop.gd").new()
 var castle_stable=preload('res://scripts/castle_stable.gd').new()
@@ -185,9 +188,7 @@ func _ready() -> void:
 	world = get_parent()
 	gen._setup(world._cfg_seed)
 	path = world._seed_save_dir().path_join("living.json")
-	if FileAccess.file_exists(path):
-		var saved = JSON.parse_string(FileAccess.get_file_as_string(path))
-		if saved is Dictionary: state = saved
+	state = save_store.read(path)
 	add_child(decor)
 	decor.setup(world,state)
 	level = clampi(int(state.get("level",1)),1,1000000)
@@ -224,6 +225,9 @@ func _ready() -> void:
 	street.setup(canvas)
 
 func save() -> void:
+	if not try_save(): push_error("Living world save failed")
+
+func try_save() -> bool:
 	if state.has("home_spawn") and (state.has(Beds.CLAIM) or preload("res://scripts/home_spawn.gd").anchor(self) == Vector3i.ZERO):
 		state.erase("home_spawn")
 	state.stats = stats.duplicate()
@@ -233,13 +237,10 @@ func save() -> void:
 	state.xp = xp
 	state.xp_curve = Progression.XP_CURVE
 	state.health = health
-	DirAccess.make_dir_recursive_absolute(path.get_base_dir())
-	var file := FileAccess.open(path,FileAccess.WRITE)
-	if file:
-		file.store_string(JSON.stringify(state))
-		mana_dirty = false
-		if world.has_method("_inventory_save_if_dirty"): world._inventory_save_if_dirty()
-	else: push_error("Living world save failed")
+	if not save_store.write(path,state): return false
+	mana_dirty = false
+	if world.has_method("_inventory_save_if_dirty"): world._inventory_save_if_dirty()
+	return true
 
 func ground(x:int,z:int) -> int:
 	var rd:Variant = world.regions.get(Vector2i(x>>8,z>>8))
@@ -1323,6 +1324,7 @@ func _physics_process(dt:float) -> void:
 	horse_ride.tick(self,p)
 	deep_caves.tick(self,p)
 	wood_witch.tick(self,p)
+	road_folk.tick(self,p)
 	predators.tick(self,p)
 	castle_stable.tick(self,p)
 	mage_hall.tick(self,p)
@@ -1332,6 +1334,7 @@ func _physics_process(dt:float) -> void:
 	bound_magic.tick(self,p)
 	school_magic.tick(self,p)
 	conjure.tick(self,p)
+	wayfinder.tick(self,p)
 	rowboat.tick(self,p)
 	cave_encounters.tick(self,p)
 	spells.tick(self,dt)

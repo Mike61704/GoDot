@@ -109,7 +109,94 @@ func run():
 		print('FIELD_HUNT ',kind,' travel=',travel,' cargo=',cargo)
 		check(travel>.3 and travel<6.5 and prey.hp<=0 and not live.actors.has(key),'moving '+kind+' hunted before stopping')
 		check(cargo==Living.Hunt.drops(kind) and live.xp==0 and inv.packs.is_empty(),'only wolf received '+kind+' spoils')
+	# Let the cooldown expire between field trips rather than clearing it.
+	for trip in [['(2, 5)/0','rabbit',Vector2i.ZERO,Vector3(40,95,120),10],
+			['(9, 16)/0','deer',Vector2i.ONE,Vector3(296,103,456),13]]:
+		step(920,w.player.position-Vector3.UP*.84)
+		w.flush_dirty()
+		await wilderness_hunt(trip[0],trip[1],trip[2],trip[3],trip[4])
 	await create_timer(1.3).timeout
 	w.free()
 	if not failed: print('WOLF_PACK_LOOT_OK')
 	quit(int(failed))
+
+# Unedited seed-1337 terrain, herd roll, HP, AI and foraging goal. The owner
+# approaches at one block/s. Never place Ash at the quarry or aim a bite for him.
+func wilderness_hunt(key:String,kind:String,cell:Vector2i,scan_from:Vector3,hour:int):
+	w.generated=true
+	w.regions.clear()
+	w.regions[cell]=WorldGen.generate_region(w._cfg_seed,cell.x,cell.y)
+	w._time=hour/24.0
+	inv.storage.erase(Store.WOLF)
+	reload_live()
+	live.next_scan=INF
+	live.predators.next_scan=INF
+	live.wilderness(scan_from,false)
+	check(live.actors.has(key) and live.actors[key].kind==kind,'natural '+kind+' spawn')
+	if not live.actors.has(key): return
+	var prey:Dictionary=live.actors[key]
+	var start:Vector3=prey.node.position
+	var approach:=Vector3.RIGHT if kind=='rabbit' else Vector3.FORWARD
+	var p:=start+approach*13.5
+	var peak:=0.0
+	var frame:=0
+	var first:=-1
+	var moving_hits:=0
+	var moving:=false
+	var xp:int=friend.profile(live).xp
+	while frame<420 and live.actors.has(key):
+		p-=approach/60
+		p.y=live.ground(floori(p.x),floori(p.z))
+		w.player.position=p+Vector3.UP*.84
+		var before:Vector3=prey.node.position
+		var hp:int=prey.hp
+		live._physics_process(1.0/60)
+		if prey.hp<hp:
+			if first<0:
+				var jaw:Node3D=friend.wolf.node.get_node('Body/Neck/Head/Jaw')
+				var gap:float=prey.node.position.distance_to(friend.wolf.node.position)
+				var height:float=jaw.global_position.y-prey.node.position.y
+				print('BITE_CONTACT ',kind,' gap=',gap,' jaw=',height)
+				check(height<.49 and gap>.64 if kind=='rabbit' else height>.68 and gap>1.08,'bite meets '+kind+' at contact')
+				first=frame
+				if DisplayServer.get_name()!='headless': await hunt_view(prey)
+			if moving: moving_hits+=1
+		moving=before.distance_to(prey.node.position)>.01
+		if not friend.wolf.is_empty(): peak=maxf(peak,friend.wolf.node.position.distance_to(p))
+		frame+=1
+	var travel:=start.distance_to(prey.node.position)
+	print('WILD_HUNT ',key,' ',kind,' travel=',travel,' first=',first,' moving_hits=',moving_hits,' frames=',frame,' peak=',peak,' hp=',prey.hp)
+	check(travel>.5 and moving_hits>=2 and prey.hp<=0 and not live.actors.has(key),kind+' killed while walking')
+	check(peak<=18 and live.xp==0 and friend.profile(live).xp==xp,'bounded, untrained hunt')
+	w.flush_dirty()
+	reload_live()
+	check(inv.load_from_disk(),'wild prey save')
+	var cargo:={}
+	for slot in Store.slots(live,Store.WOLF):
+		if slot: cargo[slot.id]=slot.count
+	check(live.state.get('dead/'+key)==w._day and live.state.wolf_friend.hunt_wait>0,'death and cooldown on disk')
+	check(cargo==Living.Hunt.drops(kind) and inv.packs.is_empty(),kind+' drops saved once')
+
+# The generated land is simulated but not meshed in this fixture. Keep the
+# same plain stage as the wolf equipment captures to show actual contact.
+func hunt_view(prey:Dictionary):
+	live.get_node('Status').hide()
+	var at:Vector3=prey.node.position
+	var dog:Vector3=friend.wolf.node.position
+	var center:=at.lerp(dog,.5)
+	var floor_mesh:=MeshInstance3D.new()
+	floor_mesh.mesh=PlaneMesh.new()
+	floor_mesh.position=center
+	floor_mesh.scale=Vector3.ONE*20
+	floor_mesh.material_override=StandardMaterial3D.new()
+	floor_mesh.material_override.albedo_color=Color('747e52')
+	live.add_child(floor_mesh)
+	var view:=Camera3D.new()
+	live.add_child(view)
+	view.position=center+at.direction_to(dog).cross(Vector3.UP)*4.3+Vector3.UP*1.55
+	view.look_at(center+Vector3.UP*.86)
+	view.fov=47
+	view.far=15
+	view.make_current()
+	await capture('hunt_'+prey.kind)
+	cam.make_current()

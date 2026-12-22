@@ -11,6 +11,9 @@ const HIP := Vector3.UP*.85
 const Motion = preload('res://scripts/horse_ride_motion.gd')
 const Gait = preload('res://scripts/horse_ride_gait.gd')
 const Tack = preload('res://scripts/horse_ride_tack.gd')
+const Follow = preload('res://scripts/horse_ride_follow.gd')
+var last_tick:=0.0
+var retry:={}
 var caught := ''
 var beat := 0.0
 var pulls := 0
@@ -49,13 +52,13 @@ func _clear(live,q:Vector3,r:=.39,rider:=false) -> bool:
 				if Blocks.is_solid(live.world.get_block_world(x,c.y-1,z)): support=true
 		if not support: return false
 	if live.world.get_block_world(c.x,c.y,c.z)==Blocks.Id.WATER: return false
-	return live.clear_body(q,r) and (not rider or live.clear_body(q+Vector3.UP,r))
+	return Motion.stand(live,q) if rider else live.clear_body(q,r)
 
 func _own(live,a:Dictionary) -> void:
 	var q:Vector3=a.node.position
 	a.group='steed'
 	Tack.halter(a.node)
-	_herd(live)[a.key]={'feet':[q.x,q.y,q.z],'yaw':a.node.rotation.y,'xp':0,'saddle':false,'post':''}
+	_herd(live)[a.key]={'feet':[q.x,q.y,q.z],'yaw':a.node.rotation.y,'xp':0,'saddle':false,'post':'','follow':false}
 	live.save()
 
 func buy(live,feet:Vector3) -> bool:
@@ -72,6 +75,8 @@ func buy(live,feet:Vector3) -> bool:
 	return true
 
 func tick(live,p:Vector3) -> void:
+	var dt:=clampf(live.clock-last_tick,0,.1)
+	last_tick=live.clock
 	var herd:=_herd(live)
 	for key in herd:
 		var data=herd[key]
@@ -79,7 +84,17 @@ func tick(live,p:Vector3) -> void:
 		if not q.is_finite(): continue
 		var a:Dictionary=live.actors.get(key,{})
 		if not a.is_empty() and a.kind!='horse': continue
-		if a.is_empty() or a.group!='steed':
+		var recall:=false
+		if riding!=key and _follows(data) and (q.distance_to(p)>56 or live.world.get_block_world(floori(q.x),floori(q.y),floori(q.z))<0):
+			if live.clock>=retry.get(key,0):
+				retry[key]=live.clock+.5
+				q=Follow.landing(live,p)
+			else: q=Vector3.INF
+			if not q.is_finite():
+				if not a.is_empty() and a.group!='steed': live.remove_actor(key)
+				continue
+			recall=true
+		if recall or a.is_empty() or a.group!='steed':
 			if q.distance_to(p)>80 or not _clear(live,q):
 				if not a.is_empty(): live.remove_actor(key)
 				continue
@@ -87,6 +102,12 @@ func tick(live,p:Vector3) -> void:
 				live.add_actor(key,'animal','horse',q)
 				if not live.actors.has(key): continue
 				a=live.actors[key]
+			if recall:
+				_record_feet(live,data,q)
+				retry.erase(key)
+				a.erase('trail')
+				a.home=q
+				data.yaw=atan2(q.z-p.z,p.x-q.x)
 			a.group='steed'
 			a.node.position=q
 			a.node.rotation.y=float(data.yaw) if _number(data.get('yaw')) else 0.0
@@ -95,9 +116,21 @@ func tick(live,p:Vector3) -> void:
 			if not data.get('post') is String: data.post=''
 		Tack.halter(a.node)
 		if data.saddle: Tack.saddle(a.node)
-		if data.post!='': _tether(live,a,data)
-		if riding!=key:
-			var eating:=clampf((a.get('eat_until',0.0)-live.clock)*2,0,1)
+		if data.post!='':
+			data.follow=false
+			_tether(live,a,data)
+		if riding==key: continue
+		var eating:=clampf((a.get('eat_until',0.0)-live.clock)*2,0,1)
+		if _follows(data) and eating==0:
+			if not a.has('trail'): a.trail=Follow.new()
+			if dt>0:
+				var start:Vector3=a.node.position
+				a.trail.advance(live,a,p,dt)
+				if start!=a.node.position:
+					_record_feet(live,data,a.node.position)
+					data.yaw=a.node.rotation.y
+		else:
+			a.erase('trail')
 			Fauna.pose(a.node,live.clock*1.5,0,eating)
 	if mounted and (not live.actors.has(riding) or not herd.has(riding) or live.actors[riding].node.position.distance_to(p)>.65):
 		_leave(live.world.player)
@@ -191,6 +224,7 @@ func hint(live,p:Vector3,use:bool) -> String:
 		else:
 			mounted=true
 			riding=a.key
+			a.erase('trail')
 			motion.held=Input.is_action_pressed('jump')
 			a.eat_until=0
 			eye_rest=player.camera().position
@@ -248,25 +282,45 @@ func gear_hint(live,p:Vector3,use:bool) -> String:
 
 # Use the mounted horse first, otherwise the closest valid owned horse,
 # including streamed-out steeds. XP is cumulative across the three ranks.
-func profile(live) -> Dictionary:
+func profile(live,preferred:='') -> Dictionary:
 	var herd:=_herd(live)
+	var keys:Array[String]=[]
 	var best:=INF
 	var key:=''
 	for id in herd:
 		var q:=_position(herd[id])
-		if not q.is_finite(): continue
+		if not id is String or id.is_empty() or not q.is_finite(): continue
+		keys.append(id)
 		var d:=q.distance_squared_to(live.world.player.global_position)
-		if id==riding or d<best:
+		if d<best:
 			key=id
 			best=d
-			if id==riding: break
-	if key=='': return {}
+	if keys.is_empty(): return {}
+	keys.sort()  # Stable cycling order before and after JSON key sorting.
+	if preferred in keys: key=preferred
+	elif riding in keys: key=riding
+	var index:=keys.find(key)
 	var data:Dictionary=herd[key]
 	var level:=_rank(data)
 	var name:String='Stable horse' if key.begins_with('stable/') else 'Trail horse'
-	return {'name':name,'level':level,'xp':floori(_xp(data)),'threshold':[80,240,0][level-1],
+	var distance:=roundi(_position(data).distance_to(live.world.player.global_position))
+	return {'key':key,'number':index+1,'count':keys.size(),'next':keys[(index+1)%keys.size()],
+		'follow':_follows(data),'ridden':riding==key,'distance':distance,
+		'name':name,'level':level,'xp':floori(_xp(data)),'threshold':[80,240,0][level-1],
 		'speed':_speed(live,live.actors.get(key,{}),level),'jump':_height(level),
 		'tied':data.get('post') is String and not data.post.is_empty(),'saddled':data.get('saddle') is bool and data.saddle}
+
+func _follows(data:Dictionary) -> bool:
+	return data.get('follow') is bool and data.follow and data.get('post','')==''
+
+# Riding suspends the order. Hitching explicitly parks the horse until called again.
+func command(live,order:String,key:String) -> bool:
+	var data=_herd(live).get(key)
+	if key==riding or order not in ['Follow','Wait'] or not _position(data).is_finite(): return false
+	if data.get('post','')!='': return false
+	data.follow=order=='Follow'
+	live.save()
+	return true
 
 func _xp(data:Dictionary) -> float:
 	return clampf(data.xp,0,1000000) if _number(data.get('xp')) else 0.0
@@ -318,6 +372,7 @@ func _pose(player,a:Dictionary,dt:float) -> bool:
 	player.rotation.y=player.view_yaw
 	player.camera().rotation.x=player.view_pitch
 	a.node.rotation.y=player.view_yaw+PI*.5
+	motion.lower_head(player.get_parent(),a.node.position,dt)
 	return gait.pose(player,a.node,motion,dt)
 
 func _seated(live,player) -> bool:
@@ -425,6 +480,7 @@ func _hitch(live,p:Vector3,use:bool,bind:String) -> String:
 	var tied:bool=record.post==post
 	if use:
 		record.post='' if tied else post
+		record.follow=false
 		_tether(live,chosen,record)
 		live.save()
 	return bind+('   Untie horse' if tied else '   Tie horse to post')

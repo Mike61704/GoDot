@@ -290,13 +290,26 @@ func progress(x:int,data:Dictionary) -> void:
 		label('Max level',x+255,315,22,GOLD)
 		gauge(x+22,353,1,1,'e0ad59')
 
+var selected_horse := ''
+
+func next_horse(key:String) -> void:
+	selected_horse = key
+	paint()
+	focus_button('NextHorse')
+
+func order_horse(order:String,key:String) -> void:
+	var accepted:bool = live.horse_ride.command(live,order,key)
+	preload('res://scripts/play_audio.gd').emit(self,'ui.select' if accepted else 'ui.error')
+	paint()
+	focus_button('Horse_'+order)
+
 func paint_companions() -> void:
-	var horse := profile('horse_ride')
+	var horse:Dictionary = profile('horse_ride') if selected_horse.is_empty() else live.horse_ride.profile(live,selected_horse)
 	var wolf := profile('wolf_friend')
 	var touch:bool = live.world.player.get('touch_mode') == true
 	var interact := 'Interact' if touch else OS.get_keycode_string(Bindings.key('interact'))
 	var use := 'Use' if touch else 'RMB'
-	banner(22,0,horse.get('name','Find a mount'),'HORSE')
+	banner(22,0,horse.get('name','Find a mount'),'' if horse.get('count',0)>1 else 'HORSE')
 	banner(542,1,wolf.get('name','Tame a wolf'),'WOLF')
 	if horse.is_empty():
 		label('Castle Stable',44,335,26)
@@ -305,19 +318,39 @@ func paint_companions() -> void:
 		label('Equip the lasso. Aim at a wild horse.',44,493,22,SOFT)
 		label('%s   Lasso, then pull twice on green.' % use,44,530,21,SOFT)
 	else:
+		if horse.get('count',0)>1:
+			var cycle := btn('Next   %d / %d  ›' % [horse.number,horse.count],320,263,176,next_horse.bind(horse.next))
+			cycle.name = 'NextHorse'
+			cycle.size.y = 47
+			cycle.add_theme_font_size_override('font_size',21)
 		progress(22,horse)
-		label('Speed',44,390,21,SOFT)
-		label('Jump height',299,390,21,SOFT)
-		label('%.2f blocks/s' % horse.speed,44,421,28)
-		label('%.2f blocks' % horse.jump,299,421,28)
-		box(44,483,452,2,'426067')
-		label('Saddled' if horse.saddled else 'No saddle',44,501,24,GOLD)
-		label('Tied' if horse.tied else 'Untied',299,501,24,GOLD)
+		label('Speed',44,374,20,SOFT)
+		label('Jump height',299,374,20,SOFT)
+		label('%.2f blocks/s' % horse.speed,44,400,25)
+		label('%.2f blocks' % horse.jump,299,400,25)
+		var ridden:bool = horse.get('ridden',false)
+		var following:bool = horse.get('follow',false)
+		var status := 'Following' if following else 'Waiting'
+		if horse.tied: status = 'Tied'
+		elif ridden: status = 'Mounted'
+		elif horse.has('distance'): status += '  ·  %d blocks' % horse.distance
+		label('Saddled' if horse.saddled else 'No saddle',44,445,22,GOLD)
+		label(status,220,445,22,GOLD)
+		for i in 2:
+			var order:String = ['Follow','Wait'][i]
+			var active:bool = not horse.tied and following==(i==0)
+			var x := 44+i*232
+			var choice := btn(order,x,485,220,order_horse.bind(order,horse.get('key','')),active)
+			choice.name = 'Horse_'+order
+			choice.size.y = 58
+			choice.add_theme_font_size_override('font_size',23)
+			choice.disabled = horse.tied or ridden or not live.horse_ride.has_method('command')
+			if active: box(x+9,539,202,4,'ebc582')
 		var action := interact + '   Ride'
-		if live.horse_ride.get('mounted'): action = interact + '   Dismount'
+		if ridden: action = interact + '   Dismount to give orders.'
 		elif horse.tied: action = use + '   Use a lasso on the post to untie.'
 		elif not horse.saddled: action = use + '   Fit a saddle.'
-		label(action,44,554,22,SOFT)
+		label(action,44,558,21,SOFT)
 	if wolf.is_empty():
 		label('Wild wolves',564,335,26)
 		label('Hold a Bone and aim at a wild wolf.',564,379,22,SOFT)

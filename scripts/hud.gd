@@ -24,7 +24,10 @@ const DEBUG_UPDATE_EVERY := 6 # frames between debug text refreshes
 var world: WorldRoot = null
 var player = null             # CharacterBody3D with view_yaw/pitch (player.gd)
 var _label: Label = null
-var _top_label: Label = null   # M13i: top-centre compass + day/time (always visible)
+@onready var _compass := preload("res://scripts/compass_strip.gd").new()
+# Read once per frame. MiniMap processes after its parent and uses this same snapshot.
+var waypoints: Array[Dictionary] = []
+var tracked := ""
 var _mode_label: Label = null  # M13j: game-mode indicator (top-right; "CREATIVE" when on)
 var _mode_toast_t := 0.0       # seconds left on the toggle toast (0 = settled)
 var _creative_shown := false   # last creative state pushed from WorldRoot
@@ -93,32 +96,14 @@ func _ready() -> void:
 		root.add_child(bar)      # inventory panel is up — crosshair bled through
 	_label = Label.new()
 	_label.name = "DebugLabel"
-	_label.position = Vector2(14, 12)
+	_label.position = Vector2(14, STATUS_TOP + 56)
 	_label.add_theme_color_override("font_color", Color(1.0, 1.0, 0.85, 0.95))
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.visible = false
 	root.add_child(_label)
-	# M13i (Mike: "a simple compass and day/time at the very top middle of the
-	# HUD"): a top-centre strip — a scrolling cardinal compass bar over a
-	# "Day N  HH:MM" clock. Always visible (unlike the F3 debug _label).
-	_top_label = Label.new()
-	_top_label.name = "TopCompass"
-	_top_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_top_label.anchor_left = 0.5
-	_top_label.anchor_right = 0.5
-	_top_label.anchor_top = 0.0
-	_top_label.anchor_bottom = 0.0
-	_top_label.offset_left = -240.0
-	_top_label.offset_right = 240.0
-	_top_label.offset_top = 10.0
-	_top_label.offset_bottom = COMPASS_BOTTOM
-	_top_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_top_label.add_theme_color_override("font_color", Color(0.95, 0.96, 1.0, 0.95))
-	_top_label.add_theme_font_size_override("font_size", 18)
-	_top_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.75))
-	_top_label.add_theme_constant_override("shadow_offset_x", 1)
-	_top_label.add_theme_constant_override("shadow_offset_y", 1)
-	root.add_child(_top_label)
+	_compass.name = "TopCompass"
+	root.add_child(_compass)
+	_compass.layout(get_viewport().get_visible_rect().size.x, 0, COMPASS_BOTTOM)
 	# M13j (Mike 11-24: "I did not see any toggle or any notification that it
 	# was enabled or disabled"): G flips creative mode, which makes every block
 	# break on one click — but with no on-screen tell it looked like a bug. A
@@ -136,6 +121,7 @@ func _ready() -> void:
 	_mode_label.offset_top = 12.0
 	_mode_label.offset_bottom = 40.0
 	_mode_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	_mode_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_mode_label.add_theme_color_override("font_color", Color(1.0, 0.84, 0.25, 0.98))
 	_mode_label.add_theme_font_size_override("font_size", 17)
 	_mode_label.add_theme_color_override("font_shadow_color", Color(0, 0, 0, 0.8))
@@ -1251,18 +1237,32 @@ func hud_state() -> Dictionary:
 	}
 
 
-## M13i (Mike: "a simple compass and day/time at the very top middle of the
-## HUD"): refresh the top-centre strip every frame. Line 1 = a scrolling
-## cardinal compass (current heading bracketed); line 2 = "Day N  HH:MM".
+## Keep the original heading string in hud_state() for automated probes.
 func _update_top_hud() -> void:
-	if _top_label == null or world == null or player == null:
+	if world == null or player == null:
 		return
 	# total-minutes method (round, not truncate) so float drift can't show 14:23
 	# where 14:24 is meant. _time 0..1 -> 0..1440 minutes of the in-world day.
 	var total_min := int(round(world._time * 1440.0)) % 1440
 	var _hr: int = int(total_min / 60)
 	var _mn: int = total_min % 60
-	_top_label.text = _compass_text() + "\nDay %d   %02d:%02d" % [world._day, _hr, _mn]
+	var controls = world.get_node_or_null("TouchControls") if touch_ui else null
+	var menu_end: float = controls.zones.pause.end.x if controls else 0.0
+	var width := get_viewport().get_visible_rect().size.x
+	_compass.layout(width, menu_end, COMPASS_BOTTOM)
+	if _mode_label.visible:
+		var room := clampf(width - _compass.get_rect().end.x - 6, 60, 260)
+		_mode_label.offset_left = -room
+		var px := 12 if room < 120 else (14 if room < 240 else 17)
+		if _mode_label.get_theme_font_size("font_size") != px:
+			_mode_label.add_theme_font_size_override("font_size", px)
+	var p: Vector3 = player.global_position
+	var live = world._living
+	if live:
+		waypoints = live.wayfinder.markers(live)
+		tracked = live.wayfinder.tracked(live)
+	_compass.refresh(player.view_yaw, "Day %d   %02d:%02d" % [world._day, _hr, _mn],
+		Vector2(p.x, p.z), waypoints, tracked)
 
 
 ## M13j: push the live game-mode state from WorldRoot. toast=true flashes a

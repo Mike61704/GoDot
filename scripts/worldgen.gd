@@ -25,6 +25,9 @@ extends RefCounted
 ##                     idx = y + (x << 8) + (z << 16)
 ##                 i.e. each (x,z) column is 256 contiguous bytes.
 ##   "biomes"     : PackedByteArray indexed by x + z*256.
+##   "king_roads" : Array of PackedVector3Array, from gate/junction to north,
+##                  south, west and east seam respectively. World feet centers,
+##                  one per column. Empty/absent for pre-road regions.
 ##   "heightmap" : PackedByteArray, len 256*256, idx = x + z*256
 ##                 value = y of topmost NON-AIR block in the column, water and
 ##                 tree leaves included. Every column has a solid y=0 floor
@@ -465,13 +468,15 @@ func _generate(rx: int, rz: int) -> Dictionary:
 	# (Lighting.column_light), so no light array is stored here — zero gen cost,
 	# and dig/place need no re-propagation because the heightmap is the only
 	# state and it is already maintained by apply_edit_static.
-	return {
+	var rd := {
 		"seed": _seed, "rx": rx, "rz": rz,
 		"sites53": true, "old_mine": mine, "mine_generated": not mine.is_empty(),
 		"vault_version": 3,
 		"size": REGION_SIZE, "height": REGION_HEIGHT, "sea": SEA_LEVEL,
 		"blocks": blocks, "heightmap": hm, "biomes": biomes,
 	}
+	rd.king_roads = preload("res://scripts/king_roads.gd").new().build(self,rd,heights,town,wing)
+	return rd
 
 # Per 16x16 world column: attempts, chance %, min/max Y, min/max vein length.
 # Small rare veins run first. Only existing stone is replaced, never cave air,

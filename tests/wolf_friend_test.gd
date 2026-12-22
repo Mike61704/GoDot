@@ -199,19 +199,19 @@ func downtime(p:Vector3):
 		step(1,p)
 		var dist:=dog.position.distance_to(p)
 		farthest=maxf(farthest,dist)
-		if dist<2 and farthest>2.6: returned=true
+		if 4<=dist and dist<5.7 and farthest>6: returned=true
 		if body.get_node('Neck').rotation.z<-.45: sniff=true
 		if body.get_node('RearLeft').rotation.z>.6 and friend.profile(live).hp>0: resting=true
-	check(farthest>2.6 and farthest<4.5 and returned,'idle patrol stays local and returns')
+	check(farthest>6 and farthest<8 and returned,'idle patrol stays local and returns')
 	check(sniff and resting,'standing owner sees sniffing and rest')
 	for i in 220:
 		step(1,p)
-		if dog.position.distance_to(p)>2.6: break
+		if dog.position.distance_to(p)>6: break
 	var start:=dog.position
 	var moved:=p+p.direction_to(start)*-.12
 	w.player.velocity=Vector3.ZERO
 	step(1,moved)
-	check(start.distance_to(p)>2.6 and dog.position.distance_to(moved)<start.distance_to(moved),'feet displacement cancels patrol immediately')
+	check(start.distance_to(p)>6 and dog.position.distance_to(moved)<start.distance_to(moved),'feet displacement cancels patrol immediately')
 	print('WOLF_IDLE radius=',farthest,' sniff=',sniff,' rest=',resting,' return=',returned)
 
 func await_bite(p:Vector3)->bool:
@@ -219,6 +219,37 @@ func await_bite(p:Vector3)->bool:
 		step(1,p)
 		if friend.wolf.node.get_meta('snarl',0)>.35: return true
 	return false
+
+func approach_pack(p:Vector3):
+	# The longer follow gap must not turn opening the pack into a chase.
+	step(60,p)
+	var dog:Node3D=friend.wolf.node
+	var aim:=dog.position+Vector3.UP*.72
+	var approach:=p.direction_to(dog.position)
+	w.player.rotation.y=atan2(-approach.x,-approach.z)
+	check(dog.position.distance_to(p)>4.5,'start outside pack reach')
+	for i in 42:
+		p+=approach/15
+		w.player.position=p+Vector3.UP*.84
+		cam.look_at(aim)
+		live.clock+=1.0/60
+		friend.tick(live,p)
+	check(live.wolf_pack.can_access(live,p),'approach following Ash and reach pack')
+	w.player.rotation.y=0
+	cam.rotation=Vector3.ZERO
+
+func retreat(p:Vector3):
+	live.add_actor('runner','animal','deer',p+Vector3.RIGHT*14)
+	var runner:Dictionary=live.actors.runner
+	for i in 75:
+		step(1,p)
+		if friend.wolf.node.position.distance_to(p)>10: break
+	check(friend.wolf.node.position.distance_to(p)>10,'wolf leaves flank for distant prey')
+	for i in 36:
+		p.x-=.05
+		step(1,p)
+	check(runner.hp==runner.max_hp and friend.wolf.node.position.distance_to(p)<8,'walking away recalls before bite')
+	live.remove_actor('runner')
 
 func hunt(p:Vector3):
 	var dog:Node3D=friend.wolf.node
@@ -233,6 +264,9 @@ func hunt(p:Vector3):
 		check(dog.position==q and doe.hp==doe.max_hp,order+' keeps post instead of hunting')
 	for kind in ['dog','cow','horse','sheep','chicken','pig']:
 		live.add_actor(kind,'animal',kind,q+Vector3.LEFT*.8)
+	for flag in ['tamed','pet','owned','domestic','no_reward']:
+		live.add_actor(flag,'animal','rabbit',q+Vector3.BACK*.8)
+		live.actors[flag][flag]=true
 	check(friend.command(live,'Follow'),'follow from menu')
 	check(await_bite(p),'idle wolf stalks wild deer')
 	var moved:=p+Vector3.LEFT*.15
@@ -266,6 +300,14 @@ func hunt(p:Vector3):
 	check(not live.actors.has('doe') and hare.hp==hare.max_hp,'reload cannot farm the herd')
 	step(1000,moved)
 	check(hare.hp<=0 and live.xp==0 and friend.profile(live).xp==before,'rabbit hunt after rest, no XP')
+	live.add_actor('prowler','animal','coyote',friend.wolf.node.position+Vector3.RIGHT*1.2)
+	var predator:Dictionary=live.actors.prowler
+	predator.quarry='@player'
+	for i in 40:
+		live.clock+=.05
+		friend.tick(live,moved)
+	check(predator.hp<predator.max_hp,'defend against non-wolf predators')
+	if live.actors.has('prowler'): live.remove_actor('prowler')
 	print('WOLF_HUNT deer=',doe.hp,' rabbit=',hare.hp,' spoils=',spoils)
 
 func recall(p:Vector3):
@@ -295,12 +337,12 @@ func travel():
 			break
 	step(50,p)
 	var q:Vector3=friend.wolf.node.position
-	check(friend.wolf.node.visible and q.distance_to(p)<4 and live.clear_body(q,.36),'land on generated ground')
+	check(friend.wolf.node.visible and q.distance_to(p)<=8 and live.clear_body(q,.36),'land on generated ground')
 	check(live.floor_at(floori(q.x),roundi(q.y),floori(q.z),true)==q.y,'feet on solid ground')
 	live.save()
 	reload_live()
 	step(3,p)
-	check(friend.wolf.node.visible and friend.wolf.node.position.distance_to(p)<4,'reload generated region')
+	check(friend.wolf.node.visible and friend.wolf.node.position.distance_to(p)<=8,'reload generated region')
 	print('WOLF_TRAVEL ',p,' -> ',friend.wolf.node.position)
 
 func setup():
@@ -407,6 +449,8 @@ func run():
 	check(not friend.wolf.is_empty() and friend.wolf.node.visible and friend.wolf.node.position.x>=810,'recover blocked save')
 	w.blocked=false
 	downtime(far+Vector3.RIGHT*4)
+	approach_pack(far+Vector3.RIGHT*4)
+	retreat(far+Vector3.RIGHT*4)
 	hunt(far+Vector3.RIGHT*4)
 	recall(FEET)
 	travel()

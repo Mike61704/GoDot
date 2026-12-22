@@ -5,7 +5,97 @@ const Sim=preload('res://scripts/living_world.gd')
 const DT=1.0/60
 func _initialize(): run.call_deferred()
 
+var failures := 0
+
+func check(ok:bool,label:String):
+	if not ok:
+		failures+=1
+		print('FAIL ',label)
+
+class Pass extends Yard:
+	func get_block_world(x:int,y:int,z:int)->int:
+		if z<-85 and absi(x)>1 and y<4: return Blocks.Id.STONE
+		return super.get_block_world(x,y,z)
+
+func formation():
+	var w=Pass.new()
+	root.add_child(w)
+	w.add_child(w.player)
+	w.add_child(w._inventory)
+	var live=Sim.new()
+	w._living=live
+	w.add_child(live)
+	live.set_physics_process(false)
+	w.regions[Vector2i.ONE]={}
+	w.player.add_child(Camera3D.new())
+	live.next_scan=INF
+	live.predators.next_scan=INF
+	live.get_node('Status').hide()
+	w._inventory.set_creative(false)
+	var p:=Vector3(.5,0,.5)
+	w.player.position=p+Vector3.UP*.84
+	live.state.wolf_friend={source='den/test',feet=[-1.5,0,.5],order='Follow'}
+	live.state.conjuration={joined=true,level=3}
+	live.state.arcana={cohort=2,duration=3}
+	for form in live.conjure.FORMS:
+		live.mana=100
+		assert(live.conjure.choose(live,form) and live.conjure.cast(live))
+		for i in 130:
+			live._physics_process(DT)
+	var members:Array=live.aggro.defenders(live)
+	assert(members.size()==4)
+	for phase in ['idle','walk','sprint','rest','pass']:
+		var nearest:=INF
+		var farthest:=0.0
+		var spread:=INF
+		var in_lane:=0
+		for i in 360:
+			var speed:float = {'walk':5.0,'sprint':8.0,'pass':5.0}.get(phase,0.0)
+			p+=Vector3.FORWARD*speed*DT
+			w.player.position=p+Vector3.UP*.84
+			live._physics_process(DT)
+			if phase=='pass' and i<250: continue
+			for a in members:
+				var offset:Vector3=a.position-p
+				nearest=minf(nearest,offset.length())
+				farthest=maxf(farthest,offset.length())
+				if offset.z<0 and absf(offset.x)<1.25: in_lane+=1
+				for b in members:
+					if a!=b: spread=minf(spread,a.position.distance_to(b.position))
+		print('WAYFARERS ',phase,' near=',nearest,' far=',farthest,' spread=',spread,' in_lane=',in_lane)
+		if phase=='pass':
+			check(nearest>=2 and farthest<=8.5 and spread>1.1 and in_lane==0,'compress safely through three-wide passage')
+		else: check(nearest>=4 and farthest<=8 and spread>1.65 and in_lane==0,phase+' formation')
+		if phase=='idle' and DisplayServer.get_name()!='headless':
+			await portrait(w,p)
+	w.queue_free()
+	await process_frame
+	await process_frame
+
+func portrait(w,p:Vector3):
+	var sun:=DirectionalLight3D.new()
+	w.add_child(sun)
+	sun.rotation_degrees=Vector3(-55,30,0)
+	sun.shadow_enabled=true
+	var floor_mesh:=MeshInstance3D.new()
+	floor_mesh.mesh=PlaneMesh.new()
+	floor_mesh.scale=Vector3.ONE*14
+	floor_mesh.material_override=StandardMaterial3D.new()
+	floor_mesh.material_override.albedo_color=Color('747e52')
+	w.add_child(floor_mesh)
+	var cam:=Camera3D.new()
+	w.add_child(cam)
+	cam.position=p+Vector3(0,8,-7)
+	cam.fov=48
+	cam.make_current()
+	cam.look_at(p+Vector3.BACK*2.5)
+	for i in 2: await RenderingServer.frame_post_draw
+	var path:=ProjectSettings.globalize_path('user://wayfarers.png')
+	assert(root.get_texture().get_image().save_png(path)==OK)
+	print(path)
+
 func run():
+	await formation()
 	for wolf in [false,true]:
 		var w=Yard.new()
 		root.add_child(w)
@@ -69,10 +159,10 @@ func run():
 			live.wolf_friend.tick(live,p)
 			live.conjure.tick(live,p)
 		print('following gap=',ally.position.distance_to(p))
-		assert(ally.position.distance_to(p)<3.5)
+		check(ally.position.distance_to(p)>=4 and ally.position.distance_to(p)<=8,'follow at walking pace')
 		assert(distance>.6,'companions should roam after combat')
 		w.queue_free()
 		await process_frame
 		await process_frame
-	print('PARTY_FIELD_OK')
-	quit(0)
+	if not failures: print('PARTY_FIELD_OK')
+	quit(int(failures>0))

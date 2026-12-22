@@ -2,7 +2,7 @@ extends SceneTree
 ## Exercise a non-origin, signed region. Travel coordinates are never local.
 const Living = preload('res://scripts/living_world.gd')
 const Fixture = preload('res://tests/realms_test.gd').Fixture
-const CELL = Vector2i(-1,1)
+const CELL = Vector2i(-3,2)
 class Land extends Fixture:
 	func get_block_world(x:int,y:int,z:int) -> int:
 		var rd:Variant = regions.get(Vector2i(x>>8,z>>8))
@@ -25,45 +25,79 @@ func run():
 	var roads:Array = rd.get('king_roads',[])
 	var failed := roads.is_empty()
 	var crossed := false
-	for path in roads:
-		var p:Vector3 = path[path.size()>>1]
-		var starts := {}
-		var riding := false
-		var walking := false
-		var cap := 0
-		var moved := [0.0,0.0]
-		var nearest := INF
-		var planks := 0
+	for path:PackedVector3Array in roads:
+		var p := path[path.size()>>1]
+		# Visit a fresh time slot after eviction. A quiet slot is intentional.
+		for attempt in 8:
+			live.clock += 43
+			fleet.tick(live,p)
+			if not fleet.travelers.is_empty(): break
+		if fleet.travelers.is_empty():
+			print('FAIL no encounters near ',p)
+			failed = true
+			continue
+		var actor:Dictionary = fleet.travelers[0]
+		var start_time:float = live.clock
+		var start:Vector3 = actor.node.position
+		var moved := 0.0
 		for i in 300:
 			live.clock += .05
 			fleet.tick(live,p)
-			cap = maxi(cap,fleet.travelers.size())
-			for t in fleet.travelers:
-				var q:Vector3 = t.node.position
-				if w.get_block_world(floori(q.x),roundi(q.y)-1,floori(q.z))==Blocks.Id.PLANKS:
-					planks+=1
-					if not crossed and DisplayServer.get_name()!='headless':
-						live.get_node('Status').hide()
-						if not await photograph(w,rd,t): failed = true
-					crossed = true
-				if not starts.has(t.key): starts[t.key] = q
-				var length:float = starts[t.key].distance_to(q)
-				moved[int(t.mounted)] = maxf(moved[int(t.mounted)],length)
-				if q.distance_to(t.road[t.i])>4.2 or not live.clear_body(q,.26): failed = true
-				for other in fleet.travelers:
-					if t.node!=other.node: nearest = minf(nearest,q.distance_to(other.node.position))
-				riding = riding or t.mounted
-				walking = walking or not t.mounted
-		print('seed=',w._cfg_seed,' at ',p,' cap=',cap,' separation=',nearest,' walked/ridden=',moved,' deck samples=',planks)
-		if cap>4 or nearest<1.1 or not riding or not walking or moved.min()<8: failed = true
+			if fleet.travelers.is_empty(): break
+			var q:Vector3 = actor.node.position
+			moved = maxf(moved,start.distance_to(q))
+			if fleet.travelers.size()>1 or q.distance_to(actor.road[actor.i])>4.2 or not live.clear_body(q,.26): failed = true
+		print('seed=',w._cfg_seed,' start_s=',start_time,' at ',p,' ',actor.role,' from ',start,' moved=',moved)
+		if moved<8: failed = true
 		w.regions.clear()
 		fleet.tick(live,p)
 		if not fleet.travelers.is_empty(): failed = true
 		w.regions[CELL] = rd
+		var deck := []
+		for i in path.size():
+			if plank(w,path[i]): deck.append(i)
+		if deck.size()<8: continue
+		print('deck ',path[deck.front()],' to ',path[deck.back()])
+		for role in ['carriage','family','merchant','scout','knight']:
+			var dir := -1 if role in ['knight','family'] else 1
+			var from:int = deck.front()-7 if dir==1 else deck.back()+7
+			var to:int = deck.back()+6 if dir==1 else deck.front()-6
+			if not fleet._spawn(live,CELL,roads,path,from,dir,role,516):
+				print('FAIL spawn ',role)
+				failed = true
+				continue
+			var t:Dictionary = fleet.travelers[0]
+			var samples := 0
+			for j in 800:
+				live.clock += .05
+				fleet.tick(live,path[deck[deck.size()>>1]])
+				if fleet.travelers.is_empty() or (t.i-to)*dir>=0: break
+				var feet:Vector3 = t.node.position
+				if not plank(w,feet): continue
+				samples += 1
+				if not live.clear_body(feet,.27): failed = true
+				if samples<45: continue
+				for member in t.node.family:
+					if not plank(w,member.global_position): failed = true
+				if role=='carriage':
+					for wheel in t.node.coach.wheels:
+						if not plank(w,wheel.global_position-Vector3.UP*.46): failed = true
+					if not crossed and DisplayServer.get_name()!='headless':
+						live.get_node('Status').hide()
+						if not await photograph(w,rd,t): failed = true
+					crossed = true
+			print(role,' deck samples=',samples,' next=',t.i,' goal=',to,' last=',t.node.position)
+			if samples<45 or (t.i-to)*dir<0: failed = true
+			w.regions.clear()
+			fleet.tick(live,p)
+			w.regions[CELL] = rd
 	if not crossed: failed = true
 	w.free()
 	if not failed: print('ROAD_FOLK_GENERATED_OK')
 	quit(int(failed))
+
+func plank(w,q:Vector3) -> bool:
+	return w.get_block_world(floori(q.x),roundi(q.y)-1,floori(q.z))==Blocks.Id.PLANKS
 
 func photograph(w,rd:Dictionary,t:Dictionary) -> bool:
 	var feet:Vector3 = t.node.position
@@ -89,9 +123,8 @@ func photograph(w,rd:Dictionary,t:Dictionary) -> bool:
 	eye.environment.ambient_light_energy = .55
 	eye.environment.ambient_light_color = Color.WHITE
 	eye.fov = 55
-	eye.position = t.road[clampi(t.i+t.dir*5,0,t.road.size()-1)]+Vector3.UP*1.66
-	eye.position += t.node.basis.x*.85
-	eye.look_at(feet+Vector3.UP*(1.68 if t.mounted else .96))
+	eye.position = feet+t.node.basis.z*2.4+t.node.basis.x*5.4+Vector3.UP*3.8
+	eye.look_at(feet-t.node.basis.z*1.15+Vector3.UP*1.21)
 	for i in 6: await RenderingServer.frame_post_draw
 	var file := 'user://road_folk_generated.png'
 	print('bridge at ',feet,' ',ProjectSettings.globalize_path(file))

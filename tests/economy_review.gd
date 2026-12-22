@@ -58,6 +58,8 @@ func run() -> void:
 	assert(w.player.is_on_floor() and w.player.captured())
 	assert(live.label.visible and "Trade with Blacksmith" in live.label.text,live.label.text)
 	w._inventory.add(Blocks.Id.GOLD_ORE,10)
+	# Sell lists only owned goods. Keep a second eligible row to test selection.
+	w._inventory.add(308,1)
 	assert(w._inventory.count_of(Blocks.Id.GOLD_ORE)==10 and w._inventory.gold==0)
 	var event := InputEventKey.new()
 	event.keycode = KEY_F
@@ -81,6 +83,7 @@ func run() -> void:
 	assert(panel.quantity==10)
 	await click(panel,650,495)
 	assert(w._inventory.gold==250 and not w._inventory.has(Blocks.Id.GOLD_ORE))
+	assert(w._inventory.count_of(308)==1 and panel.selected!=Blocks.Id.GOLD_ORE)
 	assert(panel.feedback=="Sale complete" and panel.wear.trust==1)
 	await click(panel,120,104)
 	assert(panel.buy)

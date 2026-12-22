@@ -1,5 +1,6 @@
 extends RefCounted
 
+const Buyers = preload("res://scripts/buyers516.gd")
 var data:Dictionary = JSON.parse_string(FileAccess.get_file_as_string("res://data/economy.json"))
 
 func merchant(inv:PlayerInventory,key:String,role:String,day:int) -> Dictionary:
@@ -14,20 +15,63 @@ func merchant(inv:PlayerInventory,key:String,role:String,day:int) -> Dictionary:
 		if not shop.stock.has(code): shop.stock[code] = int(data.goods[code].stock)
 	return shop
 
+func _accepts(role:String,id:int) -> bool:
+	if not data.shops.has(role) or not Items.exists(id): return false
+	return data.shops[role].has(float(id)) or Buyers.accepts(role,id)
+
+func sale_ids(inv:PlayerInventory,role:String) -> Array:
+	var owned := {}
+	for slot in inv.snapshot_slots():
+		var id := int(slot.get("id",0))
+		if slot.get("count",0) > 0 and PlayerInventory._plain_stack(slot,id) and _accepts(role,id):
+			owned[id] = true
+	# Keep familiar stocked rows in shop order, then extras in pack order.
+	var ids := []
+	for code in data.shops.get(role,[]):
+		if owned.erase(int(code)): ids.append(int(code))
+	return ids + owned.keys()
+
+# Stock is fungible: it can't restore a named, worn or enchanted copy on buyback.
+# Keep such copies intact and never touch inv.equipped, even with a matching ID.
+func _take_plain(inv:PlayerInventory,id:int,count:int) -> bool:
+	var slots := inv.snapshot_slots()
+	for slot in slots:
+		if not PlayerInventory._plain_stack(slot,id): continue
+		var n := mini(count,int(slot.count))
+		slot.count -= n
+		if slot.count == 0: slot.clear()
+		count -= n
+		if count == 0:
+			inv.restore_slots(slots)
+			return true
+	return false
+
+func lot(id:int) -> int:
+	if data.goods.has(str(id)): return int(data.goods[str(id)].lot)
+	return Buyers.lot(id)
+
 func price(shop:Dictionary,id:int,buy:bool) -> int:
+	if not data.goods.has(str(id)):
+		return Buyers.payout(id) if not buy and Items.exists(id) else 0
 	var row:Dictionary = data.goods[str(id)]
 	if not buy: return int(row.sell)
 	var discount := mini(10,int(shop.trust)/3*5)
 	return maxi(1,ceili(float(row.buy)*(100-discount)/100.0))
 
 func trade(live,key:String,role:String,id:int,buy:bool,lots:int) -> String:
-	if lots<1 or lots>64 or not data.shops.has(role) or not data.shops[role].has(float(id)): return "Unavailable"
+	if lots<1 or lots>64 or not data.shops.has(role): return "Unavailable"
+	var stocked:bool = data.shops[role].has(float(id))
+	if buy and not stocked: return "Unavailable"
+	if not buy and not _accepts(role,id): return "Unavailable"
 	var inv:PlayerInventory = live.world._inventory
-	var shop := merchant(inv,key,role,live.world._day)
 	var code := str(id)
-	var count := lots*int(data.goods[code].lot)
+	var count := lots*lot(id)
+	var shop:Dictionary = inv.shops.get(key,{"trust":0})
 	var cost := lots*price(shop,id,buy)
-	if cost<=0: return "Unavailable"
+	if cost<=0 or count<=0: return "Unavailable"
+	if not buy and not _take_plain(inv,id,count):
+		return "Custom items are protected" if inv.has(id,count) else "Not enough items"
+	shop = merchant(inv,key,role,live.world._day)
 	if buy:
 		if id==0 and (lots!=1 or live.health>=live.max_health): return "No healing needed"
 		if lots>int(shop.stock[code]): return "Out of stock until tomorrow"
@@ -38,9 +82,8 @@ func trade(live,key:String,role:String,id:int,buy:bool,lots:int) -> String:
 		inv.gold -= cost
 		shop.stock[code] = int(shop.stock[code])-lots
 	else:
-		if id==0 or not inv.remove(id,count): return "Not enough items"
 		inv.gold += cost
-		shop.stock[code] = int(shop.stock[code])+lots
+		if stocked: shop.stock[code] = int(shop.stock[code])+lots
 	shop.trust = int(shop.trust)+1
 	inv.mark_dirty()
 	live.save()

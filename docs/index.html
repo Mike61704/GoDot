@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow,noarchive">
+<meta name="referrer" content="no-referrer">
+<title>The King’s Highway · VoxelCraft 5.16</title>
+<style>
+:root{--ink:#101e1e;--cream:#fff4dd;--gold:#efc681;--rule:#b8975c66;--paper:#f6efdf;--serif:Georgia,'Times New Roman',serif}
+*{box-sizing:border-box}
+body,h1,h2,h3,p,figure{margin:0}
+body{background:var(--ink);color:var(--cream);font:17px/1.56 'Segoe UI',Arial,sans-serif}
+.wrap{width:min(86%,1240px);margin:auto}
+a{color:inherit;text-decoration:none}
+a:hover,button:hover{color:var(--gold)}
+:focus-visible{outline:3px solid #de732c;outline-offset:5px}
+header,footer{background:#0c1819}
+header{border-bottom:1px solid var(--rule)}
+nav,.brand,footer .wrap,.actions,.viewer{display:flex;align-items:center}
+nav,footer .wrap,.viewer{justify-content:space-between}
+nav{gap:clamp(18px,3.5vw,56px);height:78px;font-size:15px}
+nav a,footer a{display:flex;min-height:44px;align-items:center}
+.brand{font:small-caps bold 28px/1 var(--serif);gap:11px;letter-spacing:.045em;margin-right:auto}
+.brand svg{width:38px;color:var(--gold)}
+.install{padding:0 22px;color:var(--gold);border:1px solid var(--rule)}
+.install:hover{border-color:var(--gold)}
+.hero{position:relative;isolation:isolate;background:#0f1e1d;border-bottom:2px solid #b78d50}
+.scene{display:block;position:absolute;inset:0 0 0 29%;z-index:-1;cursor:zoom-in}
+.scene img,.photos img{width:100%;height:100%;display:block;object-fit:cover}
+.scene:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,#0f1e1d,rgba(15,30,29,.88) 10%,transparent 40%),linear-gradient(0deg,#071410ad,transparent 27%)}
+.hero .wrap{pointer-events:none}
+.copy{padding:clamp(60px,6vw,100px) 0 clamp(76px,7vw,120px);width:48%;pointer-events:none}
+.copy a{pointer-events:auto}
+.label,.button{font:bold 12px/1.4 'Segoe UI',Arial,sans-serif;letter-spacing:.18em;text-transform:uppercase;color:var(--gold)}
+.label{display:flex;align-items:center;gap:14px}
+.label:before{content:'';width:38px;height:1px;background:currentColor}
+h1,h2,h3{font:normal clamp(36px,4vw,64px)/1.1 var(--serif);letter-spacing:-.035em;text-wrap:balance}
+h1{font-size:clamp(70px,7.6vw,122px);line-height:.96;margin:26px 0;letter-spacing:-.038em}
+h1 em{display:block;color:var(--gold)}
+.lead{font:clamp(18px,1.55vw,24px)/1.48 var(--serif);max-width:21em;text-wrap:pretty}
+.actions{margin-top:34px;gap:26px;flex-wrap:wrap}
+.button{background:var(--gold);color:#162120;padding:17px 24px;letter-spacing:.1em;display:inline-flex;gap:22px;align-items:center;min-height:50px;box-shadow:inset 0 0 0 3px var(--gold),inset 0 0 0 4px #69451e80}
+.button:hover{background:#ffde9e;color:#12221f}
+.button span{font:22px/16px var(--serif)}
+.link{display:inline-flex;align-items:center;min-height:44px;text-decoration:underline;text-underline-offset:6px;text-decoration-color:#eec587a6;font-size:16px}
+.scene small{position:absolute;right:9%;bottom:24px;z-index:1;font:italic 17px var(--serif);text-shadow:0 2px 4px #000;color:white}
+.scene small:after,.photos a:after{content:'⤢';font:20px Arial;margin-left:13px}
+.paper{background:var(--paper);color:#1c302c}
+section:not(.hero){padding:clamp(52px,6vw,94px) 0}
+.paper .label{color:#83501c}
+h2{margin:12px 0 30px}
+.photos{display:grid;grid-template-columns:repeat(6,1fr);gap:32px 24px}
+figure{grid-column:span 2}
+figure:nth-child(-n+2){grid-column:span 3}
+.photos a{display:block;aspect-ratio:16/9;cursor:zoom-in;position:relative;overflow:hidden;background:#273631}
+.photos a:after{position:absolute;bottom:12px;right:12px;display:grid;place-items:center;width:36px;height:36px;background:#071916db;color:var(--cream);border:1px solid #ecd2a181}
+.photos a:hover:after{background:var(--gold);color:var(--ink)}
+figcaption{font:normal 24px/1.2 var(--serif);margin-top:15px}
+figcaption span{color:#815c28;margin-right:12px;font:italic 16px var(--serif)}
+figure p{font:16px/1.48 "Segoe UI",Arial,sans-serif;margin-top:8px;color:#455049;text-wrap:pretty}
+.modes,.split{display:grid;grid-template-columns:1fr 1fr;gap:7%}
+.modes{border-top:1px solid var(--rule);padding-top:40px;margin-top:46px}
+h3{font-size:32px;margin-bottom:12px}
+.split{grid-template-columns:35% 1fr}
+.split p{max-width:38em}
+#controls p,footer{color:#cccec4}
+table{border-collapse:collapse;width:100%;text-align:left;font-size:16px}
+th,td{padding:14px 6px;border-bottom:1px solid var(--rule)}
+td{font-weight:600;color:var(--gold)}
+tbody th{font:normal 18px var(--serif)}
+thead th{font-size:12px;text-transform:uppercase;letter-spacing:.09em;color:#cdcec5}
+.note{margin-top:21px;font-size:15px}
+#install{background:#192d2b;border-top:1px solid var(--rule)}
+#install .button{margin-top:26px}
+.platform{border-bottom:1px solid var(--rule);padding:22px 0}
+.platform:first-child{padding-top:0}
+.platform h3{font-size:25px;color:var(--gold);margin-bottom:7px}
+footer{font:16px var(--serif)}
+footer .wrap{padding:22px 0;gap:12px}
+dialog{padding:0;background:var(--ink);border:1px solid var(--rule);color:var(--cream);width:fit-content;max-width:96vw;max-height:96dvh}
+dialog::backdrop{background:#050e0df2}
+body:has(dialog[open]){overflow:hidden}
+dialog img{display:block;max-width:95vw;max-height:calc(94dvh - 76px);margin:auto}
+.viewer{padding:7px;gap:6px;font:18px var(--serif)}
+.viewer span{flex:1;text-align:center}
+button{background:none;color:inherit;font:24px var(--serif);border:1px solid var(--rule);width:46px;height:46px;cursor:pointer}
+@media(min-width:1800px){.scene{left:calc(50% - 380px);width:1280px}.scene:before{content:"";position:absolute;inset:0;background:linear-gradient(270deg,#0f1e1d,transparent 15%)}}
+@media(min-width:761px) and (max-width:1000px){.scene img{object-position:31% center}.copy{padding-block:48px 62px}.actions .button{padding-inline:17px}.actions .link{font-size:15px}}
+@media(max-width:1000px){.wrap{width:90%}.split{grid-template-columns:1fr;gap:32px}.copy{width:52%}.scene:after{background:linear-gradient(90deg,#0f1e1d 1%,#0f1e1de8 14%,transparent 50%),linear-gradient(0deg,#071410ad,transparent 27%)}.lead{max-width:18em}.actions{gap:16px}.photos{gap:28px 16px}}
+@media(max-width:760px){
+ nav{height:64px;gap:16px;font-size:14px}.brand{font-size:22px;gap:6px}.brand svg{width:30px}.install{padding:0 10px}nav .world{display:none}
+ .scene{position:relative;inset:auto;aspect-ratio:1.88;z-index:0}.scene:after{background:linear-gradient(0deg,#0f1e1d,transparent 24%)}.scene small{right:5%;bottom:16px;font-size:15px}
+ .copy{width:100%;padding:14px 0 45px}.label{font-size:11px}h1{font-size:clamp(57px,15.8vw,85px);margin:18px 0;line-height:.99}.lead{max-width:26em;font-size:19px}.actions{margin-top:21px;gap:20px}.button{padding:16px;gap:14px}.link{font-size:15px}
+ .photos,.modes{grid-template-columns:1fr;gap:30px}figure,figure:nth-child(-n+2){grid-column:auto}.modes{padding-top:28px;margin-top:32px}h2{margin:10px 0 24px}table{font-size:14px}th,td{padding:12px 3px}thead th{font-size:10px;letter-spacing:.02em}tbody th{font-size:16px}footer{font-size:14px}.viewer{font-size:15px}
+}
+@media(max-width:380px){nav{gap:9px}.brand{font-size:19px}.brand svg{width:24px}.actions{gap:10px}.link{font-size:14px}table{font-size:13px}tbody th{font-size:14px}}
+</style>
+</head>
+<body id="top">
+<header>
+<nav class="wrap" aria-label="Main">
+<a class="brand" href="#top"><svg viewBox="0 0 40 46" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M3 5L20 2l17 3v18q-1 12-17 21Q4 35 3 23Z"/><path fill="currentColor" stroke="none" d="M8 12l7 6 5-10 5 10 7-6-3 12H11zm3 14h18v2H11zm9 4 3 3-3 4-3-4z"/></svg>VoxelCraft</a>
+<a class="world" href="#world">The world</a><a href="#controls">Controls</a><a class="install" href="#install">Install</a>
+</nav>
+</header>
+<main>
+<section class="hero">
+<a class="scene" href="gallery/coach.jpg" data-title="The river crossing"><img src="gallery/coach.jpg" alt="A driver guides a horse-drawn coach across a timber bridge below sandstone cliffs."><small>The river crossing</small></a>
+<div class="wrap"><div class="copy">
+<p class="label">Private playtest · 5.16</p>
+<h1>The King’s <em>Highway</em></h1>
+<p class="lead">Ride between castle towns, trade what you’ve made and build a home beside the road in this medieval voxel sandbox.</p>
+<div class="actions"><a class="button" href="#install">Get the playtest <span aria-hidden="true">↓</span></a><a class="link" href="#world">Explore the world</a></div>
+</div></div>
+</section>
+<section class="paper" id="world">
+<div class="wrap">
+<p class="label">Field guide · In-game views</p>
+<h2>Along the king’s road</h2>
+<div class="photos">
+<figure><a href="gallery/village.jpg" data-title="The village green"><img src="gallery/village.jpg" alt="Villagers beside a planted garden and timber-framed cottages."></a>
+<figcaption><span>01</span>The village green<p>Bring spare tools to the blacksmith or sell an emerald at the Apothecary. A shop can buy goods it doesn’t stock.</p></figcaption></figure>
+<figure><a href="gallery/bridge.jpg" data-title="The forest bridge"><img src="gallery/bridge.jpg" alt="A saddled horse on a long wooden bridge between misty forests."></a>
+<figcaption><span>02</span>The forest bridge<p>Follow the signposts on horseback. You’ll share the highway with merchants, families and the occasional passing coach.</p></figcaption></figure>
+<figure><a href="gallery/wayhouse.jpg" data-title="The wayhouse"><img src="gallery/wayhouse.jpg" alt="A lantern glows by a wayside cottage surrounded by wildflowers."></a>
+<figcaption><span>03</span>The wayhouse<p>Watch for a lantern beside the road. Walk up to a wayhouse to mark it on your map.</p></figcaption></figure>
+<figure><a href="gallery/great-hall.jpg" data-title="The great hall"><img src="gallery/great-hall.jpg" alt="Red stag banners hang above long tables and a throne in a castle hall."></a>
+<figcaption><span>04</span>The great hall<p>Step inside the keep for a closer look at the trestle tables, woven rugs and stag banners.</p></figcaption></figure>
+<figure><a href="gallery/equipment.jpg" data-title="Equipment"><img src="gallery/equipment.jpg" alt="The Character panel shows an armored adventurer, equipped gear and a pack of weapons."></a>
+<figcaption><span>05</span>Before the next ride<p>Open Character to equip a shield, spend attribute points or give your wolf orders under Companions.</p></figcaption></figure>
+</div>
+<div class="modes">
+<div><h3>Survival</h3><p>Gather timber and stone, make charcoal and smelt ore in a Bloomery. Take your ingots to the anvil to forge better tools.</p></div>
+<div><h3>Creative</h3><p>Press <strong>G</strong> to switch modes and <strong>E</strong> to open the Creative catalog. Try different roofs, stairs and trim without using up blocks.</p></div>
+</div></div>
+</section>
+<section id="controls"><div class="wrap split">
+<div><p class="label">Default controls</p><h2>At the reins</h2><p>Use <strong>Interact</strong> to talk, trade or mount and dismount. To saddle a horse, select the saddle, aim at the horse and choose <strong>Use</strong>.</p></div>
+<div>
+<table aria-label="Default controls by input device">
+<thead><tr><th>Action</th><th>PC</th><th>Gamepad</th><th>Touch</th></tr></thead>
+<tbody>
+<tr><th scope="row">Interact</th><td>F</td><td>X</td><td>Interact</td></tr>
+<tr><th scope="row">Use item</th><td>Right-click</td><td>LT</td><td>Use / Place</td></tr>
+<tr><th scope="row">Inventory</th><td>E</td><td>Y</td><td>Bag</td></tr>
+<tr><th scope="row">Map</th><td>M</td><td>D-pad ↑</td><td>Map</td></tr>
+<tr><th scope="row">Grimoire</th><td>P</td><td>Hold D-pad ↓</td><td>Magic</td></tr>
+</tbody>
+</table>
+<p class="note">To conjure a spirit, press <strong>V</strong> or tap D-pad Down. Change keyboard shortcuts in <strong>Settings → Key bindings &amp; Magic</strong>.</p>
+</div></div></section>
+<section id="install"><div class="wrap split">
+<div><p class="label">Private playtest · 5.16</p><h2>Install &amp; play</h2><p>Downloads require internet and access to the private repository. Sign in to GitHub and choose your build under Assets.</p><a class="button" href="https://github.com/Mike61704/GoDot/releases/tag/v5.16.0-playtest">Get version 5.16 <span aria-hidden="true">↗</span></a></div>
+<div>
+<div class="platform"><h3>Windows x64</h3><p>On an Intel or AMD PC, download the Windows x64 ZIP. Choose <strong>Extract All</strong>, then run the game EXE from the extracted folder. Keep the files together.</p></div>
+<div class="platform"><h3>Surface · Windows ARM64</h3><p>For an Arm-based Surface, choose the Windows ARM64 ZIP. Extract the entire archive and run the game EXE. Intel Surface models use x64 instead.</p></div>
+<div class="platform"><h3>Android ARM64</h3><p>Download the ARM64 APK and open it from Downloads. If prompted, allow installs from that app only for this installation, then turn the permission back off.</p></div>
+<p class="note">Choose <strong>Single Player</strong> and start a fresh world to see the new roads. Back up existing worlds before testing. On Android, update in place rather than uninstalling.</p>
+</div></div></section>
+</main>
+<footer><div class="wrap"><span>VoxelCraft &nbsp; / &nbsp; The King’s Highway</span><a href="#top">Back to top ↑</a></div></footer>
+<dialog aria-label="In-game screenshots">
+<img alt=""><div class="viewer"><button aria-label="Previous screenshot">←</button><span aria-live="polite"></span><button aria-label="Next screenshot">→</button><button aria-label="Close gallery" autofocus>×</button></div>
+</dialog>
+<script>
+const photos = [...document.querySelectorAll('[data-title]')];
+const viewer = document.querySelector('dialog');
+const image = viewer.querySelector('img');
+const [prev, next, closeGallery] = viewer.querySelectorAll('button');
+let index = 0;
+function show(i) {
+  index = (i + photos.length) % photos.length;
+  const source = photos[index];
+  image.src = source.href;
+  image.alt = source.querySelector('img').alt;
+  viewer.querySelector('span').textContent = source.dataset.title;
+}
+photos.forEach((link, i) => link.addEventListener('click', event => {
+  if (!viewer.showModal || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+  event.preventDefault();
+  show(i);
+  viewer.showModal();
+}));
+prev.onclick = () => show(index - 1);
+next.onclick = () => show(index + 1);
+closeGallery.onclick = () => viewer.close();
+viewer.onkeydown = event => {
+  if (event.key === 'ArrowRight') show(index + 1);
+  if (event.key === 'ArrowLeft') show(index - 1);
+};
+viewer.onclick = event => { if (event.target === viewer) viewer.close(); };
+</script>
+</body>
+</html>

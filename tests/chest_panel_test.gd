@@ -136,5 +136,24 @@ func run():
 		await process_frame
 		assert(hud._station and hud._station.card.has_node("SetHome") == (id in [615,945]),str(id))
 		key(KEY_ESCAPE)
+	await process_frame
+	inv.set_creative(false)
+	live.decor.records.a[0]=507
+	for id in [577,565]:
+		inv.add(id,5)
+		hud.open_chest(live,"a")
+		await process_frame
+		panel=hud._station
+		var slot:Control=panel.card.get_node("Bag3")
+		var dest:Control=panel.card.get_node("Chest23")
+		mouse(center(slot),true)
+		mouse(center(dest),false)
+		assert(Store.slots(live,"a")[23]=={"id":id,"count":5})
+		inv.add(id,2)
+		quick(dest)
+		assert(inv.snapshot_slots()[3]=={"id":id,"count":7} and Store.slots(live,"a")[23].is_empty())
+		key(KEY_ESCAPE)
+		await process_frame
+		inv.remove(id,7)
 	print("CHEST_PANEL_OK")
 	quit()

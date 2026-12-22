@@ -2,12 +2,14 @@ extends SceneTree
 
 const Living = preload('res://scripts/living_world.gd')
 class Guest extends CharacterBody3D:
+	var touch_mode := false
 	var inventory_open := false
 	func release_capture(): pass
 	func resume_capture(): pass
 
 class World extends 'res://tests/settlement_variety.gd'.RegionWorld:
 	var _lmb_held := false
+	func _cancel_world_input(): _lmb_held = false
 	var _cols := {}
 	var hud := GameHUD.new()
 	func _exit_tree(): hud.free()
@@ -80,7 +82,7 @@ func check_site(cell:Vector2i) -> bool:
 			print(cell,' ',roundi(w._time*1440),' ',hint)
 			if ('Trade with' in hint) != (step in [4000,7990]): return false
 		if step == 4100:
-			w.player.position = merchant.node.position+Vector3.BACK
+			w.player.position = merchant.node.position+Vector3.BACK+Vector3.UP*.85
 		if step == 4130:
 			if (city or cell == Vector2i.ZERO) and DisplayServer.get_name() != 'headless': await render(merchant,city)
 			if merchant.get('shop_action') != 'serve': return false
@@ -96,7 +98,8 @@ func check_site(cell:Vector2i) -> bool:
 					return false
 				for y in 3: WorldGen.set_block(rd,wall.x,wall.y+y,wall.z,prior[y])
 			w._inventory.gold = 200
-			live.interact(w.player.position,true)
+			# Use the same capsule center to feet conversion as the Interact binding.
+			live.interact(w.player.global_position-Vector3.UP*.85,true)
 			var panel = live.get_child(-1)
 			if not panel is Living.Market: return false
 			panel.choose(Blocks.Id.GLASS,true)

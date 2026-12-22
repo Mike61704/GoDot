@@ -25,6 +25,10 @@ var conjure=preload("res://scripts/conjure.gd").new()
 var arcana=preload("res://scripts/arcana.gd").new()
 var bound_magic=preload("res://scripts/bound_magic.gd").new()
 var school_magic=preload("res://scripts/school_magic.gd").new()
+var highway_stairs=preload("res://scripts/highway_stairs.gd").new()
+var highway_signs=preload("res://scripts/highway_signs.gd").new()
+var wayside_huts=preload("res://scripts/wayside_huts.gd").new()
+var highway_stops=preload("res://scripts/highway_stops.gd").new()
 var road_folk=preload("res://scripts/road_folk.gd").new()
 var aggro=road_folk
 var mage_hall=preload("res://scripts/mage_hall.gd").new()
@@ -335,7 +339,7 @@ func floor_at(x:int,y:int,z:int,step:bool) -> int:
 
 func clear_body(q:Vector3,r:float) -> bool:
 	if vaults.blocks(q,r): return false
-	if decor and (not decor.pieces.is_empty() or not wood_witch.active.is_empty()):
+	if decor and (not decor.pieces.is_empty() or not wood_witch.active.is_empty() or not wayside_huts.active.is_empty() or not highway_stops.active.is_empty()):
 		var probe:=PhysicsShapeQueryParameters3D.new()
 		probe.shape=BoxShape3D.new()
 		probe.shape.size=Vector3(r*2,1.55,r*2)
@@ -709,7 +713,7 @@ func unobstructed(start:Vector3,end:Vector3) -> bool:
 	for i in range(1,steps+1):
 		var c := Vector3i(start.lerp(end,float(i)/steps).floor())
 		if Blocks.is_solid(world.get_block_world(c.x,c.y,c.z)): return false
-	if not homes.is_empty() or not decor.pieces.is_empty() or not vaults.active.is_empty() or not wood_witch.active.is_empty():
+	if not homes.is_empty() or not decor.pieces.is_empty() or not vaults.active.is_empty() or not wood_witch.active.is_empty() or not wayside_huts.active.is_empty() or not highway_stops.active.is_empty():
 		var ray := PhysicsRayQueryParameters3D.create(start,end)
 		ray.exclude=[world.player.get_rid()]
 		return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
@@ -911,6 +915,8 @@ func interact(p:Vector3,use:bool) -> String:
 			return OS.get_keycode_string(Bindings.key("interact"))+"   "+("Close" if door.manual else "Open")+" oak door"
 	var bed_hint:=Beds.hint(self,use)
 	if bed_hint!='': return bed_hint
+	var offer:=_road_offer(use)
+	if offer!='': return offer
 	var best := 3.3
 	var chosen := {}
 	for a in actors.values():
@@ -925,7 +931,8 @@ func interact(p:Vector3,use:bool) -> String:
 			chosen = a
 	if chosen.is_empty(): return ""
 	var key:String = chosen.key
-	var bind := OS.get_keycode_string(Bindings.key("interact"))
+	var touch:bool=world is WorldRoot and world.player.touch_mode
+	var bind := "Interact" if touch else OS.get_keycode_string(Bindings.key("interact"))
 	var inv:PlayerInventory = world._inventory
 	if chosen.group=="loot":
 		if actors.has(key.trim_suffix("loot")+"warden"): return "Defeat the crypt warden"
@@ -970,7 +977,39 @@ func interact(p:Vector3,use:bool) -> String:
 		Audio.emit(field,'voice.'+chosen.kind+'.greet',voice_pos,10)
 		panel.tree_exiting.connect(func():
 			if field.is_inside_tree():Audio.emit(field,'voice.'+chosen.kind+'.farewell',voice_pos,14))
-	return bind+"   Trade with "+title+"    Shift+"+bind+"   Talk"
+	return bind+"   Trade with "+title+("" if touch else "    Shift+"+bind+"   Talk")
+
+# Revalidate the actual traveler, not just the common caravan ledger.
+func _road_reachable(node) -> bool:
+	if not is_instance_valid(node) or not node.is_inside_tree() or not node.is_visible_in_tree(): return false
+	if not road_folk.merchants().any(func(t): return t.node==node and t.get('target','')==''): return false
+	var cam:Camera3D=world.player.get_node_or_null('Camera3D')
+	if not cam or (world.player.global_position-Vector3.UP*.85).distance_to(node.global_position)>3.3: return false
+	return unobstructed(cam.global_position,node.global_position+Vector3.UP*1.18)
+
+func _road_offer(use:bool) -> String:
+	if not world is WorldRoot or get_tree().paused: return ''
+	var cam:Camera3D=world.player.get_node_or_null('Camera3D')
+	if not cam: return ''
+	var choice:Node3D
+	var best:=.87
+	for t in road_folk.merchants():
+		var torso:Vector3=t.node.global_position+Vector3.UP*1.18
+		var facing:float=-cam.global_basis.z.dot(cam.global_position.direction_to(torso))
+		if facing>best and _road_reachable(t.node):
+			best=facing
+			choice=t.node
+	if not choice: return ''
+	if use:
+		var panel:=Market.new()
+		add_child(panel)
+		panel.show_shop(self,{kind='merchant',key='road_market',road_check=_road_reachable.bind(choice)})
+		var at:=choice.global_position+Vector3.UP
+		Audio.emit(field,'voice.merchant.greet',at,10)
+		panel.tree_exiting.connect(func():
+			if field.is_inside_tree(): Audio.emit(field,'voice.merchant.farewell',at,14))
+	var action:='Interact' if world.player.touch_mode else OS.get_keycode_string(Bindings.key('interact'))
+	return action+'   Trade with travelling merchant'
 
 func open_character() -> void:
 	if has_node("CharacterSheet") or get_tree().paused: return
@@ -1324,6 +1363,10 @@ func _physics_process(dt:float) -> void:
 	horse_ride.tick(self,p)
 	deep_caves.tick(self,p)
 	wood_witch.tick(self,p)
+	if world is WorldRoot: highway_stairs.tick(self,p)
+	highway_signs.tick(self,p)
+	wayside_huts.tick(self,p)
+	highway_stops.tick(self,p)
 	road_folk.tick(self,p)
 	predators.tick(self,p)
 	castle_stable.tick(self,p)

@@ -129,6 +129,9 @@ func _sync_shelter() -> void:
 	# HouseKit attaches static roof batches directly to the streamed home.
 	# Index each tile, never the whole building's enclosing box.
 	var homes: Array = live.homes.values()
+	# Streamed wayhouses shelter travellers without counting as towns.
+	if 'wayside_huts' in live and live.wayside_huts:
+		for site in live.wayside_huts.active.values(): homes.append(site.house)
 	if homes == _homes: return
 	_homes = homes
 	_villages.clear()

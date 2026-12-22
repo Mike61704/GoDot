@@ -4,12 +4,14 @@ const Realms = preload("res://tests/realms_test.gd")
 const KEY = "(0, 0)/"
 
 class Guest extends CharacterBody3D:
+	var touch_mode := false
 	var inventory_open := false
 	func release_capture(): pass
 	func resume_capture(): pass
 
 class World extends Realms.Fixture:
 	var _lmb_held := false
+	func _cancel_world_input(): _lmb_held = false
 	var blocked := Vector3i.ZERO
 	func get_block_world(x:int,y:int,z:int) -> int:
 		if Vector3i(x,y,z)==blocked: return Blocks.Id.STONE

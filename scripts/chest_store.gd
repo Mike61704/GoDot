@@ -43,7 +43,7 @@ static func store(inv:PlayerInventory,key:String,chest:Array)->void:
 	inv.mark_dirty()
 
 static func _matches(stack:Dictionary,into:Dictionary)->bool:
-	return stack.size()==2 and into.size()==2 and into.id==stack.id
+	return PlayerInventory.can_merge(stack,into)
 
 static func _merge(stack:Dictionary,into:Dictionary)->void:
 	var moved:=mini(_room(into),int(stack.count))
@@ -52,7 +52,9 @@ static func _merge(stack:Dictionary,into:Dictionary)->void:
 	if stack.count==0: stack.clear()
 
 static func _stack_limit(stack:Dictionary)->int:
-	return mini(MAXIMUM,Items.stack_size(stack.id))
+	# Ordinary pickups already stack to MAX_STACK in the bag. A trip through
+	# storage must not split a valid stack according to older item definitions.
+	return MAXIMUM if stack.size()==2 else mini(MAXIMUM,Items.stack_size(stack.id))
 
 static func _room(stack:Dictionary)->int:
 	return maxi(0,_stack_limit(stack)-int(stack.count))

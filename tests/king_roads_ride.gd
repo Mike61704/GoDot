@@ -14,8 +14,14 @@ func run():
 	for cell:Vector2i in [Vector2i.ZERO,Vector2i.DOWN]:
 		w.regions[cell] = WorldGen.generate_region(w._cfg_seed,cell.x,cell.y)
 	WorldRoot.worlds_ref = w.regions
-	var route:PackedVector3Array = w.regions[Vector2i.ZERO].king_roads[1].duplicate()
-	var onward:PackedVector3Array = w.regions[Vector2i.DOWN].king_roads[0].duplicate()
+	var route := PackedVector3Array()
+	var onward := PackedVector3Array()
+	for arm in w.regions[Vector2i.ZERO].king_roads:
+		if arm[-1].z==255.5: route = arm.duplicate()
+	for arm in w.regions[Vector2i.DOWN].king_roads:
+		if arm[-1].z==256.5: onward = arm.duplicate()
+	assert(not route.is_empty() and not onward.is_empty())
+	assert(route[-1]+Vector3.BACK==onward[-1])
 	onward.reverse()
 	route.append_array(onward)
 	var start := route[0]
@@ -101,7 +107,7 @@ func run():
 		Input.action_release("move_forward")
 		for tick in 20: ride.drive(w.player,1.0/60)
 		print("leg=",leg," from=",route[0]," to=",route[-1]," actual=",horse.position," river=",river-wet)
-		assert(crossed>before and river>wet and horse.position.distance_to(route[-1])<1.5)
+		assert(crossed==before+1 and river-wet>=3 and horse.position.distance_to(route[-1])<1.5)
 		route.reverse()
 	print("KING_ROADS_RIDE_OK points=",route.size()," seams=",crossed," planks=",planks," river=",river)
 	WorldRoot.worlds_ref = {}
@@ -130,10 +136,10 @@ func capture(route:PackedVector3Array,focus:int):
 	sun.shadow_enabled = true
 	root.add_child(sun)
 	for id in ["side","rider"]:
-		var focus_point := route[focus+4]
-		camera.position = focus_point+Vector3(13,6,-9) if id=="side" else w.player.camera().global_position
+		var focus_point := route[focus+10]
+		camera.position = focus_point+Vector3(-16,8,-11) if id=="side" else w.player.camera().global_position
 		camera.look_at(focus_point if id=="side" else route[focus+8])
 		for i in 6: await RenderingServer.frame_post_draw
-		var path := ProjectSettings.globalize_path("user://king_roads_"+id+".png")
+		var path := ProjectSettings.globalize_path("user://king_roads_516_"+id+".png")
 		assert(root.get_texture().get_image().save_png(path)==OK)
 		print("KING_ROADS_VIEW ",path," eye=",camera.position," aim=",focus_point if id=="side" else route[focus+8])

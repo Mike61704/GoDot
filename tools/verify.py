@@ -13,6 +13,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "work" / "quality"
 ROUTES = {
+    "highway": ("king_roads_options:KING_ROADS_OPTIONS_OK storage_stacks516:STORAGE_STACKS_OK highway_stops:HIGHWAY_STOPS_OK highway_market:HIGHWAY_MARKET_OK buyers516_test:BUYERS516_DISK_OK "
+                "buyers516_catalog:BUYERS516_LOOT_OK buyers516_balance:BUYERS516_BALANCE_OK market516:MARKET516_OK party_wander:PARTY_WANDER_OK "
+                "highway_signs_test:HIGHWAY_SIGNS_OK highway_signs_generated:HIGHWAY_SIGNS_GENERATED_OK "
+                "highway_stairs_test:HIGHWAY_STAIRS_OK highway_stairs_travel:HIGHWAY_STAIRS_TRAVEL_OK "
+                "wayside_huts_test:WAYSIDE_HUTS_SURVEY_OK wayside_huts_walk:WAYSIDE_HUTS_WALK_OK", "economy_review"),
     "wayfarers": ("wayfinder:WAYFINDER_OK travel_atlas_test:TRAVEL_ATLAS_OK travel_atlas_stream:TRAVEL_ATLAS_STREAM_OK "
                   "king_roads_test:KING_ROADS_OK king_roads_survey:KING_ROADS_SURVEY_OK king_roads_ride:KING_ROADS_RIDE_OK "
                   "road_folk_test:ROAD_FOLK_OK road_folk_generated:ROAD_FOLK_GENERATED_OK compass_wayfarers:COMPASS_WAYFARERS_OK "
@@ -132,7 +137,7 @@ def run(exe, project, report, name, marker="", visual=False, silent=False):
     if name == "import":
         cmd.append("--import")
     else:
-        cmd += ["--max-fps" if name in ("party_sheet_live", "wayfinder_pad", "world_map_wayfarers", "road_folk_test", "road_folk_generated", "wolf_pack_input", "wolf_pack_loot", "arcana_bindings", "bound_magic_test", "school_magic_test", "grimoire_test", "grimoire_live", "wolf_orders", "arcana_live", "pad_gameplay", "pad_menu", "mage_hall_voice", "mage_hall_test", "save_names_test", "save_names_guard", "guild_shop_test", "party_sheet_test", "conjure_test", "wolf_friend_test", "wolf_friend_input", "rpg_audio", "rest513", "drink512", "deep_caves_test", "wood_witch_test", "staff512", "predators_test", "horse_ride", "rowboat_test", "castle_stable_test", "trail_audio", "reward_fx_test", "mixed_seam", "small_life", "spell_duel_test", "warden_trial", "creature_audio_test", "archery_input", "enemy_tactics", "player_magic_test", "magic_input56", "skill_combat56", "drop_input", "held_actions57", "bard57", "talk57", "magic57", "street_conversations") else "--fixed-fps", "60", "--script", "res://tests/" + name + ".gd"]
+        cmd += ["--max-fps" if name in ("highway_market", "market516", "party_sheet_live", "wayfinder_pad", "world_map_wayfarers", "road_folk_test", "road_folk_generated", "wolf_pack_input", "wolf_pack_loot", "arcana_bindings", "bound_magic_test", "school_magic_test", "grimoire_test", "grimoire_live", "wolf_orders", "arcana_live", "pad_gameplay", "pad_menu", "mage_hall_voice", "mage_hall_test", "save_names_test", "save_names_guard", "guild_shop_test", "party_sheet_test", "conjure_test", "wolf_friend_test", "wolf_friend_input", "rpg_audio", "rest513", "drink512", "deep_caves_test", "wood_witch_test", "staff512", "predators_test", "horse_ride", "rowboat_test", "castle_stable_test", "trail_audio", "reward_fx_test", "mixed_seam", "small_life", "spell_duel_test", "warden_trial", "creature_audio_test", "archery_input", "enemy_tactics", "player_magic_test", "magic_input56", "skill_combat56", "drop_input", "held_actions57", "bard57", "talk57", "magic57", "street_conversations") else "--fixed-fps", "60", "--script", "res://tests/" + name + ".gd"]
         if visual:
             cmd += ["--windowed", "--resolution", "1280x720"]
             if silent:

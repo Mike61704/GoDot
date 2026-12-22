@@ -97,7 +97,6 @@ func run() -> void:
 	key(KEY_ESCAPE)
 	key(KEY_M)
 	for i in 34: await process_frame
-	assert(chart.roads.size() >= 4 and chart.bridges.size() > 0, "draw the actual carriageways and timber crossings")
 	if not chart.has_method("layout_marks"):
 		push_error("Duplicate local + discovered landmark tags cover the player")
 		quit(1)
@@ -169,6 +168,22 @@ func run() -> void:
 	key(KEY_ESCAPE)
 	key(KEY_ESCAPE)
 	assert(not paused and not panel.visible)
+	# Dry regions no longer force four roads or a bridge. Trace every surveyed
+	# branch, including the actual river crossing south of the castle.
+	var south := WorldGen.generate_region(world.world_seed,0,1)
+	world._register_region(Vector2i.DOWN,south,"given")
+	key(KEY_M)
+	for i in 34: await process_frame
+	var expected := 0
+	for rd in [world.rd,south]:
+		for route in rd.king_roads:
+			var line := PackedVector2Array()
+			for p: Vector3 in route: line.append(Vector2(p.x,p.z))
+			assert(chart.roads.has(line),"missing surveyed carriageway")
+			expected += 1
+	assert(expected >= 2 and chart.roads.size() == expected)
+	assert(chart.bridges.any(func(deck): return deck.has(Vector2(128.5,364.5))),"missing south bridge")
+	key(KEY_ESCAPE)
 	print("WORLD_MAP_WAYFARERS_OK")
 	quit()
 

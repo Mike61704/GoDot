@@ -39,20 +39,27 @@ func run():
 	inv.restore_slots(bag)
 	assert(inv.add(205,2) == 2)
 	assert(inv.snapshot_slots()[35] == stored[0] and inv.snapshot_slots()[0] == {'id':205,'count':2}, 'plain gear stays separate from worn gear')
-	# Only quick transfer may split oversized bag stacks across multiple slots.
-	assert(inv.add(407,17) == 17) # Dye stacks to 16.
+	# Plain loot follows the bag cap on both sides. Check both drag and quick
+	# transfer, plus swaps against a worn bow and the hard 64-item limit.
+	assert(inv.add(407,17)==17)
 	inv.storage[Store.WOLF].append({'slot':3,'id':407,'count':1})
-	var original := inv.save_data()
-	assert(not Store.transfer(live,Store.WOLF,false,0,true,1), 'two bows cannot enter one empty slot')
-	assert(not Store.transfer(live,Store.WOLF,false,0,true,0), 'cannot swap two bows for worn gear')
-	assert(not Store.transfer(live,Store.WOLF,true,0,false,0), 'reverse swap must check the displaced bows')
-	assert(not Store.transfer(live,Store.WOLF,false,1,true,3), 'no partial merge from an oversized stack')
-	assert(inv.save_data() == original, 'refused moves leave both inventories intact')
+	assert(Store.transfer(live,Store.WOLF,false,0,true,0))
+	assert(inv.snapshot_slots()[0]==stored[1] and Store.slots(live,Store.WOLF)[0].count==2)
+	assert(Store.transfer(live,Store.WOLF,true,0,false,0))
+	assert(Store.transfer(live,Store.WOLF,false,1,true,3))
+	assert(Store.slots(live,Store.WOLF)[3].count==18)
 	assert(Store.transfer(live,Store.WOLF,false,0,true,-1))
 	assert(inv.load_from_disk())
 	var split := Store.slots(live,Store.WOLF)
-	assert(split[1] == {'id':205,'count':1} and split[2] == split[1])
-	assert(split[0] == stored[1] and inv.snapshot_slots()[35] == stored[0] and inv.count_of(205) == 1)
+	assert(split[1]=={'id':205,'count':2} and split[2].is_empty())
+	assert(split[0]==stored[1] and inv.snapshot_slots()[35]==stored[0] and inv.count_of(205)==1)
+	var snapshot:=inv.snapshot_slots()
+	inv._slots[0]={'id':205,'count':65}
+	assert(not Store.transfer(live,Store.WOLF,false,0,true,2))
+	assert(not Store.transfer(live,Store.WOLF,true,0,false,0))
+	assert(not Store.transfer(live,Store.WOLF,false,0,true,1))
+	assert(inv._slots[0].count==65 and Store.slots(live,Store.WOLF)==split)
+	inv.restore_slots(snapshot)
 	# The pack panel is closed: use ordinary inventory operations from here on.
 	var hud := GameHUD.new()
 	w.add_child(hud)

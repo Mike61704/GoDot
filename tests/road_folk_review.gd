@@ -27,7 +27,7 @@ func run():
 	folk = live.road_folk
 	var road := PackedVector3Array()
 	for x in range(16,113,2): road.append(Vector3(x+.5,8,64.5))
-	world.regions[Vector2i.ZERO] = {'king_roads':[road]}
+	pair(road)
 	step(35)
 	var center := Vector3(64.5,8,64.5)
 	for t in folk.travelers:
@@ -74,6 +74,26 @@ func run():
 	var strike:Transform3D = rider.node.spear.global_transform
 	await capture('strike')
 	check(strike.is_equal_approx(rider.node.spear.global_transform),'idle pose cannot overwrite strike')
+	for t in folk.travelers: t.node.free()
+	folk.travelers.clear()
+	live.remove_actor('wild')
+	var deck := PackedVector3Array()
+	for x in range(16,113): deck.append(Vector3(x+.5,8,64.5))
+	var roads := [deck]
+	world.regions[Vector2i.ZERO] = {'king_roads':roads}
+	for role in ['carriage','merchant','family']:
+		check(folk._spawn(live,Vector2i.ZERO,roads,deck,48,1,role,516),'show '+role)
+		step(8)
+		cam.position = center+Vector3(3.05,1.66,5.55)
+		cam.look_at(center+Vector3.UP*1.26)
+		await capture(role)
+		step(4)
+		await capture(role+'_stride')
+		cam.position = center+Vector3(-3,1.9,5.5)
+		cam.look_at(center+Vector3.UP*1.23)
+		await capture(role+'_rear')
+		folk.travelers[0].node.free()
+		folk.travelers.clear()
 	world.free()
 	if not failed: print('ROAD_FOLK_REVIEW_OK')
 	quit(int(failed))

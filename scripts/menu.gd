@@ -3,7 +3,7 @@ extends Control
 ## Live valley and responsive title, world picker and settings.
 const PanelScale = preload("res://scripts/panel_scale.gd")
 const WORLD_SCENE := "res://scenes/world.tscn"
-const VERSION_STRING := "VoxelCraft   /   5.15   Wayfarers"
+const VERSION_STRING := "VoxelCraft   /   5.16   The King's Highway"
 const SaveNames := preload("res://scripts/save_names.gd")
 
 const WORDMARK_FONT_PATH := "res://assets/fonts/PressStart2P-Regular.ttf"

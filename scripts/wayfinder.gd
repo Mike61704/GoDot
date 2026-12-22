@@ -5,7 +5,7 @@ const Beds = preload('res://scripts/royal_beds.gd')
 const Cycle = preload('res://scripts/vault_cycle.gd')
 const Audio = preload('res://scripts/play_audio.gd')
 const MAX_PINS := 32
-const PLACES := ['town','hamlet','ruin','vault','mine','witch']
+const PLACES := ['town','hamlet','ruin','vault','mine','witch','wayhouse']
 var atlas_book=preload('res://scripts/travel_atlas.gd').new()
 var next_scan := 0.0
 var book:Dictionary
@@ -185,6 +185,9 @@ func tick(live,p:Vector3) -> void:
 	for key in live.wood_witch.active:
 		var hut:Vector3=live.wood_witch.active[key].base
 		if p.distance_to(hut)<19: _visit(live,key,'witch',hut,'Briar Witch hut')
+	for key in live.wayside_huts.active:
+		var lodge:Dictionary=live.wayside_huts.active[key]
+		if p.distance_to(lodge.base)<16: _visit(live,key,'wayhouse',lodge.base,lodge.title)
 	_mine(live,cell,p)
 
 func atlas(live) -> Dictionary:

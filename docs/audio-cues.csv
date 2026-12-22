@@ -1,4 +1,10 @@
 id,phase,type,target_seconds,trigger,prompt,status
+highway.traders,5.16,voice,2.0,Open and leave travelling merchant stall,Reuse voice.merchant.greet and voice.merchant.farewell with positional cooldowns. Never on proximity alone.,integrated; listening pending
+highway.sale,5.16,effect,0.3,Sell dungeon drops and crafted wares,Use trade.sell or trade.buy on successful deals and ui.error on rejected deals. Never while scrolling.,integrated; listening pending
+highway.travellers,5.16,effect,0.4,Passing cart and road parties,Reuse rpg.hoof for horse gait and steps.gravel or steps.timber for the walkers. Avoid stacked family footfalls.,integrated; listening pending
+highway.paths,5.16,effect,0.3,Stairs and crossings,Existing walking surface and horse cues follow actual motion. Signs and lanterns and supply stops stay silent.,integrated; listening pending
+highway.lodge,5.16,effect,0.2,Discover a roadside hut,Use ui.select once with the map notice. No repeating ambient or compass sounds.,integrated; listening pending
+highway.formation,5.16,effect,0.2,Companions wander then follow,Keep the existing wolf and spell cues. No UI event or cast cue when picking a new target.,integrated; listening pending
 wayfarers.map,5.15,effect,0.2,Discoveries and map pins,Reuse ui.select on discovery and selection; ui.confirm / ui.drop / ui.error on marker edits. Compass and redraws stay quiet.,integrated; listening pending
 wayfarers.travel,5.15,effect,0.3,Passing travelers on roads and bridges,Reuse steps.gravel and steps.timber for walkers and rpg.hoof for riders; combat.blade / combat.flesh on attacks and damage.,integrated; listening pending
 wayfarers.horse,5.15,effect,0.2,Horse follow and wait,Reuse ui.select / ui.error for orders and positional rpg.hoof for following.,integrated; listening pending

@@ -25,7 +25,6 @@ var idle_at:=0.0
 var hunt_until:=0.0
 var hunt_after:=0.0
 var owner_motion:=Vector3.ZERO
-var patrol_at:=-1.0
 var next_search:=0.0
 var target_key:=''
 var windup_id:=0
@@ -219,23 +218,12 @@ func _arrive(live,d:Dictionary,base:Vector3,p:Vector3)->bool:
 # Interrupt both the patrol and any uncommitted hunting bite. A short
 # grace period avoids immediately reacquiring an abandoned chase.
 func _pause_patrol(now:float):
-	if patrol_at>=0 or hunt_until>0: wolf.erase('waypoints')
 	if hunt_until>0:
+		wolf.erase('waypoints')
 		hunt_until=0
 		_cancel()
-	patrol_at=-1
-	idle_at=now+2.75
+	idle_at=now+.45
 	hunt_after=now+1.0
-
-func _patrol(live,p:Vector3,here:Vector3)->String:
-	if patrol_at<0 or live.clock-patrol_at>=9:
-		patrol_at=live.clock
-	var elapsed:float=live.clock-patrol_at
-	if elapsed<4.4:
-		wolf.goal=live.conjure.station(live,wolf,p,3,1.65)
-		return 'patrol' if here.distance_to(wolf.goal)>.45 else 'sniff'
-	wolf.goal=live.conjure.station(live,wolf,p,3,0)
-	return 'return' if here.distance_to(wolf.goal)>.45 else 'rest'
 
 func _idle_pose(action:String,now:float):
 	var body:Node3D=wolf.node.get_node('Body')
@@ -263,11 +251,6 @@ func tick(live,p:Vector3):
 	owner_feet=p
 	if post.is_finite() or d.hp==0 or owner_motion.length()>2.75 or live.world.player.inventory_open:
 		_pause_patrol(live.clock)
-	elif owner_motion.length()>.1:
-		# Slow travel ends sniffing, but does not reset a hunt every frame.
-		if patrol_at>=0: wolf.erase('waypoints')
-		patrol_at=-1
-		idle_at=live.clock+2.75
 	if not _arrive(live,d,base,p):
 		_pause_patrol(live.clock)
 		_cancel()
@@ -279,6 +262,8 @@ func tick(live,p:Vector3):
 	wolf.node.set_meta('snarl',0.0)
 	var enemy:=_find(live,d,base)
 	var action:=''
+	var speed:=9.6 if enemy.is_empty() or distance>5 or hunt_until>0 else 5.2
+	if not enemy.is_empty() or post.is_finite() or d.hp<=0: live.conjure.party.interrupt(wolf)
 	if not _prey(enemy) and (not enemy.is_empty() or hunt_until>0): _pause_patrol(live.clock)
 	if enemy.is_empty():
 		if not post.is_finite() and d.hp>0:
@@ -287,16 +272,17 @@ func tick(live,p:Vector3):
 			# real four-block aim, clear sight and a valid interaction.
 			var reach:=8.0 if owner_motion.dot(p.direction_to(here))>.1 else 4.0
 			if (distance<4.5 and live.world.player.inventory_open) or (distance<reach+.5 and is_same(_aim(live,p,reach),wolf)):
+				live.conjure.party.interrupt(wolf)
 				wolf.goal=here
-			elif live.clock>=idle_at and distance<=8: action=_patrol(live,p,here)
-			else: wolf.goal=live.conjure.station(live,wolf,p,3,0)
+			else:
+				speed=live.conjure.party.follow(live,wolf,p,3,dt,live.clock<idle_at)
+				action=wolf.action
 		windup_id=0
 		_rest(live,d,dt)
 	else: _fight(live,d,enemy,dt)
 	wolf.node.set_meta('snap',maxf(0,1-(live.clock-impact)/.24) if d.hp>0 else 0.0)
 	if d.hp==0: wolf.goal=here
-	var speed:=9.6 if enemy.is_empty() or distance>5 or hunt_until>0 else 5.2
-	live.walk(wolf,dt,1.85 if action!='' else speed)
+	live.walk(wolf,dt,speed)
 	if action!='': _idle_pose(action,live.clock)
 	# Shorten the wild lunge for close targets instead of clipping through them.
 	if live.clock-impact<.24: wolf.node.get_node('Body').position.x*=extension

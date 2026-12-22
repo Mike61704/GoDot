@@ -1,14 +1,28 @@
 extends SceneTree
 ## A plank bridge across a low river. The deck, not the riverbed, sets foot height.
 const Living = preload('res://scripts/living_world.gd')
+const Coach = preload('res://scripts/road_folk_coach.gd')
 const Fixture = preload('res://tests/realms_test.gd').Fixture
 const EYE = Vector3(64.5, 8, 65.5)
 class Walker extends CharacterBody3D:
 	func captured() -> bool: return false
 
 class Bridge extends Fixture:
+	func _get(property:StringName):
+		if property==&"_edit_counter": return 0
+		return null
 	var wall := false
+	var bend := false
+	var post_height := 0
+	var gap := false
+	var stairs := false
+	func deck_height(x:int) -> int:
+		return 8+clampi(x-55,0,2) if stairs else 8
 	func get_block_world(x:int,y:int,z:int) -> int:
+		if absi(z-64)<=2 and y>=8 and y<deck_height(x): return Blocks.Id.STONE
+		if bend and y==7 and absi(x-64)<=1 and z>=64 and z<=95: return Blocks.Id.PLANKS
+		if gap and x==56 and z==65: return Blocks.Id.AIR
+		if x==56 and z==65 and y>=8 and y<8+post_height: return Blocks.Id.LOG
 		if wall and x == 64 and y < 12: return Blocks.Id.STONE
 		if y == 7 and absi(z-64) <= 2 and x >= 16 and x <= 112: return Blocks.Id.PLANKS
 		return Blocks.Id.WATER if y < 6 else Blocks.Id.AIR
@@ -25,10 +39,199 @@ func check(ok:bool,note:String):
 		failed = true
 		print('FAIL ',note)
 
-func step(count:int):
+func step(count:int,dt:=.05):
 	for i in count:
-		live.clock += .05
+		live.clock += dt
 		folk.tick(live,EYE)
+
+func traffic():
+	var road := PackedVector3Array()
+	for x in range(16,113): road.append(Vector3(x+.5,8,64.5))
+	world.regions[Vector2i.ZERO] = {'king_roads':[road]}
+	var counts := {}
+	var directions := {}
+	var original:int = live.gen._seed
+	var repeat := []
+	for pass_id in 2:
+		var outcomes := []
+		for s in 80:
+			live.gen._seed = s
+			live.clock = 0
+			folk = preload('res://scripts/road_folk.gd').new()
+			step(32)
+			if folk.travelers.size()>1:
+				check(false,'road still fills both lanes')
+				return
+			var role := 'quiet'
+			if not folk.travelers.is_empty():
+				var t:Dictionary = folk.travelers[0]
+				role = t.get('role','unknown')
+				directions[t.dir] = true
+				outcomes.append([role,t.dir,t.node.position])
+				t.node.free()
+			else: outcomes.append(role)
+			if pass_id==0: counts[role] = counts.get(role,0)+1
+		if pass_id==0: repeat = outcomes
+		else: check(outcomes==repeat,'stable schedule across reload')
+	print('seeded first encounters / 80: ',counts)
+	check(counts.get('carriage',0)>=4,'occasional carriages')
+	check(counts.get('merchant',0)>=8,'traders')
+	check(counts.get('family',0) in range(4,19),'occasional family')
+	check(counts.get('quiet',0)>=8 and counts.get('knight',0) in range(2,20) and directions.size()==2,'sparse patrols both ways')
+	live.gen._seed = original
+	folk = live.road_folk
+	live.clock = 0
+	world.regions.clear()
+
+func civilians():
+	var road := PackedVector3Array()
+	for x in range(16,113): road.append(Vector3(x+.5,8,64.5))
+	var roads := [road]
+	world.regions[Vector2i.ZERO] = {'king_roads':roads}
+	for role in ['merchant','family']:
+		if not folk._spawn(live,Vector2i.ZERO,roads,road,45,1,role,517):
+			check(false,'spawn '+role)
+			return
+		var t:Dictionary = folk.travelers[0]
+		var p:Vector3 = t.node.position
+		live.add_actor('raider','enemy','bandit',p+Vector3.RIGHT*1.2)
+		var foe:Dictionary = live.actors.raider
+		step(12)
+		check(not t.armed and not t.mounted and not t.node.spear and not folk.harm(live,t.node,999),'protected '+role)
+		check(foe.hp==foe.max_hp and not folk.pick(live,foe,EYE+Vector3.RIGHT*12,24),'no civilian aggro '+role)
+		check(t.node.position.distance_to(p)>.5 and live.actors.size()==1 and live.piles.is_empty(),'moving scenery only')
+		if role=='merchant':
+			check(t.person.profile.role=='merchant' and t.person.torso.has_node('Cargo'),'merchant carries goods')
+			check(folk.merchants().size()==1 and folk.merchants()[0].node==t.node and t.node.position==t.person.global_position,'visible foot merchant at feet')
+			t.mounted = true
+			check(folk.merchants().is_empty(),'no mounted vendor without a reachable body')
+			t.mounted = false
+			t.hp = 0
+			check(folk.merchants().is_empty(),'dead cannot trade')
+			t.hp = 22
+			t.node.hide()
+			check(folk.merchants().is_empty(),'hidden not usable')
+			t.node.show()
+		else:
+			var kin:Array = t.node.family
+			check(kin.size()==2 and kin[0].scale.x<.72 and not kin[0].torso.has_node('Head/Beard'),'child with two adults')
+			check(folk.merchants().is_empty() and not folk.harm(live,kin[0],99),'child cannot trade or take damage')
+			var stride:float = kin[0].torso.get_node('LeftLeg').rotation.x
+			var start:Vector3 = kin[0].global_position
+			step(6)
+			check(absf(stride-kin[0].torso.get_node('LeftLeg').rotation.x)>.05 and start.distance_to(kin[0].global_position)>.24,'child walks')
+			for member in kin:
+				var gap:float = member.global_position.distance_to(t.node.position)
+				check(gap>.88 and gap<3 and member.global_position.y==8,'family stays together on bridge')
+		live.remove_actor('raider')
+		t.node.queue_free()
+		check(folk.merchants().is_empty(),'evicted not usable')
+		folk.travelers.clear()
+	world.regions.clear()
+
+func corner():
+	world.bend = true
+	var road := PackedVector3Array()
+	for x in range(16,65): road.append(Vector3(x+.5,8,64.5))
+	for z in range(65,96): road.append(Vector3(64.5,8,z+.5))
+	var roads := [road]
+	world.regions[Vector2i.ZERO] = {'king_roads':roads}
+	for role in ['carriage','family']:
+		for dir in [1,-1]:
+			var from := 48-13*int(dir)
+			check(folk._spawn(live,Vector2i.ZERO,roads,road,from,dir,role,516),'approach bend')
+			var t:Dictionary = folk.travelers[0]
+			var nearest := INF
+			for i in 400:
+				step(1)
+				if folk.travelers.is_empty() or (t.i-48)*dir>8: break
+				if role=='family':
+					var child:Vector3 = t.node.family[0].global_position
+					var gap := minf(child.distance_to(t.node.position),child.distance_to(t.node.family[1].global_position))
+					if gap<.74 and gap<nearest: print('tight turn: ',t.node.position,child,t.node.family[1].global_position)
+					nearest = minf(nearest,gap)
+			print('bend ',role,' dir=',dir,' at ',t.node.position,' gap='+str(nearest) if role=='family' else '')
+			check((t.i-48)*dir>8 and nearest>.74,'follow bend '+role)
+			t.node.queue_free()
+			folk.travelers.clear()
+	world.bend = false
+	world.post_height = 3
+	check(folk._spawn(live,Vector2i.ZERO,roads,road,34,1,'carriage',516),'approach post')
+	step(70)
+	var coach_body:Node3D = folk.travelers[0].node.coach
+	check(coach_body.global_position.x<54.8,'coach stops before side post reaches wheel or roof')
+	world.post_height = 1
+	step(60,1.0/60.0)
+	var rim := coach_body.global_position.x+Coach.AXLE+Coach.RADIUS
+	check(rim<=56 and folk.travelers[0].wait>0,'single raised block stops the wheel rim at '+str(rim))
+	world.post_height = 0
+	world.gap = true
+	step(40)
+	check(coach_body.global_position.x<55.22,'no wheel goes over a mined deck edge')
+	world.gap = false
+	step(40)
+	check(coach_body.global_position.x>56,'coach resumes after post removed')
+	folk.travelers[0].node.queue_free()
+	folk.travelers.clear()
+	world.regions.clear()
+
+func coach_steps():
+	world.stairs = true
+	var road := PackedVector3Array()
+	for x in range(16,113): road.append(Vector3(x+.5,world.deck_height(x),64.5))
+	var roads := [road]
+	world.regions[Vector2i.ZERO] = {'king_roads':roads}
+	for dir in [1,-1]:
+		var from := 34 if dir==1 else 46
+		if not folk._spawn(live,Vector2i.ZERO,roads,road,from,dir,'carriage',516):
+			check(false,'spawn on approach to consecutive steps')
+			break
+		var t:Dictionary = folk.travelers[0]
+		step(300,1.0/60.0)
+		var wagon:Vector3 = t.node.coach.global_position
+		check((wagon.x-56.5)*dir>2 and wagon.y==(10 if dir==1 else 8) and t.wait==0,
+			'coach clears consecutive steps at 60 Hz, horse=%s coach=%s wait=%s' % [t.node.position,wagon,t.wait])
+		t.node.queue_free()
+		folk.travelers.clear()
+	world.stairs = false
+	world.regions.clear()
+
+func coach():
+	var road := PackedVector3Array()
+	for x in range(16,113): road.append(Vector3(x+.5,8,64.5))
+	var roads := [road]
+	world.regions[Vector2i.ZERO] = {'king_roads':roads}
+	if not folk._spawn(live,Vector2i.ZERO,roads,road,34,1,'carriage',516):
+		check(false,'carriage on deck')
+		return
+	var t:Dictionary = folk.travelers[0]
+	var wagon = t.node.get('coach')
+	check(t.horse!=null and wagon!=null and t.node.spear==null,'hitched horse and driver, not knight')
+	if wagon==null: return
+	check(wagon.wheels.size()==4 and wagon.is_ancestor_of(t.person),'driver rides bench')
+	var start:Vector3 = wagon.global_position
+	var hub:Vector3 = wagon.wheels[0].rotation
+	step(6)
+	check(start.distance_to(wagon.global_position)>.4 and hub.distance_to(wagon.wheels[0].rotation)>.45,'rolling wheels')
+	check(absf(wagon.global_position.y-8)<.02 and t.node.position.distance_to(wagon.global_position)>2.5,'trailing on deck')
+	check(t.node not in folk.defenders(live) and not folk.harm(live,t.node,99) and folk.merchants().is_empty(),'no coach combat or trade')
+	world.wall = true
+	step(180)
+	check(t.node.position.x<63 and t.dir==1,'halt before horse nose hits blocked crossing; no jackknife')
+	world.wall = false
+	step(70)
+	check(t.node.position.x>66,'resume across bridge')
+	step(550)
+	check(folk.travelers.is_empty(),'one-way trip and quiet interval, no immediate refill')
+	world.regions.clear()
+
+func pair(road:PackedVector3Array,spread:=9):
+	# Force the two armed silhouettes onto opposing lanes to stress passing,
+	# targeting and contact independent of today's ambient schedule.
+	var roads := [road]
+	world.regions[Vector2i.ZERO] = {'king_roads':roads}
+	check(folk._spawn(live,Vector2i.ZERO,roads,road,24-spread,1,'knight','(0, 0)/0/0'.hash()),'rider')
+	check(folk._spawn(live,Vector2i.ZERO,roads,road,24+spread,-1,'scout','(0, 0)/0/1'.hash()),'walker')
 
 func bridge():
 	world.regions[Vector2i.ZERO] = null
@@ -36,7 +239,7 @@ func bridge():
 	check(folk.travelers.is_empty(),'placeholder region')
 	var road := PackedVector3Array()
 	for x in range(16,113,2): road.append(Vector3(x+.5,8,64.5))
-	world.regions[Vector2i.ZERO] = {'king_roads':[road]}
+	pair(road)
 	set_meta('audio_probe',true)
 	step(75)
 	remove_meta('audio_probe')
@@ -64,6 +267,7 @@ func bridge():
 	print('bridge motion ',da,' / ',db)
 	var closest := INF
 	for i in 500:
+		if a.node.position.x>110: break
 		step(1)
 		closest = minf(closest,a.node.position.distance_to(b.node.position))
 		for t in [a,b]:
@@ -85,13 +289,13 @@ func duel(n:int):
 func combat():
 	var road := PackedVector3Array()
 	for x in range(16,113,2): road.append(Vector3(x+.5,8,64.5))
-	world.regions[Vector2i.ZERO] = {'king_roads':[road]}
+	pair(road,13)
 	check(live.aggro==folk,'living world uses road defenders')
 	world.player.position = EYE+Vector3.UP*.84
 	live.next_scan = INF
 	duel(50)
 	if folk.travelers.size()!=2:
-		check(false,'traffic returns on reload')
+		check(false,'armed duo on reloaded bridge')
 		return
 	for i in 2:
 		var t:Dictionary = folk.travelers[i]
@@ -101,6 +305,7 @@ func combat():
 		var foe:Dictionary = live.actors[key]
 		var hp:int = t.hp
 		if i==1: foe.guard_assist = true  # Even a tagged enemy must not grant an automatic quest.
+		t.look = 0.0
 		duel(3)
 		check(foe.hp==foe.max_hp and t.has('aim'),'windup before contact '+key)
 		if i==0: set_meta('audio_probe',true)
@@ -200,6 +405,15 @@ func run():
 	world.add_child(live)
 	live.set_physics_process(false)
 	folk = live.road_folk
+	traffic()
+	if failed:
+		world.free()
+		quit(1)
+		return
+	civilians()
+	corner()
+	coach_steps()
+	coach()
 	bridge()
 	combat()
 	combat_boundary()

@@ -17,6 +17,8 @@ const STYLE := {
 const CAP := 5
 const RECOVERY := 30.0
 const RECAST := 2.0
+const Wander = preload('res://scripts/party_wander.gd')
+var party := Wander.new()
 var allies:Array[Dictionary] = []
 # Legacy callers inspect the most recently summoned surviving spirit.
 var ally:Dictionary:
@@ -80,7 +82,7 @@ func _space(live, feet:Vector3, slot:int) -> Vector3:
 	var spots := [Vector3(1.65,0,-.7),Vector3(-1.65,0,-.7),Vector3(1,0,1),Vector3(-1,0,1),Vector3(0,0,1.6)]
 	# Keep emergency casts close enough to intercept a charging attacker.
 	if not live.actors.values().any(func(a): return _hostile(live,a,feet)):
-		spots.push_front(FILES[slot])
+		spots.push_front(Wander.FILES[slot])
 	for offset in spots:
 		var q:Vector3 = feet + facing*offset
 		q.y = live.floor_at(floori(q.x),roundi(feet.y),floori(q.z),true)
@@ -137,8 +139,7 @@ func cast(live) -> bool:
 	# not the resident, wildlife or hostile AI. No registration in live.actors.
 	var hp:int = style.hp+4*p.level
 	allies.append({hp=hp,max_hp=hp,hurt=0.0,node=node,form=p.selected,kind=style.kind,group='animal',goal=spot,
-		slot=slot,anchor=live.world.player.global_position-Vector3.UP*.84,
-		pause=live.clock+.85+.18*slot,
+		slot=slot,
 		style=style,facing=facing,start=live.clock,end=live.clock+p.duration,scan=0.0,
 		attack=live.clock+.4,target={},creative=creative,earned=0,power=style.damage+p.level,
 		protection=live.hurt_until,look=Look.new(node,style.tint)})
@@ -218,64 +219,18 @@ func _update(live,spirit:Dictionary,p:Vector3,dt:float):
 		_escort(live,spirit,p,dt)
 		_separate(live,spirit,dt)
 	else:
-		spirit.pause = live.clock+.5
+		party.interrupt(spirit)
 		_engage(live,spirit,foe,dt)
 	preload('res://scripts/stride.gd').track(node,dt)
 	spirit.look.animate(live.clock-spirit.start,spirit.end-live.clock)
 	spirit.look.pose(node,live.clock)
 	spirit.look.recoil(node,spirit.hurt-live.clock)
 
-# Anchor to the player's yaw, not the last step: strafing or backing up should
-# not swing the rear rank across the crosshair. The fourth place is Ash's.
-const FILES := [Vector3(-5.15,0,.7),Vector3(-2.2,0,5.2),Vector3(2.2,0,5.2),Vector3(5.15,0,.7)]
-
-func station(live,member:Dictionary,p:Vector3,slot:int,roam:float) -> Vector3:
-	var basis:Basis = live.world.player.global_basis
-	var offset:Vector3 = FILES[slot]
-	offset += offset.normalized()*roam
-	# Test clearance at intervals, not on every step. Fold into single file
-	# in a passage, then use shorter offsets if there isn't room to trail.
-	if live.clock>=member.get('check_at',0) or member.get('roam')!=roam:
-		member.check_at = live.clock+.32
-		member.roam = roam
-		member.place = Vector3.ZERO
-		for local in [offset,Vector3(0,0,3.0+1.6*slot),offset*.6,offset*.35]:
-			var q:Vector3 = p+basis*local
-			q.y = live.floor_at(floori(q.x),roundi(p.y),floori(q.z),true)
-			if q.y==-9999 or not live.clear_body(q,.36): continue
-			if not live.unobstructed(p+Vector3.UP*.8,q+Vector3.UP*.8): continue
-			member.place = local
-			break
-	var goal:Vector3 = basis*member.place
-	var here:Vector3 = member.node.position-p
-	here.y = 0
-	if goal.is_zero_approx(): return member.node.position if here.length()<3 else p
-	# Sweep around the owner on sharp turns instead of cutting through them.
-	if here.length()>2.0 and goal.length()>4:
-		var turn := here.signed_angle_to(goal,Vector3.UP)
-		if absf(turn)>.85:
-			goal = here.normalized().rotated(Vector3.UP,signf(turn)*.65)*goal.length()
-	return p+goal
-
 func _escort(live,spirit:Dictionary,p:Vector3,dt:float):
 	var start:Vector3 = spirit.node.position
-	var delta:Vector3 = p-spirit.anchor
-	delta.y = 0
-	if delta.length_squared()>.000025:
-		spirit.anchor = p
-		spirit.pause = live.clock+.38
-		spirit.turn_at = spirit.pause
-	var strolling:bool = live.clock>=spirit.pause and start.distance_to(p)<8
-	var drift := 0.0
-	if strolling:
-		if live.clock>=spirit.get('turn_at',0):
-			spirit.turn_at = live.clock+1.7+.09*spirit.slot
-			spirit.drift = -.85 if spirit.get('drift',0)>0 else 1.15
-		drift = spirit.drift
-	var goal := station(live,spirit,p,spirit.slot,drift)
-	if start.distance_to(goal)>.09:
-		var speed := 1.85 if strolling else 9.6
-		_move(live,spirit,goal,dt*speed)
+	var speed := party.follow(live,spirit,p,spirit.slot,dt)
+	if start!=spirit.goal:
+		_move(live,spirit,spirit.goal,dt*speed)
 	_face(spirit,spirit.node.position-start,dt)
 
 func _engage(live,spirit:Dictionary,foe:Dictionary,dt:float):

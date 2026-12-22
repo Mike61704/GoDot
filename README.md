@@ -1,97 +1,73 @@
-# VoxelCraft (GoDot)
+# VoxelCraft · The King's Highway
 
-VoxelCraft is a streamed voxel sandbox built with Godot 4.7 and GDScript.
-The planned medieval fantasy world brings together survival, trade and magic.
-Townsfolk, guards, witches and sorcerers have daily lives of their own,
-and monsters threaten the roads and settlements after dark.
+**A single-player medieval survival RPG in a world you can dig through, build on and ride across.** Leave the keep with a horse and a handful of supplies. Follow a merchant to the next settlement, mark a mineshaft on your atlas, or take the long way home with a wolf carrying your spoils.
 
-**[Medieval fantasy roadmap and seven phase trackers](docs/ROADMAP.md)**
+[**Download the 5.16 playtest**](https://github.com/Mike61704/GoDot/releases/tag/v5.16.0-playtest) · [Illustrated fieldbook (offline HTML)](https://github.com/Mike61704/GoDot/releases/download/v5.16.0-playtest/VoxelCraft-Fieldbook.html) · [All releases](https://github.com/Mike61704/GoDot/releases) · [Trading guide](docs/SELLING_516.md) · [Roadmap](docs/ROADMAP.md)
 
-- [Health, mana, experience and combat](https://github.com/Mike61704/GoDot/issues/33)
-- [Spellbook, staves and imbued items](docs/ROADMAP.md#mana-spells-and-imbued-equipment)
-- [Wildlife, farming, autonomous towns, guards and enemies](https://github.com/Mike61704/GoDot/issues/36)
+![Horse and carriage crossing a river on the King's Highway](docs/gallery/coach.jpg)
 
-## PLAYING
+## Play on your device
 
-Double-click **`play.bat`** in the repo root (the real script lives at
-`scripts\play.bat`; both do the same thing). It launches the game with the
-pinned Godot 4.7.2-mono engine console exe. If that engine is not at the
-hard-coded path on your machine, edit the `GODOT=` line near the top of
-`scripts\play.bat`. Equivalent command line:
+Choose a file under **Assets** on the release page, not the automatic source archives. No Godot installation is needed to play a build.
 
-```
-"C:\Users\Mike6\Tools\Godot\Godot_v4.7.2-stable_mono_win64\Godot_v4.7.2-stable_mono_win64_console.exe" --path <this repo>
-```
+| Device | Download | Start |
+| --- | --- | --- |
+| Windows PC with an Intel or AMD processor | `VoxelCraft-Windows-x64.zip` | Extract the whole ZIP, then open `VoxelCraft.exe`. |
+| Windows on Arm, including Snapdragon Surface | `VoxelCraft-Windows-ARM64.zip` | Extract first. Try `Compatibility.cmd` if the default renderer has trouble. |
+| Android ARM64 | `VoxelCraft-5.16-Playtest-ARM64.apk` | Open the signed playtest APK on the device. Install over the previous playtest to keep its app data. |
 
-First launch imports assets once (~1 min), then a 1600x900 window opens
-**already playing** — the mouse is captured from frame one.
+**Before updating**, back up your saves. On Windows, copy `%APPDATA%\Godot\app_userdata\VoxelCraft\saves` while the game is closed. Worlds have editable names, but each seed still identifies one save. Choosing an existing seed resumes that world. Look under `guild_v1\seed_<number>` for its files.
 
-### Controls
+## A first ride in 5.16
 
-| Input | Action |
-|---|---|
-| WASD / arrow keys | walk (auto-steps up to 0.55 blocks) |
-| mouse | look (captured on start) |
-| **ESC** | release mouse; **left-click** grabs it again |
-| space | jump |
-| left click | break the block under the crosshair (5-block reach) |
-| right click | place **stone** against the face you're aiming at |
-| **F3** | debug panel: fps, position, region+seed, loaded/dirty/flushed region counts, worst-frame ms, aim target |
-| window X / Alt+F4 | **saves your world, then quits** (edited regions flush to disk on the close notification) |
+For the new roads, choose **a seed you haven't played** or travel beyond previously saved terrain. Old regions keep your buildings and their old bridges.
 
-The translucent white box shows exactly which block your click will hit.
+1. **Leave the south gate.** On a fresh `1337`, ride south from **X 128, Z 156**. The road steps down toward the river. Look for a short timber crossing near **128, 364**. Press **F3** for coordinates.
+2. **Choose your route.** On fresh `885`, reach the hamlet near **X −112, Z 357** by riding west then south, or south then west. Elsewhere, roads favor dry land, skirt the sea and use short bridges over rivers. Some coastlines have no highway. Watch for fingerposts and lanterns at dusk.
+3. **Meet the traffic.** A laden merchant might buy your loot. A horse-drawn coach, a walking family or a lone patrol may pass instead. On a fresh `1234`, look for the lantern wayhouse near **45, 85** and step inside when it rains.
+4. **Bring the haul home.** Sell weapons to the blacksmith, gems to the Apothecary, or ordinary loot and crafted items to a general merchant. Unequip gear first. Items with individual wear or rune data stay out of bulk sales. Ordinary potions and axes stack again when moved back from chests.
 
-### World & saves
+[![Field guide: compare the old and new routes on seed 1337, then find a bridge, wayhouse or coach](artifacts/highway516-field-guide.png)](artifacts/highway516-field-guide.png)
 
-- World **seed 1337** (change in `scripts/world_config.gd`, `DEFAULT_SEED`).
-- Terrain + textures are deterministic: the same seed builds the same world
-  in any checkout of this repo.
-- The world is infinite — regions stream in around the player (worst hitch
-  budget 500 ms; F3 shows the live worst frame).
-- Your dug/built edits persist per seed. Edited regions are written as
-  `r_<x>_<z>.gdr` (GDR1 format) under Godot's user data dir:
+## Life beyond the roads
 
-```
-%APPDATA%\Godot\app_userdata\VoxelCraft\saves\seed_1337\r_<x>_<z>.gdr
-```
+| The guild | The homestead |
+| --- | --- |
+| ![Spell selection and training in the Grimoire](artifacts/arcana-grimoire.png) | ![A furnished hearth](artifacts/hearth.png) |
+| Visit the Archmage in the east courtyard. Study **Conjuration, Binding, Restoration** or **Elements**. Train a longer-lasting cohort, conjure a bow, set a rune trap or heal your wolf. | Build in Survival or Creative. Work iron at the Bloomery, furnish a shelter and bind a bed or household chest as your home. The [craft audit](docs/CRAFT_AUDIT_513.md) maps 711 craftable outputs. |
 
-  Delete that folder to regenerate the world from the seed.
+- **Companions.** Buy tack at the stable or Paddock & Livestock. Tame a wild wolf with a bone, craft its armor, train it and open its pack. Wolves hunt wild prey. Spirits and wolves wander and pause independently when you stop, rather than circling as you turn the camera.
+- **Expeditions.** Follow the compass to your pins and companions. Zoom out on the atlas to see explored regions. Find forgotten mines, forest witches and sealed vaults. Dungeon fights and bosses reward more experience than ordinary roadside fights.
+- **Settlements.** Catch shopkeepers during their shifts, listen to a lesson in the guild and watch guards and mages defend the grounds. A merchant can buy an item without offering it for sale afterward.
 
-## Building / running from source
+## Controls
 
-`play.bat` does exactly this (plus a one-time `--import`):
+Change keyboard shortcuts under **Settings → Key bindings & Magic**. These are the defaults:
 
-```
-<godot 4.7.2 mono console exe> --headless --path <repo> --import    # once
-<same exe> --path <repo>                                            # play
-```
+| Action | Keyboard & mouse | Gamepad |
+| --- | --- | --- |
+| Move / look | WASD / mouse | Left / right stick |
+| Jump (including on horseback) / sprint | Space / hold Shift | A / hold L3 |
+| Attack or mine / place or use held item | Left / right click | RT / LT |
+| Talk, open, mount or dismount | F | X |
+| Lasso, saddle, feed, hitch or use a bone | Aim and right-click | Aim and press LT |
+| Eat, drink or nock | R | R3 |
+| Inventory / crafting | E / C | Y / D-pad left |
+| Character, skills and companion orders | K | D-pad right |
+| World map | M | D-pad up |
+| Summon / open Grimoire | V / P | Tap / hold D-pad down |
 
-No export templates needed to play. `docs/M4_HANDOFF.md` maps the module
-APIs; `docs/M3b_HANDOFF.md` / `docs/M3a` notes cover streaming internals.
+Hold **View/Select** for the controller guide. In menus, use the left stick as a pointer and A to click or drag. On touch, **Interact** corresponds to F, **Use** to right-click, and **Magic** opens the book. Shift-click a stack to transfer it between a chest and your pack, or tap it on touch.
 
-## Verification gates (all headless unless stated)
+## Run from source
 
-Every milestone is pinned by committed test drivers; each prints an `*_OK`
-line with machine-checkable numbers:
+Use **Godot 4.7.2 Mono**, GDScript and the Forward+ renderer. From the repository root, with the console executable on your path as `godot`:
 
-```
-tests/smoke_test.gd            SMOKE_OK
-tests/worldgen_test.gd         WORLDGEN_OK
-tests/mesher_test.gd           MESHER_OK      (tri counts pinned)
-tests/walk_test.gd             WALK_OK        (bit-identical positions)
-tests/integration_test.gd      WORLD_OK / REACH_OK
-tests/persist_test.gd          PERSIST_OK     (master 6936b538...)
-tests/texture_test.gd          TEXTURE_OK     (atlas + grain gate)
-tests/stream_test.gd           STREAM_OK      (run twice; master 6ca94490...)
-tests/play_test.gd             INPUT_OK + HUD_OK + PLAY_FLUSH_OK /
-                               PLAY_RELOAD_OK (run twice, M4 battery)
-tests/capture_view.tscn        CAPTURE_OK     (windowed, 645ab564... pin)
-tests/hud_capture.tscn         CAPTURE_OK     (windowed, HUD proof image)
-tests/movie_walk.tscn          MOVIE_OK       (legacy 22 s driver)
-tests/movie_m4.tscn            MOVIE_OK       (windowed, 30 s through M4 build)
+```sh
+godot --headless --path . --import
+godot --path .
 ```
 
-Run e.g. `"<console exe>" --headless --path . --script res://tests/play_test.gd`.
-The two-process gates (`play_test`, `stream_test`) prove quit-save round
-trips: wipe their `res://cache/*` scratch dir, run once, run again — the
-second process must reload edited regions from disk and print `disk>=1`.
+On Windows, [play.bat](play.bat) also launches the game if the engine path in [scripts/play.bat](scripts/play.bat) matches your installation. Export templates are only needed for packaging. Use disposable save data for tests.
+
+For contributors: [project rules](AGENTS.md) · [verification and capture routes](docs/QUALITY.md) · [audio coverage](docs/AUDIO.md) · [asset licenses](LICENSES.md). The [roadmap](docs/ROADMAP.md) describes plans as well as playable features.

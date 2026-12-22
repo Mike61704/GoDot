@@ -15,6 +15,16 @@ var quantity := 1
 var card := Control.new()
 var feedback := ""
 var wear:Dictionary
+var pad_nav := preload("res://scripts/pad_input.gd").PanelNavigation.new()
+var max_lots := 64
+var road_check:Callable
+var keeper:Dictionary
+var active := false
+var rows:ItemList
+var finger := -1
+var touch_start:Vector2
+var scroll_start:float
+var scrolled := false
 
 func box(at:Vector2,size:Vector2,color:Color) -> void:
 	var rect := ColorRect.new()
@@ -44,15 +54,24 @@ func button(text:String,x:int,y:int,width:int,call:Callable,on:=false) -> Button
 		b.add_theme_stylebox_override(state,style)
 		b.add_theme_color_override("font_"+state+"_color",Color("152533") if on else PAPER)
 	b.add_theme_color_override("font_color",Color("152533") if on else PAPER)
+	b.add_theme_color_override("font_focus_color",Color("152533") if on else PAPER)
 	b.pressed.connect(call)
 	card.add_child(b)
 	return b
 
 func show_shop(host,a:Dictionary) -> void:
+	if active: return
+	if get_tree().paused or host.world.player.inventory_open or host.health<=0:
+		card.free()
+		queue_free()
+		return
+	active = true
 	live = host
 	inv = live.world._inventory
 	role = a.kind
 	key = a.key
+	road_check = a.get("road_check",Callable())
+	keeper = a
 	layer = 85
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var veil := ColorRect.new()
@@ -66,7 +85,7 @@ func show_shop(host,a:Dictionary) -> void:
 	fit()
 	live.world.player.inventory_open = true
 	live.world.player.release_capture()
-	live.world._lmb_held = false
+	live.world._cancel_world_input()
 	get_tree().paused = true
 	draw_shop()
 
@@ -74,17 +93,52 @@ func fit() -> void:
 	PanelScale.fit(card, get_viewport().get_visible_rect().size)
 
 func close() -> void:
+	if not active: return
+	active = false
 	get_tree().paused = false
 	live.world.player.inventory_open = false
 	live.world.player.resume_capture()
 	queue_free()
 
 func _input(e:InputEvent) -> void:
+	if not active: return
+	if not buy and rows.visible and _list_touch(e):
+		get_viewport().set_input_as_handled()
+		return
+	if e is InputEventJoypadButton or e is InputEventJoypadMotion:
+		pad_nav.route(self,e)
+		return
 	if e is InputEventKey and e.pressed and e.keycode in [KEY_ESCAPE,Bindings.key("interact")]:
 		get_viewport().set_input_as_handled()
 		if not e.echo: close()
 
+# ItemList selects on mouse-down. Wait for lift so a swipe doesn't rebuild
+# the list underneath the finger or activate a neighbouring control.
+func _list_touch(e:InputEvent) -> bool:
+	if e is InputEventMouseButton and e.device==InputEvent.DEVICE_ID_EMULATION:
+		return e.pressed and rows.get_global_rect().has_point(e.position)
+	if e is InputEventScreenTouch:
+		if e.pressed and rows.get_global_rect().has_point(e.position):
+			if finger>=0: return true
+			finger = e.index
+			touch_start = e.position
+			scroll_start = rows.get_v_scroll_bar().value
+			scrolled = false
+			return true
+		if e.index==finger:
+			finger = -1
+			if not scrolled and not e.canceled and rows.get_global_rect().has_point(e.position):
+				var index := rows.get_item_at_position(rows.get_global_transform_with_canvas().affine_inverse()*e.position,true)
+				if index>=0: choose(rows.get_item_metadata(index),false)
+			return true
+	if e is InputEventScreenDrag and e.index==finger:
+		if touch_start.distance_to(e.position)>6: scrolled = true
+		if scrolled: rows.get_v_scroll_bar().value = scroll_start + (touch_start.y-e.position.y)/card.scale.y
+		return true
+	return false
+
 func choose(id:int,mode:bool) -> void:
+	if not active: return
 	buy = mode
 	selected = id
 	feedback = ""
@@ -92,7 +146,7 @@ func choose(id:int,mode:bool) -> void:
 	draw_shop()
 
 func adjust(delta:int) -> void:
-	quantity = clampi(quantity+delta,1,64)
+	quantity = clampi(quantity+delta,1,max_lots)
 	feedback = ""
 	draw_shop()
 
@@ -100,7 +154,35 @@ func _trade_sound() -> void:
 	var cue := "trade.buy" if buy else "trade.sell"
 	preload("res://scripts/play_audio.gd").emit(self, cue if feedback.is_empty() else "ui.error")
 
+func _near(a:Dictionary) -> bool:
+	var node = a.get("node")
+	if not is_instance_valid(node) or not node.is_visible_in_tree() or node.is_queued_for_deletion(): return false
+	if a.kind!=role or a.get("sleeping",false) or live.alarms.get(a.village,0)>live.clock: return false
+	var p:Vector3 = live.world.player.global_position-Vector3.UP*.85
+	if p.distance_to(node.position)>=3.3: return false
+	if live.ShopShift.keeper(a) and not live.ShopShift.available(live,a): return false
+	if a.get("stag")=="tap" and live.Life.Stag.at_bar(a,p):
+		return live.unobstructed(p+Vector3.UP*1.55,node.position+Vector3.UP*1.5)
+	return live.unobstructed(p+Vector3.UP*.55,node.position+Vector3.UP*1.35)
+
+func _reachable() -> bool:
+	if not road_check.is_null(): return road_check.is_valid() and road_check.call()
+	# Red Stag shifts share a ledger, not an actor key.
+	if role=="innkeeper" and not keeper.has("node"):
+		for a in live.actors.values():
+			if a.has("stag") and a.village+"innkeeper"==key and _near(a): return true
+		return false
+	return is_same(live.actors.get(key),keeper) and _near(keeper)
+
 func transact() -> void:
+	if not active or selected<0 or max_lots<1: return
+	# Selection signals are deferred during ItemList input. Never sell the previous row.
+	var chosen := rows.get_selected_items()
+	if chosen.is_empty() or rows.get_item_metadata(chosen[0])!=selected: return
+	if not get_tree().paused or not live.world.player.inventory_open or live.health<=0 or not _reachable():
+		close()
+		live.say("Move closer to the keeper")
+		return
 	feedback = live.economy.trade(live,key,role,selected,buy,quantity)
 	_trade_sound()
 	if feedback.is_empty():
@@ -112,7 +194,29 @@ func item_name(id:int) -> String:
 	if id==307 or id==308: return PlayerInventory.item_name(id)+" (raw)"
 	return PlayerInventory.item_name(id).capitalize()
 
+func _row_text(id:int,count:int,lot:int,price:int) -> String:
+	if buy:
+		var suffix := " ×%d" % lot if lot>1 else ""
+		return "  %s%s    ·    %d g" % [item_name(id),suffix,price]
+	var pack := "  %s ×%d" % [item_name(id),count]
+	var text := pack+"  ·  %d g" % price+(" / %d" % lot if lot>1 else " each")
+	# Prioritize the full name and count. The detail pane always quotes the lot.
+	if rows.get_theme_font("font").get_string_size(text,HORIZONTAL_ALIGNMENT_LEFT,-1,18).x>366:
+		return pack
+	return text
+
+func _sale_counts() -> Dictionary:
+	# Named and modified copies cannot be traded as ordinary stock.
+	var available := {}
+	for slot in inv.snapshot_slots():
+		var id := int(slot.get("id",0))
+		if PlayerInventory._plain_stack(slot,id):
+			available[id] = available.get(id,0) + int(slot.count)
+	return available
+
 func draw_shop() -> void:
+	var focus := get_viewport().gui_get_focus_owner()
+	var previous:String = focus.text if focus is Button else ""
 	for c in card.get_children():
 		card.remove_child(c)
 		c.queue_free()
@@ -123,10 +227,11 @@ func draw_shop() -> void:
 	title(role.capitalize(),30,17,33)
 	title("Trust %d    /    %d%% discount" % [wear.trust,mini(10,int(wear.trust)/3*5)],300,30,17,MUTED)
 	title("%d gold" % inv.gold,670,22,24,GOLD)
-	button("Esc   Close",797,17,117,close)
-	button("Buy",28,82,218,choose.bind(-1,true),buy)
-	button("Sell",255,82,217,choose.bind(-1,false),not buy)
-	var rows := ItemList.new()
+	if not live.world.player.touch_mode: button("Esc   Close",797,17,117,close)
+	var buy_tab := button("Buy",28,82,218,choose.bind(-1,true),buy)
+	var sell_tab := button("Sell",255,82,217,choose.bind(-1,false),not buy)
+	finger = -1
+	rows = ItemList.new()
 	rows.position = Vector2(28,142)
 	rows.size = Vector2(444,408)
 	rows.fixed_icon_size = Vector2i(36,36)
@@ -134,13 +239,23 @@ func draw_shop() -> void:
 	rows.add_theme_constant_override("v_separation",10)
 	rows.add_theme_color_override("font_color",PAPER)
 	card.add_child(rows)
-	for value in econ.data.shops[role]:
+	buy_tab.focus_neighbor_right = buy_tab.get_path_to(sell_tab)
+	sell_tab.focus_neighbor_left = sell_tab.get_path_to(buy_tab)
+	if buy and selected<0: buy_tab.grab_focus()
+	else: rows.grab_focus()
+	if not buy:
+		rows.focus_neighbor_top = rows.get_path_to(sell_tab)
+	var goods:Array = econ.data.shops[role] if buy else econ.sale_ids(inv,role)
+	var available := {} if buy else _sale_counts()
+	if not buy and selected not in goods:
+		selected = -1
+		quantity = 1
+	for value in goods:
 		var id := int(value)
-		if not buy and id==0: continue
-		var lot := int(econ.data.goods[str(id)].lot)
-		var suffix := " ×%d" % lot if lot>1 else ""
+		var lot := int(econ.lot(id))
 		var count := int(wear.stock[str(id)]) if buy else inv.count_of(id)
-		var idx := rows.add_item("  %s%s    ·    %d g" % [item_name(id),suffix,econ.price(wear,id,buy)],live.world.hud._tile_tex(id if id else 577))
+		var text := _row_text(id,count,lot,econ.price(wear,id,buy))
+		var idx := rows.add_item(text,live.world.hud._tile_tex(id if id else 577))
 		rows.set_item_metadata(idx,id)
 		if count==0: rows.set_item_custom_fg_color(idx,Color("8495a2"))
 		if selected<0: selected = id
@@ -148,23 +263,65 @@ func draw_shop() -> void:
 	rows.item_selected.connect(func(i): choose.call_deferred(rows.get_item_metadata(i),buy))
 	rows.ensure_current_is_visible.call_deferred()
 	box(Vector2(495,82),Vector2(417,468),Color("1b3545"))
+	if buy:
+		title("Day %d    •    Restocks daily" % live.world._day,28,570,17,MUTED)
+	else:
+		rows.size.y = 366
+		var y := 518
+		if goods.is_empty():
+			rows.hide()
+			sell_tab.grab_focus()
+			title("Who buys what?",30,211,24,GOLD)
+			y = 262
+		title("Blacksmith: all weapons and equipment",28,y,18,MUTED)
+		title("Healer at the Apothecary: gems",28,y+31,18,MUTED)
+		title("Merchant: crafts and dungeon loot",28,y+62,18,MUTED)
+	title(feedback,514,568,19,GOLD)
+	if selected < 0:
+		title("Nothing to sell here",520,241,26,GOLD)
+		title("This shop can’t buy what’s in your pack.",520,286,17,MUTED)
+		title("Equipped and custom items stay with you.",520,314,16,MUTED)
+		return
 	var preview := TextureRect.new()
 	preview.texture = live.world.hud._tile_tex(selected if selected else 577)
 	preview.position = Vector2(641,104)
-	preview.size = Vector2(124,124)
 	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.size = Vector2(124,124)
 	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	card.add_child(preview)
-	title(item_name(selected),520,242,26,GOLD)
-	var units := int(econ.data.goods[str(selected)].lot)
-	title("In stock   %d     /     In pack   %d" % [int(wear.stock[str(selected)])*units,inv.count_of(selected)],520,286,18,MUTED)
+	var item := item_name(selected)
+	var font := rows.get_theme_font("font")
+	var px := 26
+	while px>16 and font.get_string_size(item,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x>366: px -= 1
+	title(item,520,242,px,GOLD)
+	var units := int(econ.lot(selected))
+	var owned := inv.count_of(selected)
+	max_lots = 64
+	if buy:
+		title("In stock   %d     /     In pack   %d" % [int(wear.stock[str(selected)])*units,owned],520,286,18,MUTED)
+	else:
+		var plain := int(available[selected])
+		max_lots = mini(64,plain/units)
+		quantity = clampi(quantity,1,maxi(1,max_lots))
+		title("In pack   %d     /     Can sell   %d" % [owned,plain-plain%units],520,286,18,MUTED)
+		if owned>plain: title("%d custom items protected" % (owned-plain),520,312,16,MUTED)
+		if max_lots == 0:
+			title("Bring %d to earn %d gold." % [units,econ.price(wear,selected,false)],520,358,21,GOLD)
+			return
 	title("Quantity",520,348,18)
 	if selected!=0:
-		button("−",647,340,52,adjust.bind(-1))
-		button("+",831,340,52,adjust.bind(1))
+		var minus := button("−",647,340,52,adjust.bind(-1))
+		var plus := button("+",831,340,52,adjust.bind(1))
+		if not buy:
+			minus.disabled = quantity==1
+			plus.disabled = quantity==max_lots
+			for b in [minus,plus]:
+				if b.disabled: b.modulate.a = .55
+		if previous=="−" and not minus.disabled: minus.grab_focus()
+		if previous=="+" and not plus.disabled: plus.grab_focus()
 	title(str(quantity*units),736,345,22)
 	var amount:int = econ.price(wear,selected,buy)*quantity
 	title(("You pay    " if buy else "You receive    ")+str(amount)+" gold",520,405,23)
-	button("Buy now" if buy else "Sell now",519,474,368,transact,true)
-	title("Day %d    •    Restocks daily" % live.world._day,28,570,17,MUTED)
-	title(feedback,514,568,19,GOLD)
+	var deal := button("Buy now" if buy else "Sell now",519,474,368,transact,true)
+	rows.focus_neighbor_right = rows.get_path_to(deal)
+	deal.focus_neighbor_left = deal.get_path_to(rows)

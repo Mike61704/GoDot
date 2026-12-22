@@ -25,9 +25,9 @@ extends RefCounted
 ##                     idx = y + (x << 8) + (z << 16)
 ##                 i.e. each (x,z) column is 256 contiguous bytes.
 ##   "biomes"     : PackedByteArray indexed by x + z*256.
-##   "king_roads" : Array of PackedVector3Array, from gate/junction to north,
-##                  south, west and east seam respectively. World feet centers,
-##                  one per column. Empty/absent for pre-road regions.
+##   "king_roads" : 0–4 PackedVector3Array branches, gate/junction to seam.
+##                  North, south, west, east with missing directions omitted.
+##                  One world feet center per column. Absent on legacy saves.
 ##   "heightmap" : PackedByteArray, len 256*256, idx = x + z*256
 ##                 value = y of topmost NON-AIR block in the column, water and
 ##                 tree leaves included. Every column has a solid y=0 floor

@@ -11,7 +11,7 @@ const ACTIONS := {
 	"interact": ["Trade / open chest", KEY_F], "character": ["Character", KEY_K],
 	"craft": ["Crafting", KEY_C], "map": ["World map", KEY_M],
 	"rotate": ["Rotate build piece", KEY_B],
-	"guard": ["Shield / bag drop", KEY_Q], "eat": ["Eat / nock arrow", KEY_R],
+	"guard": ["Shield / bag drop", KEY_Q], "eat": ["Eat / drink / nock", KEY_R],
 	"debug": ["Debug overlay", KEY_F3], "pointer": ["Mouse look mode", KEY_F8],
 }
 const RESERVED := [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN,

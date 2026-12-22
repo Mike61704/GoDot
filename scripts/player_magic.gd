@@ -20,6 +20,8 @@ var chills := {}
 var prompt := ""
 var bolts:Array[Dictionary] = []
 var burns := {}
+const Wake = preload("res://scripts/spell_wake.gd")
+var wakes:Array[Wake] = []
 
 func handles(id:int) -> bool:
 	return SPELLS.has(id)
@@ -62,9 +64,17 @@ func cast(live, id:int) -> bool:
 	fx.global_transform = cam.global_transform
 	Fx._shard(fx, spell.color.lightened(.8), Vector3.ONE * .11, Vector3.ZERO).rotation.z = PI/4
 	fx.visible = false
-	_shape(fx, spell.color)
+	if spell.color == STAR:
+		for i in 2:
+			Fx._shard(fx, STAR, Vector3(.025,.33,.04), Vector3.ZERO).rotation.z = i * PI/2
 	bolts.append({"id":id, "dir":dir, "fx":fx, "left":24.0, "power":power, "spell":spell,
 		"creative":inv.is_creative()})
+	if spell.color in [FIRE, ICE]:
+		var wake := Wake.new(spell.color == ICE)
+		live.add_child(wake)
+		wake.global_transform = cam.global_transform
+		wakes.append(wake)
+		bolts.back()["wake"] = wake
 	return true
 
 func tick(live, dt:float) -> void:
@@ -82,6 +92,8 @@ func tick(live, dt:float) -> void:
 		var wait := _cooldown(live, id)
 		if wait > 0: prompt += "   %.1fs" % wait
 	if dt <= 0: return
+	for i in range(wakes.size()-1, -1, -1):
+		if wakes[i].stopped and wakes[i].decay(dt): wakes.remove_at(i)
 	for key in chills.keys():
 		var chill:Dictionary = chills[key]
 		var a:Dictionary = chill.actor
@@ -107,6 +119,7 @@ func tick(live, dt:float) -> void:
 		if burn.ticks == 0 or a.hp <= 0: burns.erase(key)
 	for i in range(bolts.size()-1, -1, -1):
 		if bolts[i].creative != creative or _travel(live, bolts[i], dt):
+			if bolts[i].has("wake"): bolts[i].wake.stopped = true
 			bolts[i].fx.queue_free()
 			bolts.remove_at(i)
 
@@ -146,6 +159,10 @@ func _travel(live, bolt:Dictionary, dt:float) -> bool:
 	var wall:Variant = _cover(live, start, end)
 	if wall == null and not victim.is_empty():
 		wall = _cover(live, end, live.body_bounds(victim).get_center())
+	if bolt.has("wake"):
+		var contact:bool = wall != null or not victim.is_empty()
+		var tip:Vector3 = wall if wall != null else end
+		bolt.wake.advance(24.0 - bolt.left + start.distance_to(tip), contact)
 	if wall != null:
 		Audio.emit(live.field, "magic.fizzle", wall)
 		Fx.burst(live, wall, bolt.spell.color)
@@ -167,26 +184,6 @@ func _travel(live, bolt:Dictionary, dt:float) -> bool:
 	# Grow away from the camera to keep the reticle clear at launch.
 	bolt.fx.scale = Vector3.ONE * lerpf(1.0, 1.6, smoothstep(1, 3, 24 - bolt.left))
 	return bolt.left <= 0
-
-func _shape(fx:Node3D, color:Color) -> void:
-	# The standard bolt trail is edge-on in first person. Fan it around
-	# a light core so a falling cinder and a snow crystal read differently.
-	if color == STAR:
-		for i in 2:
-			Fx._shard(fx, STAR, Vector3(.025,.33,.04), Vector3.ZERO).rotation.z = i * PI/2
-	elif color == ICE:
-		for i in 6:
-			var angle := TAU * i / 6
-			var axis := Vector3.UP.rotated(Vector3.BACK, angle)
-			var ray := Fx._shard(fx, ICE, Vector3(.033,.13,.05), axis * .135)
-			ray.rotation.z = angle
-			Fx._shard(ray, Color.WHITE, Vector3.ONE * .035, Vector3.UP * .07).rotation.z = PI/4
-	else:
-		for i in 10:
-			var axis := Vector3.UP.rotated(Vector3.BACK, TAU * i / 10)
-			var mote := Fx._shard(fx, FIRE if i%2 else Color("ffb231"), Vector3.ONE * (.05 + .012 * (i%3)), axis * .11)
-			mote.position.z = .1 * (i%5)
-			mote.rotation.z = i * .7
 
 func _chill(live, a:Dictionary) -> void:
 	a.frost_until = live.clock + 3.0

@@ -51,7 +51,7 @@ const NOTES := {
 	504: "Place nearby to craft bows, leather armor, cloth and spells.",
 	505: "Burn logs into charcoal, cook food or turn sand into glass.",
 	506: "Place nearby to forge metal tools, weapons and armor.",
-	507: "Store up to 12 stacks and retrieve them later.",
+	507: "Store 24 stacks and choose Set home to respawn here.",
 	508: "Join floors with walkable wooden steps.",
 	509: "Build a stone stairway up a bank or tower.",
 	510: "Make a half-height wooden step or low platform.",
@@ -60,16 +60,16 @@ const NOTES := {
 	513: "Add a gate that swings open in a fence line.",
 	514: "Mount on a wall to climb between floors.",
 	515: "Cover a shaft with a hinged hatch you can open.",
-	516: "Sleep until dawn to refill health and stamina.",
+	516: "Press {use} to set your respawn point. At night also sleep until dawn.",
 	517: "Set a tall chair at the head of a table.",
 	518: "Furnish a dining hall with a long table.",
 	519: "Line a trestle table with wooden benches.",
 	520: "Line a study wall with rows of books.",
-	521: "Keep up to 12 stacks of supplies in a cellar.",
-	522: "Store up to 12 stacks beside a workshop or dock.",
+	521: "Keep up to 24 stacks of supplies in a cellar.",
+	522: "Store up to 24 stacks beside a workshop or dock.",
 	523: "Mount a shelf on a wall above a workbench.",
 	524: "Place it or wear it on your belt for light in the dark.",
-	639: "Place a stationary cart to store ore and spare tools.",
+	639: "Store 24 stacks of ore or supplies in a stationary cart.",
 	525: "Light a bedside or dining nook with small flames.",
 	526: "Hang a stag emblem on a hall or gatehouse wall.",
 	527: "Cover a bare floor without blocking foot traffic.",
@@ -120,8 +120,8 @@ const NOTES := {
 	574: "Cast Ember Bolt to burn a foe for extra damage over time.",
 	575: "Cast Frost Spike to damage a foe and slow its movement.",
 	576: "Cast Mend to heal yourself. Wait 8 seconds between heals.",
-	577: "Sell to a healer for 15 gold. It cannot be drunk.",
-	578: "Trade for 15 gold at a healer. It does not refill mana.",
+	577: "Drink in Survival to restore up to 10 HP.",
+	578: "Drink in Survival to restore up to 50 mana.",
 	579: "Carry a decorative vial. It has no healing effect.",
 	580: "Cast Sunfire to burn foes for less mana than Ember Bolt.",
 	581: "Cast Rime Lance to slow foes for less mana than Frost Spike.",
@@ -162,7 +162,7 @@ const NOTES := {
 	612: "Dress a market stall with a spread of fruit.",
 	613: "Show off folded textiles at a market stall.",
 	614: "Dress a merchant's counter with a balance scale.",
-	615: "Store up to 12 stacks of items, not just valuables.",
+	615: "Store 24 stacks of any items and set your home here.",
 	616: "Fill a bucket or filter loose water for forging obsidian.",
 	617: "Light a path or crossroads at night.",
 	618: "Mark a fork in the road with a signpost.",
@@ -171,7 +171,11 @@ const NOTES := {
 	621: "Span a narrow ditch or stream on foot.",
 	622: "Park a covered wagon at a caravan stop.",
 	623: "Build a sheltered stall for a stable yard.",
-	624: "Mark a horse stop outside an inn or stable.",
+	624: "Hold a lasso and press {use} near the post to tie your horse.",
+	640: "Press {use} to saddle a tame horse so you can ride it.",
+	641: "Press {use} to rope a wild horse, then pull twice on green to tame it.",
+	642: "Press {use} to feed your horse for +15% speed for 90 seconds.",
+	643: "Aim at water and press {use} to launch a boat you can row.",
 	625: "Line a stable yard with watering troughs.",
 	626: "Add a feeding rack to a stable stall.",
 	627: "Set a saddle display beside a stable bay.",
@@ -188,7 +192,12 @@ const NOTES := {
 }
 
 
-static func describe(id: int) -> String:
+static func format_control(note: String, touch: bool) -> String:
+	if "{use}" not in note: return note
+	var action := "Interact" if touch else OS.get_keycode_string(Bindings.key("interact"))
+	return note.replace("{use}", action)
+
+static func describe(id: int, touch := false) -> String:
 	if id >= 250 and id <= 265:
 		var armor: Dictionary = Items.prop(id, "armor")
 		return "Equip on your %s for +%d armor against physical hits." % [armor.slot, armor.points]
@@ -196,4 +205,4 @@ static func describe(id: int) -> String:
 		# Sustenance.eat uses four hunger points per unit for original foods.
 		var hunger := int(Items.prop(id, "food").hunger) * 4 if id == 356 else int(Sustenance.MEALS[id])
 		return "Eat to restore up to %d hunger." % hunger
-	return NOTES.get(id, "")
+	return format_control(NOTES.get(id, ""), touch)

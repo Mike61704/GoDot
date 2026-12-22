@@ -4,7 +4,9 @@ const Realm = preload('res://tests/realms_test.gd')
 class Gallery extends Realm.Fixture:
 	var covered := false
 	var flooded := false
+	var wall := false
 	func get_block_world(_x:int,y:int,_z:int) -> int:
+		if wall and _x == 1: return Blocks.Id.STONE
 		if covered and y == 24: return Blocks.Id.STONE
 		if flooded and y < 22: return Blocks.Id.WATER
 		return Blocks.Id.AIR
@@ -34,6 +36,33 @@ func run():
 	w.covered = true
 	lamp.tick(live,feet,1.0)
 	assert(lamp.light.visible and lamp.light.get_parent()==w.player)
+	var candle := OmniLight3D.new()
+	candle.omni_range = 3.1
+	candle.light_energy = .83
+	w.add_child(candle)
+	candle.position = feet + Vector3(2,1,0)
+	lamp.tick(live,feet,1)
+	assert(not lamp.light.visible, 'candle should replace belt light')
+	for i in 12:
+		candle.light_energy = .58 if i%2 else .88
+		lamp.tick(live,feet,.4)
+		assert(not lamp.light.visible)
+	w.wall = true
+	for i in 10:
+		lamp.tick(live,feet,.4)
+		assert(lamp.light.visible)
+	w.wall = false
+	candle.free()
+	var spot := SpotLight3D.new()
+	w.add_child(spot)
+	spot.position = feet + Vector3(0,1,2)
+	spot.spot_range = 6
+	lamp.tick(live,feet,1)
+	assert(not lamp.light.visible)
+	spot.rotate_y(PI)
+	lamp.tick(live,feet,1)
+	assert(lamp.light.visible)
+	spot.free()
 	w.flooded = true
 	lamp.tick(live,feet,1.0)
 	assert(not lamp.light.visible)
@@ -41,6 +70,13 @@ func run():
 	w.covered = false
 	w._time = .92
 	lamp.tick(live,feet,1.0)
+	assert(lamp.light.visible)
+	var torch = preload('res://scripts/torch_model.gd').new(true)
+	w.player.add_child(torch)
+	lamp.tick(live,feet,1)
+	assert(not lamp.light.visible)
+	torch.hide()
+	lamp.tick(live,feet,1)
 	assert(lamp.light.visible)
 	assert(inv.wear('belt',0) and inv.count_of(524)==1)
 	lamp.tick(live,feet,.016)

@@ -47,6 +47,10 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13,street:=
 	if not is_instance_valid(host) or not host.is_inside_tree():return null
 	if AudioServer.get_driver_name()=='Dummy' and not host.get_tree().has_meta('audio_probe'):return null
 	var now:=Time.get_ticks_msec()
+	const Trail = preload('res://scripts/trail_audio.gd')
+	if cue in Trail.SHAPES:
+		if not notes.has(cue): notes[cue] = Trail.make(cue)
+		generated = notes[cue]
 	var path:=DIR+('court/' if cue.begins_with('voice.court.') else '')+cue+'.ogg'
 	var effect := cue.trim_prefix('voice.')
 	var creature := effect.get_slice('.',0) in NONVERBAL
@@ -89,7 +93,7 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13,street:=
 		player.add_to_group('street_voice')
 		player.max_db=-4
 	elif voice:speaker=weakref(player)
-	elif creature or cue.begins_with('steps.'):player.pitch_scale=random.randf_range(.95,1.05)
+	elif creature or cue.begins_with('steps.') or cue.begins_with('trail.'):player.pitch_scale=random.randf_range(.95,1.05)
 	player.finished.connect(player.queue_free)
 	deadlines[cue]=now+int(delay*1000)
 	player.play()
@@ -158,9 +162,17 @@ static func work_sound(a:Dictionary)->String:
 	return ''
 
 func listen(live,p:Vector3,dark:bool):
-	var foot:=Vector3i((p+Vector3.UP*.1).floor())
-	var step:=travel(p,live.world.player.is_on_floor(),live.world.get_block_world(foot.x,foot.y,foot.z)==Blocks.Id.WATER,live.world.get_block_world(foot.x,foot.y-1,foot.z))
-	if step!='':emit(self,step)
+	if live.horse_ride.mounted or live.rowboat.mounted:
+		# Mounts bypass move_and_slide. Rebase on the first sample after dismount.
+		last_pos=Vector3.INF
+		stride=0
+		fall=0
+		grounded=false
+		wet_feet=false
+	else:
+		var foot:=Vector3i((p+Vector3.UP*.1).floor())
+		var step:=travel(p,live.world.player.is_on_floor(),live.world.get_block_world(foot.x,foot.y,foot.z)==Blocks.Id.WATER,live.world.get_block_world(foot.x,foot.y-1,foot.z))
+		if step!='':emit(self,step)
 	if live.clock<next_scan:return
 	next_scan=live.clock+.55
 	var w=live.world

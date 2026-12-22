@@ -58,7 +58,12 @@ static func pressure(sim, a:Dictionary, weapon:int) -> void:
 	var repeated:bool = sim.clock - a.get("last_melee",-INF) < .68
 	a.last_melee = sim.clock
 	if repeated and sim.clock >= a.get("evade_ready",0):
-		a.retreat = sim.clock + .84
+		if a.kind == "bandit":
+			# Stagger first, then a short committed sidestep and planted recovery.
+			a.retreat = sim.clock + .55 # Window to start after stagger, not extra movement.
+			a.erase("dodge_dir")
+		else:
+			a.retreat = sim.clock + .84
 		a.evade_ready = sim.clock + 4.5
 		a.flank *= -1
 
@@ -66,7 +71,12 @@ static func maneuver(sim, a:Dictionary, p:Vector3, dt:float) -> bool:
 	# Follow a committed tunnel detour before circling again at a corner.
 	if a.kind=='silex_mite' and not a.get('waypoints',[]).is_empty(): return false
 	var retreat:bool = sim.clock < a.get("retreat",0)
+	if not retreat and sim.clock < a.get("planted_until",0): return true
 	var flank:bool = a.kind in ["bandit","goblin","giant_spider","silex_mite"]
+	# Armoured foes angle into reach; spellcasters reposition between casts.
+	var caster:bool = a.kind in ["witch","sorcerer","necromancer"]
+	if a.group == "enemy" and (a.kind == "dark_knight" or (caster and sim.clock < a.attack)):
+		flank = true
 	if not retreat and not flank: return false
 	var pos:Vector3 = a.node.position
 	var dir := p-pos
@@ -78,13 +88,29 @@ static func maneuver(sim, a:Dictionary, p:Vector3, dt:float) -> bool:
 	dir /= d
 	var side:Vector3 = dir.cross(Vector3.UP)*a.flank
 	var arc := .35 if a.kind == "giant_spider" else .72
+	if a.kind == "bandit": arc = .95
+	elif a.kind == "dark_knight": arc = .45
 	var step := (-dir + side*.55) if retreat else (dir + side*arc)
+	var dodge:bool = retreat and a.kind == "bandit"
+	if dodge:
+		if not a.has("dodge_dir"):
+			a.dodge_dir = side - dir*.65
+			a.retreat = sim.clock + .36
+			a.planted_until = a.retreat + .32
+		step = a.dodge_dir
 	# A short steering probe must not consume or poison pursuit waypoints.
 	var probe := {"node":a.node,"group":a.group,"goal":pos+step,"replan":INF}
 	var speed:float = a.pursuit
+	if dodge: speed = minf(5.8,speed*1.25)
 	if a.get("frost_until",0) > sim.clock: speed *= .5
 	var next:Vector3 = sim.advance(probe,speed*dt)
-	if next == pos or next.y != pos.y: return false
+	if next == pos or next.y != pos.y:
+		if not dodge: return false
+		# Blocked lane: stop here rather than snapping onto a curb or trying
+		# a new direction every frame. Keep the same punishable pause.
+		a.retreat = sim.clock
+		a.planted_until = sim.clock + .32
+		return true
 	a.node.position = next
 	a.node.rotation.y = lerp_angle(a.node.rotation.y,atan2(dir.x,dir.z),minf(1,dt*9))
 	a.node.scale = a.base_scale

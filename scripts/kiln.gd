@@ -14,7 +14,9 @@ const MAX_BATCH=64
 static func _station(live,key:String)->int:
 	var record=live.decor.records.get(key)
 	if not record is Array or record.is_empty(): return 0
-	if record[0] in [505,637]: return int(record[0])
+	# JSON restores furnishing IDs as floats; Array.has requires the same type.
+	var id = record[0]
+	if (id is int or id is float) and (id == 505 or id == 637): return int(id)
 	return 0
 
 static func products(live,key:String)->Dictionary:

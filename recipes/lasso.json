@@ -1,0 +1,9 @@
+{
+  "recipe": "lasso",
+  "station": "hand",
+  "output": {"id": 641, "label": "Lasso", "count": 1},
+  "inputs": [
+    {"id": 9, "label": "grass_tuft", "count": 6},
+    {"id": 311, "label": "Leather", "count": 1}
+  ]
+}

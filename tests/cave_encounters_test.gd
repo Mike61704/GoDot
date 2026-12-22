@@ -4,6 +4,14 @@ const Torch = preload('res://scripts/torch_model.gd')
 const B = Blocks.Id
 const P = Vector3(132.5,18,17.5)
 
+const P1 = Vector3(167.5,18,22.5)
+
+class Explorer extends CharacterBody3D:
+	var inventory_open := false
+	var touch_mode := false
+	func captured() -> bool: return true
+	func camera() -> Camera3D: return get_child(0)
+
 func _initialize(): run.call_deferred()
 
 func mount(w):
@@ -18,11 +26,47 @@ func step(live,seconds:=15.0):
 	live.clock+=seconds
 	live._physics_process(1.0/60.0)
 
-func run():
+func patrol(seed_id:int,feet:Vector3):
 	var w=preload('res://tests/realms_test.gd').Fixture.new()
 	root.add_child(w)
 	w.player.free()
-	w.player=preload('res://tests/combat_balance.gd').Player.new()
+	w.player=Explorer.new()
+	w._cfg_seed=seed_id
+	w.setup()
+	w.player.position=feet+Vector3.UP*.84
+	w.player.add_child(Camera3D.new())
+	w._inventory.equipped.belt=524
+	var live=mount(w)
+	var lamp=live.belt_lantern
+	for frame in 680:
+		live._physics_process(1.0/60)
+		assert(lamp.light.is_visible_in_tree())
+		if frame<600: assert(live.actors.size()==1)
+		if live.actors.size()==2:
+			print('SECOND_PATROL ',seed_id,' seconds ',live.clock)
+			break
+		# Hold at striking distance to inspect both approaches without killing the fixture.
+		for a in live.actors.values():
+			if a.node.position.distance_to(feet)<2.6: a.stagger_until=INF
+	assert(live.actors.size()==2)
+	assert(live.actors.values()[0].home != live.actors.values()[1].home, 'vary the approach when other dark cells are available')
+	for a in live.actors.values():
+		var distance:float=(a.home+Vector3.UP*.85).distance_to(lamp.light.global_position)
+		print('BELT_PATROL ',seed_id,' feet ',feet,' ',a.kind,' ',a.home,' range ',distance)
+		assert(distance>lamp.light.omni_range and live.cave_encounters._buried(live,Vector3i(a.home.floor())))
+		for frame in 420:
+			live._physics_process(1.0/60)
+			if a.node.position.distance_to(feet)<3: break
+		assert(a.node.position.distance_to(feet)<3)
+	w.free()
+
+func run():
+	patrol(1,P1)
+	patrol(1337,P)
+	var w=preload('res://tests/realms_test.gd').Fixture.new()
+	root.add_child(w)
+	w.player.free()
+	w.player=Explorer.new()
 	w.setup()
 	w.player.position=P+Vector3.UP*.84
 	var cam:=Camera3D.new()
@@ -43,7 +87,10 @@ func run():
 	placed.free()
 	w._inventory.equipped.belt=524
 	step(live)
-	assert(live.belt_lantern.light.is_visible_in_tree() and live.actors.is_empty())
+	assert(live.belt_lantern.light.is_visible_in_tree())
+	assert(live.actors.size()==1, 'a belt must not protect the entire cave')
+	assert(live.actors.values()[0].home.distance_to(P)>8)
+	live.remove_actor(live.actors.keys()[0])
 	w._inventory.equipped.erase('belt')
 	var spot:=SpotLight3D.new()
 	w.add_child(spot)

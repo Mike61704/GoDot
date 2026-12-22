@@ -707,7 +707,7 @@ func _recipe_benefit(id: int) -> String:
 		if id != wooden:
 			benefit += " vs %.2f s with %s" % [Items.mining_seconds(block, wooden), Items.item_name(wooden).to_lower()]
 		return benefit
-	return BuildNotes.describe(id) if id >= 700 else CoreNotes.describe(id)
+	return BuildNotes.describe(id, _touch) if id >= 700 else CoreNotes.describe(id, _touch)
 
 
 ## Meaningful properties from the shipped data (items JSON props +

@@ -3,6 +3,7 @@ extends RefCounted
 const Audio = preload("res://scripts/play_audio.gd")
 const Kiln = preload("res://scripts/kiln.gd")
 const Store = preload("res://scripts/chest_store.gd")
+const Home = preload("res://scripts/home_spawn.gd")
 const CAPACITY := Store.CAPACITY
 
 # Loaded containers cannot be removed.
@@ -25,8 +26,9 @@ static func hint(live, key: String, use: bool) -> String:
 				if id in [504,506] and "_craft" in live.world.hud and live.world.hud._craft and live.world.hud._craft.is_open():
 					live.world.hud._craft.show_station(id)
 			return "Craft at " + Items.item_name(id)
-		516:
-			return _sleep(live, use)
+		516, 940, 1152:
+			return _sleep(live, key, use)
+
 		505, 637:
 			var station := "Bloomery" if id == 637 else "Furnace"
 			var needed := Kiln.replacement(live.world._inventory,key,record)
@@ -88,10 +90,12 @@ static func _cook(live, key: String, use: bool) -> String:
 		_done(live, key, "Cooked " + food, "workshop.furnace_ignite")
 	return "Cook " + food + ("" if inv.is_creative() else " - fuel: 1 " + Items.item_name(fuel))
 
-static func _sleep(live, use: bool) -> String:
+static func _sleep(live, key: String, use: bool) -> String:
 	var world = live.world
 	# Match the living world's night window; after midnight it is already tomorrow.
-	if world._time >= 0.23 and world._time <= 0.77: return _refuse(live, use, "Rest at night")
+	if world._time >= 0.23 and world._time <= 0.77:
+		if use: Home.bind_home(live, key)
+		return "Set home (respawn)"
 	if use:
 		if world._time > 0.77: world._day += 1
 		world._time = 0.25
@@ -99,6 +103,9 @@ static func _sleep(live, use: bool) -> String:
 		live.stamina = live.max_stamina
 		live.winded = false
 		world._inventory.mark_dirty() # The player save owns the clock.
-		live.save()
-		live.say("Rested until dawn")
-	return "Sleep until dawn"
+		if Home.bind_home(live, key):
+			live.say("Home set • Rested until dawn")
+		else:
+			live.save()
+			live.say("Rested • Home not set: no safe space")
+	return "Set home + Sleep until dawn"

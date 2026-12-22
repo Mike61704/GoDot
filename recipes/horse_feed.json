@@ -1,0 +1,9 @@
+{
+  "recipe": "horse_feed",
+  "station": "hand",
+  "output": {"id": 642, "label": "Horse Feed", "count": 1},
+  "inputs": [
+    {"id": 9, "label": "grass_tuft", "count": 3},
+    {"id": 12, "label": "flower_yellow", "count": 1}
+  ]
+}

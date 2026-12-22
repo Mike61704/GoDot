@@ -13,6 +13,9 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 OUT = ROOT / "work" / "quality"
 ROUTES = {
+    "trails": ("hard_rock:HARD_ROCK_OK trail_audio:TRAIL_AUDIO_OK horse_ride:HORSE_TRAINING_OK rowboat_test:ROWBOAT_OK boat_resume:BOAT_RESUME_OK castle_stable_test:CASTLE_STABLE_OK travel_catalog:TRAVEL_CATALOG_OK "
+               "furnace_reuse:FURNACE_REUSE_OK drink512:DRINK512_OK deep_caves_test:DEEP_CAVES_OK deep_caves_depth:DEEP_DEPTH_OK staff512:STAFF512_OK "
+               "surface_foes:SURFACE_FOES_OK human_footwork:HUMAN_FOOTWORK_OK wood_witch_test:WOOD_WITCH_PASSAGE_OK predators_test:PREDATORS_OK predators_spawn:PREDATORS_SPAWN_OK chest_home:CHEST_HOME_OK home_spawn_test:HOME_SPAWN_OK", ""),
     "depths": ("belt_lantern:BELT_LANTERN_OK cave_encounters_test:CAVE_ENCOUNTERS_OK creature_audio_test:CREATURE_AUDIO_OK minecart:MINECART_SURVIVAL_OK minecart_mesh:MINECART_MESH_OK old_mines_test:OLD_MINES_OK old_mines_play:OLD_MINES_PLAY_OK reward_fx_test:REWARD_OK settlement_stairs:SETTLEMENT_STAIRS_OK talents:TALENTS_OK talents_play:TALENTS_PLAY_OK vault_cycle:VAULT_CYCLE_OK vault_cycle_map:VAULT_CYCLE_MAP_OK", ""),
     "tiers": ("weapon_progression:WEAPON_PROGRESSION_OK craft_notes_core_test:CRAFT_NOTES_CORE_OK craft_notes_build_test:CRAFT_NOTES_BUILD_OK craft_benefits:CRAFT_BENEFITS_OK weapon_timing:WEAPON_TIMING_OK combat_balance:COMBAT_BALANCE_OK witch_1234:WITCH_1234_OK", ""),
     "mobile": ("mobile_boot:MOBILE_BOOT_OK touch_jump:TOUCH_JUMP_OK touch_controls_test:TOUCH_CONTROLS_OK mobile_inventory:MOBILE_INVENTORY_OK touch_settings_test:TOUCH_SETTINGS_OK", "fold_play"),
@@ -116,7 +119,7 @@ def run(exe, project, report, name, marker="", visual=False, silent=False):
     if name == "import":
         cmd.append("--import")
     else:
-        cmd += ["--max-fps" if name in ("reward_fx_test", "mixed_seam", "small_life", "spell_duel_test", "warden_trial", "creature_audio_test", "archery_input", "enemy_tactics", "player_magic_test", "magic_input56", "skill_combat56", "drop_input", "held_actions57", "bard57", "talk57", "magic57", "street_conversations") else "--fixed-fps", "60", "--script", "res://tests/" + name + ".gd"]
+        cmd += ["--max-fps" if name in ("drink512", "deep_caves_test", "wood_witch_test", "staff512", "predators_test", "horse_ride", "rowboat_test", "castle_stable_test", "trail_audio", "reward_fx_test", "mixed_seam", "small_life", "spell_duel_test", "warden_trial", "creature_audio_test", "archery_input", "enemy_tactics", "player_magic_test", "magic_input56", "skill_combat56", "drop_input", "held_actions57", "bard57", "talk57", "magic57", "street_conversations") else "--fixed-fps", "60", "--script", "res://tests/" + name + ".gd"]
         if visual:
             cmd += ["--windowed", "--resolution", "1280x720"]
             if silent:

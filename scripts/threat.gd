@@ -18,7 +18,7 @@ const HEAVY := ["orc", "dark_knight", "troll", "dragon", "chimejaw"]
 const PACE := {
 	"silex_mite": Vector2(4.65,1.15), "chimejaw": Vector2(2.35,2.15),
 	"slime": Vector2(1.65,1.8), "zombie": Vector2(1.95,1.7),
-	"skeleton": Vector2(2.7,1.5), "bandit": Vector2(3.45,1.38),
+	"skeleton": Vector2(2.7,1.5), "bandit": Vector2(4.35,1.38),
 	"goblin": Vector2(3.85,1.28), "giant_spider": Vector2(5.35,1.42),
 	"ghost": Vector2(4.2,1.56), "orc": Vector2(2.6,1.85),
 	"dark_knight": Vector2(3.1,1.75), "troll": Vector2(2.1,2.1),
@@ -62,6 +62,8 @@ static func setup(a:Dictionary,level:int,world_seed:int,minimum:int,strength:=0)
 	if a.kind=='chimejaw': a.sound='troll'
 	a.power=(4 if boss else (3 if base>=38 else 2))+floori(a.rank*.6)+mini(3,floori(growth/5.0))
 
+const Ground = preload("res://scripts/spawn_ground.gd")
+
 static func patrols(live,p:Vector3):
 	var center:=Vector2i(floori(p.x/64),floori(p.z/64))
 	for dz in range(-1,2):
@@ -84,6 +86,7 @@ static func patrols(live,p:Vector3):
 				var dest:int=live.ground(xx,z+10)
 				var start:=Vector3(xx+.5,y,z+.5)
 				if y<0 or abs(dest-y)>3 or start.distance_to(p)<19 or start.distance_to(p)>63: continue
-				if not live.clear_body(start,.3): continue
+				var end:=Vector3(xx+.5,dest,z+10.5)
+				if not Ground.allowed(live,start) or not Ground.allowed(live,end): continue
 				live.add_actor(key,'enemy','bandit',start)
-				if live.actors.has(key): live.actors[key].patrol=Vector3(xx+.5,dest,z+10.5)
+				if live.actors.has(key): live.actors[key].patrol=end

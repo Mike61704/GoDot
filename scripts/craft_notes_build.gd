@@ -1,6 +1,7 @@
 extends RefCounted
 ## The menu already shows the material and name. Describe the cut or use.
 
+const CoreNotes = preload("res://scripts/craft_notes_core.gd")
 const SHAPE_PAIRS := [
 	"Turn stairs around an outside corner with one raised quarter.",
 	"Join two flights in a recess with an L-shaped upper tread.",
@@ -157,12 +158,12 @@ const NOTES := {
 	938: "Display a jar of eggs among the snacks at the bar.",  # Pickled Egg Jar
 	939: "Finish an inn counter with a small service bell.",  # Inn Bell
 
-	940: "Furnish a royal bedroom with a curtained canopy bed.",  # Curtained Tester Bed
+	940: "Press {use} to set your home here. Sleep at night until dawn.",  # Curtained Tester Bed
 	941: "Place a small cradle on curved runners beside a bed.",  # Rocking Cradle
 	942: "Line a bedroom wall with a cupboard for household linens.",  # Linen Press
 	943: "Display folded blankets across upright ladder rungs.",  # Blanket Ladder
 	944: "Set a framed mirror in a dressing corner.",  # Dressing Glass
-	945: "Place a low chest with slippers at the foot of a bed.",  # Slipper Chest
+	945: "Store 24 stacks in this footlocker and set your home here.",  # Slipper Chest
 	946: "Stand a pegged coat rack near the entry.",  # Peg Rail Coat Tree
 	947: "Set a deep wooden tub behind a privacy screen.",  # Bathing Tub
 	948: "Pair a water pitcher and basin in a guest room.",  # Ewer Washstand
@@ -383,7 +384,7 @@ const NOTES := {
 
 	1150: "Pitch a ranger's shelter at the edge of a camp.",  # Ranger Tent
 	1151: "Set up a spit over flickering flames for camp scenery.",  # Roasting Spit
-	1152: "Lay a striped bedroll and pillow beside a tent.",  # Scout Bedroll
+	1152: "Press {use} to set your respawn point at camp. Sleep at night.",  # Scout Bedroll
 	1153: "Show a pot over a campfire; use a furnace to cook.",  # Trail Cookpot
 	1154: "Stand a hide on a drying frame at a hunter's camp.",  # Hide Stretcher
 	1155: "Stack logs in a low frame beside a campfire.",  # Firewood Cradle
@@ -426,7 +427,7 @@ const NOTES := {
 }
 
 
-static func describe(id: int) -> String:
+static func describe(id: int, touch := false) -> String:
 	# builder_shapes pairs materials; architecture46 groups six materials
 	# per form, then five roof forms per covering. masonry522 repeats ten cuts.
 	if id >= 700 and id <= 717:
@@ -437,4 +438,4 @@ static func describe(id: int) -> String:
 		return ROOF[(id - 824) % 5]
 	if id >= 1200 and id <= 1279:
 		return MASONRY[id % 10]
-	return NOTES.get(id, "")
+	return CoreNotes.format_control(NOTES.get(id, ""), touch)

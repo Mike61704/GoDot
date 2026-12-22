@@ -7,6 +7,9 @@ const REST := Vector3(.255,-.184,-.53)
 const ELBOW := Vector3(.405,-.375,-.12)
 const EAT_DURATION := .58
 var _eat_left := 0.0
+var drink_time := 0.0
+var _vial: MeshInstance3D
+var _hidden_cork: StandardMaterial3D
 var _selection := -1
 var _right: Node3D
 var _left: Node3D
@@ -145,6 +148,7 @@ func set_draw(loaded: bool, charge: float) -> void:
 
 
 func _clear_mount() -> void:
+	_vial = null
 	_archery = null
 	_loaded = false
 	_draw = 0.0
@@ -163,7 +167,7 @@ func play_eat(id: int) -> void:
 
 func set_held_item(id: int) -> void:
 	_selection = id
-	if _eat_left <= 0:
+	if _eat_left <= 0 and drink_time <= 0:
 		_mount_item(id)
 
 
@@ -208,8 +212,9 @@ func _mount_item(id: int) -> void:
 				part.scale = Vector3.ONE * float(Items.prop(id,"held_height",.4)) / asset.get_aabb().size.y
 				part.position = -(part.basis * (Vector3(grip[0],grip[1],grip[2])/32.0))
 			else:
-				Frontier.fit(part, .32)
+				Frontier.fit(part, .19 if id in [577,578] else .32)
 				HeldFit.support(part,id)
+				if id in [577,578] and asset.get_surface_count() > 4: _vial = part
 			part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			_held.add_child(part)
 		elif not _chop or not _attach_tool(id):
@@ -327,13 +332,28 @@ func tick_swing(delta: float, hspeed: float, swinging: bool, clock: ArmSwing = n
 
 
 func _apply_transform() -> void:
+	# Both vial GLBs use surface 4 for the stopper. Never alter the shared mesh.
+	if _vial:
+		if not _hidden_cork:
+			_hidden_cork = StandardMaterial3D.new()
+			_hidden_cork.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+			_hidden_cork.albedo_color = Color.TRANSPARENT
+		var cork := _hidden_cork if drink_time >= .10 else null
+		if _vial.get_surface_override_material(4) != cork: _vial.set_surface_override_material(4, cork)
 	var phase := _bob_t * BOB_FREQ * TAU
 	var bob := Vector3(BOB_AMP_X * sin(phase), BOB_AMP_Y * sin(2*phase), 0)
 	bob *= clampf(_last_hspeed / BOB_SPEED, 0, 1)
 	var t := _swing_t
 	var pos := REST + bob
 	var angles: Vector3
-	if _eat_left > 0:
+	if drink_time > 0:
+		var lift := smoothstep(.045,.33,drink_time) * (1 - smoothstep(.54,.84,drink_time))
+		var tip := smoothstep(.19,.405,drink_time) * (1 - smoothstep(.51,.77,drink_time))
+		var gulp := sin(PI * smoothstep(.4,.54,drink_time))
+		pos += Vector3(-.11,.055,.15) * lift + Vector3(.0,.022,.0) * gulp
+		pos.y -= .019 * sin(PI * smoothstep(0,.14,drink_time))
+		angles = Vector3(-5,-12,-12) + Vector3(21,12,43) * lift + Vector3(-10,34,69) * tip + Vector3(3,0,5) * gulp
+	elif _eat_left > 0:
 		var elapsed := EAT_DURATION - _eat_left
 		var lift := smoothstep(0,.19,elapsed) * (1 - smoothstep(.38,EAT_DURATION,elapsed))
 		var chew := lift * sin((elapsed - .19) * TAU / .16)

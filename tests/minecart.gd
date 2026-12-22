@@ -67,7 +67,7 @@ func run():
 	assert(w.hud._station.card.find_children("*","Label",true,false).any(func(l): return l.text=="Minecart"))
 	press(KEY_ESCAPE)
 	var slot := inv.snapshot_slots().find_custom(func(s): return s.get("id")==302)
-	assert(Store.transfer(live,key,false,slot,true,11) and not inv.has(302))
+	assert(Store.transfer(live,key,false,slot,true,23) and not inv.has(302))
 	assert(not d.take(key))
 	await create_timer(.7).timeout
 	live.free()
@@ -81,7 +81,7 @@ func run():
 	d=live.decor
 	d.stream(w.player.position)
 	assert(d.pieces[key].mesh==Cart.mesh() and not d.take(key))
-	assert(Store.slots(live,key)[11]=={"id":302,"count":7})
+	assert(Store.slots(live,key)[23]=={"id":302,"count":7})
 	for down in [true,false]:
 		var click := InputEventMouseButton.new()
 		click.button_index = MOUSE_BUTTON_LEFT
@@ -91,9 +91,9 @@ func run():
 			for frame in 160: w._m9_tick(1.0/60)
 	assert(live.message.contains("Empty storage") and d.records.has(key) and w.breaks==0)
 	cam.position.y+=6
-	assert(not Store.transfer(live,key,true,11,false,-1))
+	assert(not Store.transfer(live,key,true,23,false,-1))
 	cam.position.y-=6
-	assert(Store.transfer(live,key,true,11,false,-1) and inv.count_of(302)==7)
+	assert(Store.transfer(live,key,true,23,false,-1) and inv.count_of(302)==7)
 	var filler := inv.add(Blocks.Id.DIRT,10000)
 	assert(not d.take(key) and d.records.has(key))
 	inv.remove(Blocks.Id.DIRT,filler)

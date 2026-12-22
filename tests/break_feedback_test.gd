@@ -7,6 +7,13 @@ var failed := false
 func _initialize() -> void:
 	run.call_deferred()
 
+func fixture_duration(id: int) -> float:
+	# The test cell sits in the deep-pressure band. Keep its expected curve independent.
+	var base := Items.mining_seconds(id,103)
+	if id in [Blocks.Id.STONE,Blocks.Id.COAL_ORE,Blocks.Id.IRON_ORE,Blocks.Id.GOLD_ORE,Blocks.Id.DIAMOND_ORE]:
+		return base * (1.0 + .45 * (56.0 - CELL.y) / 52.0)
+	return base
+
 func check(ok: bool, label: String) -> void:
 	if not ok:
 		failed = true
@@ -67,7 +74,7 @@ func run() -> void:
 	await physics_frame
 	await capture("idle")
 	click(true)
-	var duration := Items.mining_seconds(Blocks.Id.STONE,103)
+	var duration := fixture_duration(Blocks.Id.STONE)
 	tick(ceili(duration*12))
 	check(w._crack.visible and w._mine_progress > .18, "stone starts")
 	await capture("stone_early")
@@ -81,6 +88,8 @@ func run() -> void:
 	click(false)
 	collect_drops()
 	await process_frame
+	# Dismantling still uses the unmodified reference time at any altitude.
+	duration = Items.mining_seconds(Blocks.Id.STONE,103)
 	for id in [508,517,507,700]:
 		if DisplayServer.get_name() != "headless": await create_timer(.55).timeout
 		inv.add(id)
@@ -143,7 +152,7 @@ func run() -> void:
 		w.edit_block(8,9,6,id)
 		cam.look_at(Vector3(CELL)+Vector3.ONE*.5)
 		click(true)
-		var frames := ceili(Items.mining_seconds(id,103)*60)
+		var frames := ceili(fixture_duration(id)*60)
 		if render: tick(frames-2)
 		else: w._m9_tick((frames-2)/60.0)
 		check(w._crack.visible and w._mine_progress > .5,"progress %s" % id)

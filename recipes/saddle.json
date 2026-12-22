@@ -1,0 +1,9 @@
+{
+  "recipe": "saddle",
+  "station": "hand",
+  "output": {"id": 640, "label": "Saddle", "count": 1},
+  "inputs": [
+    {"id": 311, "label": "Leather", "count": 3},
+    {"id": 100, "label": "Stick", "count": 2}
+  ]
+}

@@ -327,7 +327,9 @@ func _browse(query:String) -> void:
 	var term:=query.strip_edges().to_lower()
 	for id in Items.catalog_ids():
 		if _collection.selected>0 and floori(id/100.0)!=7+_collection.selected: continue
-		if term=='' or term in PlayerInventory.item_name(id).replace('_',' ').to_lower(): _results.append(id)
+		var aliases: String = preload("res://scripts/craft_groups.gd").TRAVEL.get(id, "")
+		if term=='' or term in PlayerInventory.item_name(id).replace('_',' ').to_lower() or term in aliases:
+			_results.append(id)
 	for tab in _tabs.values(): PanelTheme.skin(tab,false)
 	_set_page(0)
 

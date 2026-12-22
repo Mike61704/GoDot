@@ -16,6 +16,12 @@ var vaults=preload('res://scripts/vault_run.gd').new()
 var belt_lantern=preload('res://scripts/belt_lantern.gd').new()
 var old_mines=preload('res://scripts/old_mines.gd').new()
 var cave_encounters=preload('res://scripts/cave_encounters.gd').new()
+var rowboat=preload('res://scripts/rowboat.gd').new()
+var castle_stable=preload('res://scripts/castle_stable.gd').new()
+var predators=preload('res://scripts/predators.gd').new()
+var wood_witch=preload('res://scripts/wood_witch.gd').new()
+var deep_caves=preload('res://scripts/deep_caves.gd').new()
+var horse_ride=preload('res://scripts/horse_ride.gd').new()
 var spells=preload('res://scripts/spell_duel.gd').new()
 var small_life=preload('res://scripts/small_life.gd').new()
 var actors := {}
@@ -210,6 +216,8 @@ func _ready() -> void:
 	street.setup(canvas)
 
 func save() -> void:
+	if state.has("home_spawn") and (state.has(Beds.CLAIM) or preload("res://scripts/home_spawn.gd").anchor(self) == Vector3i.ZERO):
+		state.erase("home_spawn")
 	state.stats = stats.duplicate()
 	state.mana = mana
 	state.regen_delay = regen_delay
@@ -225,8 +233,8 @@ func save() -> void:
 	else: push_error("Living world save failed")
 
 func ground(x:int,z:int) -> int:
-	var rd:Dictionary = world.regions.get(Vector2i(x>>8,z>>8),{})
-	if rd.is_empty(): return -1
+	var rd:Variant = world.regions.get(Vector2i(x>>8,z>>8))
+	if not rd is Dictionary or not rd.has("heightmap"): return -1
 	var h:int = rd.heightmap[(x&255)+(z&255)*256]
 	var id:int = world.get_block_world(x,h,z)
 	if id in [B.WATER,B.LEAF,B.LOG,B.AIR]: return -1
@@ -261,6 +269,8 @@ func remove_actor(key:String) -> void:
 	actors[key].node.queue_free()
 	actors.erase(key)
 
+const SpawnGround = preload("res://scripts/spawn_ground.gd")
+
 func wilderness(p:Vector3,night:bool) -> void:
 	if not night: Threat.patrols(self,p)
 	var count := 0
@@ -276,15 +286,19 @@ func wilderness(p:Vector3,night:bool) -> void:
 			var biome := gen.landscape(x,z).y
 			var fauna:Array = WILDLIFE[biome]
 			var key := str(cell)
-			if night and roll%3==0 and point.distance_to(p)>14:
+			if night and roll%3==0 and point.distance_to(p)>14 and SpawnGround.allowed(self,point):
 				add_actor("night"+key,"enemy",NIGHT[biome],point)
 			if fauna.is_empty() or roll%3!=1: continue
 			var species:String = fauna[(roll>>12)%fauna.size()]
+			# Preserve existing herd rolls and save keys; predators now own wolves.
+			if species == 'wolf': continue
 			for n in range(1+(roll>>6)%3):
 				var y := ground(x+2*n,z+n)
 				var id := key+"/"+str(n)
 				if y<0 or actors.has(id): continue
-				add_actor(id,"animal",species,Vector3(x+2*n+.5,y,z+n+.5))
+				var spawn := Vector3(x+2*n+.5,y,z+n+.5)
+				if not SpawnGround.allowed(self,spawn): continue
+				add_actor(id,"animal",species,spawn)
 				count += 1
 				if count>=4: return
 
@@ -311,7 +325,7 @@ func floor_at(x:int,y:int,z:int,step:bool) -> int:
 
 func clear_body(q:Vector3,r:float) -> bool:
 	if vaults.blocks(q,r): return false
-	if decor and not decor.pieces.is_empty():
+	if decor and (not decor.pieces.is_empty() or not wood_witch.active.is_empty()):
 		var probe:=PhysicsShapeQueryParameters3D.new()
 		probe.shape=BoxShape3D.new()
 		probe.shape.size=Vector3(r*2,1.55,r*2)
@@ -685,7 +699,7 @@ func unobstructed(start:Vector3,end:Vector3) -> bool:
 	for i in range(1,steps+1):
 		var c := Vector3i(start.lerp(end,float(i)/steps).floor())
 		if Blocks.is_solid(world.get_block_world(c.x,c.y,c.z)): return false
-	if not homes.is_empty() or not decor.pieces.is_empty() or not vaults.active.is_empty():
+	if not homes.is_empty() or not decor.pieces.is_empty() or not vaults.active.is_empty() or not wood_witch.active.is_empty():
 		var ray := PhysicsRayQueryParameters3D.create(start,end)
 		ray.exclude=[world.player.get_rid()]
 		return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
@@ -812,6 +826,13 @@ func sync_packs(p:Vector3) -> void:
 			add_child(pack_nodes[i])
 
 func interact(p:Vector3,use:bool) -> String:
+	# A dismount attempt must never fall through into trading or taking loot.
+	if rowboat.mounted: return rowboat.hint(self,p,use)
+	if horse_ride.mounted: return horse_ride.hint(self,p,use)
+	var travel:String=horse_ride.hint(self,p,use)
+	if travel.is_empty(): travel=castle_stable.hint(self,p,use)
+	if travel.is_empty(): travel=rowboat.hint(self,p,use)
+	if not travel.is_empty(): return travel
 	var cart:String=old_mines.hint(self,p,use)
 	if cart!="": return cart
 	var rune:String=vaults.hint(self,p,use)
@@ -939,6 +960,9 @@ func _unhandled_key_input(event:InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode==Bindings.key('eat') and world.player.captured():
 		get_viewport().set_input_as_handled()
 		var serving:int=world._inventory.selected_id()
+		if serving in Food.POTIONS and world is WorldRoot:
+			world._drink.begin(self)
+			return
 		if Food.eat(self) and world is WorldRoot and is_instance_valid(world._arm_view):
 			world._arm_view.play_eat(serving)
 		return
@@ -980,11 +1004,14 @@ func damage(amount:int,source:String,attacker_pos:=Vector3.INF,magic:=false) -> 
 	if health<=0:
 		if world is WorldRoot and world.hud is GameHUD and world.hud._station!=null:
 			world.hud._close_station()
+		if world is WorldRoot: world._drink.cancel()
+		if horse_ride.mounted: horse_ride._leave(world.player)
+		if rowboat.mounted: rowboat._leave(world.player)
 		var lost_at:Vector3=world.player.global_position-Vector3.UP*.84
 		Packs.defeat(world._inventory,lost_at)
 		state.hunger=75.0
 		stamina=max_stamina
-		var bed_spawn:Variant= Beds.spawn(self)
+		var bed_spawn:Variant = preload("res://scripts/home_spawn.gd").spawn(self)
 		world.player.global_position = bed_spawn if bed_spawn!=null else origin
 		world.player.velocity = Vector3.ZERO
 		health = max_health
@@ -1069,6 +1096,7 @@ func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 			float_up.tween_callback(number.queue_free)
 	if a.hp<=0:
 		Tactics.cancel(a)
+		if a.get('no_reward',false): by_player=false
 		if by_player and a.group in ['enemy','boss','animal']: scatter(a)
 		if by_player and a.group in ["enemy","boss"]:
 			var bonus := economy.reward(world._inventory,"first_hunt","world")
@@ -1218,6 +1246,12 @@ func _physics_process(dt:float) -> void:
 	vaults.tick(self,p)
 	old_mines.tick(self,p)
 	belt_lantern.tick(self,p,dt)
+	horse_ride.tick(self,p)
+	deep_caves.tick(self,p)
+	wood_witch.tick(self,p)
+	predators.tick(self,p)
+	castle_stable.tick(self,p)
+	rowboat.tick(self,p)
 	cave_encounters.tick(self,p)
 	spells.tick(self,dt)
 	small_life.tick(self,p,dt)
@@ -1288,6 +1322,8 @@ func _physics_process(dt:float) -> void:
 	for village in homes.values(): village.tick(dt,world._time,p)
 	label.visible = world.player.captured()
 	var prompt := interact(p,false)
+	if prompt.is_empty() and world._inventory.selected_id() in Food.POTIONS:
+		prompt = Food.prompt(self, world._inventory.selected_id())
 	if decor.ghost and decor.ghost.visible:
 		prompt=('RMB   Place' if decor.valid else 'Blocked')+'    '+OS.get_keycode_string(Bindings.key('rotate'))+'   Rotate'
 	hud.refresh(self)

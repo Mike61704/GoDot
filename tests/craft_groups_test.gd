@@ -95,5 +95,11 @@ func run() -> void:
 	click(panel._tabs.get_node("Tab_hand"))
 	await process_frame
 	assert(visible_ids(panel).size() == Recipes.hand_recipes().size())
+	panel._filter.text = "footlocker"
+	panel._apply_filter(panel._filter.text)
+	assert(945 in visible_ids(panel))
+	panel._filter.text = "respawn"
+	panel._apply_filter(panel._filter.text)
+	for id in [516,940,945,1152]: assert(id in visible_ids(panel), str(id))
 	print('CRAFT_GROUPS_OK')
 	quit()

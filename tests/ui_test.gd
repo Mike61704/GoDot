@@ -95,6 +95,10 @@ func run() -> void:
 		push_error('Missing Creative search')
 		quit(1)
 		return
+	hud._browse('horse')
+	for id in [624,640,641,642]: check(id in hud._visible_ids(), 'horse search ' + str(id))
+	hud._browse('boat')
+	check(643 in hud._visible_ids(), 'boat search')
 	hud._browse('')
 	click(hud._next_page)
 	check(hud._page==1,'second catalog page')
@@ -135,7 +139,8 @@ func run() -> void:
 		click(hud._panel_slots[25].bg)
 		check(inv.selected_id() == 639, "Minecart selection")
 		click(hud._tabs.Gear)
-		check(hud._category == "Gear" and hud._groups.Gear.size() == 24, "gear tab")
+		check(hud._category == "Gear" and hud._groups.Gear.size() == 27, "gear tab")
+		check(hud._groups.Gear.slice(24) == [640,641,642], "Gear travel items")
 		for i in 24:
 			click(hud._panel_slots[i].bg)
 			check(inv.selected_id() == 562+i, "gear selection "+str(i))
@@ -145,7 +150,8 @@ func run() -> void:
 			click(hud._panel_slots[i].bg)
 			check(inv.selected_id() == 586+i, "castle selection "+str(i))
 		click(hud._tabs.Village)
-		check(hud._category == "Village" and hud._groups.Village.size() == 24, "village tab")
+		check(hud._category == "Village" and hud._groups.Village.size() == 25, "village tab")
+		check(hud._groups.Village.slice(24) == [643], "Village travel items")
 		for i in 24:
 			click(hud._panel_slots[i].bg)
 			check(inv.selected_id() == 610+i, "village selection "+str(i))

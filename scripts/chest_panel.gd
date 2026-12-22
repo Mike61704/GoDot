@@ -10,6 +10,7 @@ const SOFT := PanelTheme.SOFT
 
 var live
 var key: String
+var container_id: int
 var hud
 var inv: PlayerInventory
 var cells: Array[Dictionary] = []
@@ -32,47 +33,62 @@ func open(host, storage_key: String) -> void:
 	add_child(veil)
 	veil.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(card)
-	card.size = Vector2(852,444 if hud.touch_ui else 594)
+	card.size = Vector2(1044,444 if hud.touch_ui else 594)
 	card.mouse_force_pass_scroll_events = false
 	get_viewport().size_changed.connect(_fit)
 	get_window().focus_exited.connect(_cancel)
 	_fit()
 	PanelTheme.frame(card)
-	var close := PanelTheme.nav(card,"Esc   Close",closed.emit,719,106,"Close")
+	var close := PanelTheme.nav(card,"Esc   Close",closed.emit,894,124,"Close")
 	if hud.touch_ui:
 		close.text = "Close"
-		close.position = Vector2(650,10)
-		close.size.y = 49
+		# Reserve the top-right corner for the gameplay Back overlay.
+		close.position = Vector2(780,10)
+		close.size.y = 54
 	var header := 66 if hud.touch_ui else 98
 	var grid := 96 if hud.touch_ui else 141
 	var step := 64 if hud.touch_ui else 70
 	var belt := 320 if hud.touch_ui else 412
 
-	var cart := int(live.decor.records[key][0]) == 639
+	container_id = int(live.decor.records[key][0])
+	if container_id in Store.HOME_IDS:
+		var home := PanelTheme.nav(card,"Set home",_set_home,630 if hud.touch_ui else 744,136,"SetHome")
+		home.position.y = close.position.y
+		home.size.y = close.size.y
+	var cart := container_id == 639
 	_label("Minecart" if cart else "Storage",28,12,31,PanelTheme.IVORY)
 	_label("CARGO" if cart else "CHEST",30,header,18,GOLD)
-	usage = _label("",138,header,17,SOFT)
-	PanelTheme.strip(card,232,header,1,card.size.y-header-84,PanelTheme.LINE)
-	_label("BACKPACK",254,header,18,GOLD)
-	_label("HOTBAR",254,290 if hud.touch_ui else 372,18,GOLD)
-	if not hud.touch_ui: _label("1 - 9",780,372,17,SOFT)
+	usage = _label("",328,header,17,SOFT)
+	PanelTheme.strip(card,424,header,1,card.size.y-header-84,PanelTheme.LINE)
+	_label("BACKPACK",446,header,18,GOLD)
+	_label("HOTBAR",446,290 if hud.touch_ui else 372,18,GOLD)
+	if not hud.touch_ui: _label("1 - 9",972,372,17,SOFT)
 	for i in Store.CAPACITY:
-		_slot(true,i,Vector2(30+64*(i%3),grid+step*floori(i/3.0)))
+		_slot(true,i,Vector2(30+64*(i%6),grid+step*floori(i/6.0)))
 	for i in Store.CARRY:
 		var y := belt if i < 9 else grid+step*floori((i-9)/9.0)
-		_slot(false,i,Vector2(254+64*(i%9),y))
-	hover = _label("",254,490,18,PanelTheme.IVORY)
+		_slot(false,i,Vector2(446+64*(i%9),y))
+	hover = _label("",446,490,18,PanelTheme.IVORY)
 	status = _label("",30,398 if hud.touch_ui else 550,18,SOFT)
-	if hud.touch_ui: hover.position = Vector2(270,22)
+	if hud.touch_ui: hover.position = Vector2(200,22)
 	preview = hud._slot_widget(card,Vector2.ZERO,54)
 	preview.bg.hide()
 	preview.lbl.add_theme_font_size_override("font_size",17)
 	_refresh()
 
+func _set_home() -> void:
+	var record: Array = live.decor.records.get(key,[])
+	if record.is_empty() or int(record[0]) != container_id or live.decor.target(live.world.player.get_node_or_null("Camera3D")) != key:
+		status.text = "Cannot set home. Move closer and face the chest."
+	elif preload("res://scripts/home_spawn.gd").bind_home(live,key):
+		status.text = "Home set. You will respawn beside this chest."
+	else:
+		status.text = "Cannot set home. Clear a safe space beside the chest."
+
 func _fit() -> void:
 	var viewport := get_viewport().get_visible_rect().size
-	var factor := minf(viewport.x/970, viewport.y/700)
-	if hud.touch_ui: factor = minf(viewport.x/868,viewport.y/450)
+	var factor := minf(viewport.x/1070, viewport.y/640)
+	if hud.touch_ui: factor = minf(viewport.x/1060,viewport.y/450)
 	card.scale = Vector2.ONE * factor
 	card.position = (viewport - card.size * factor) * .5
 

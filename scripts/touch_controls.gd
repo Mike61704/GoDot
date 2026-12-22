@@ -12,6 +12,9 @@ var sprinting := false
 var guard_key := 0
 var modal := false
 var pause_open := false
+var drink_slot := -1
+var drink_id := 0
+var show_drink := false
 @onready var chart := world.hud.get_node_or_null("MiniMap") as Control
 const MENUS := ["inventory", "craft", "character", "map", "pause"]
 const LABELS := {"attack":"Mine / Hit", "use":"Use / Place", "jump":"Jump",
@@ -41,6 +44,10 @@ func _notification(what: int) -> void:
 
 func _process(_delta: float) -> void:
 	_sync_modal()
+	var potion := world._inventory != null and world._inventory.selected_id() in preload("res://scripts/sustenance.gd").POTIONS
+	if potion != show_drink:
+		show_drink = potion
+		canvas.queue_redraw()
 	# Keep the live chart clear of both thumb clusters, including left-handed mode.
 	if chart and chart.visible:
 		chart.position = Vector2(12, zones.inventory.end.y + 8)
@@ -125,6 +132,7 @@ func _draw_button(action: String, fill: Color, rim: Color) -> void:
 	canvas.draw_rect(rect.grow(-1), Color.WHITE if pressed else rim, false, 2)
 	var font := ThemeDB.fallback_font
 	var text: String = LABELS[action]
+	if action == "use" and show_drink: text = "Drink"
 	var px := 15
 	while px > 10 and font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > rect.size.x - 5: px -= 1
 	var base := rect.position + Vector2(0, (rect.size.y + font.get_ascent(px) - font.get_descent(px)) / 2).round()
@@ -132,6 +140,7 @@ func _draw_button(action: String, fill: Color, rim: Color) -> void:
 	canvas.draw_string(font, base, text, HORIZONTAL_ALIGNMENT_CENTER, rect.size.x, px, Color("fff0ce"))
 
 func _cancel() -> void:
+	if is_instance_valid(world): world._drink.cancel()
 	for action in fingers.values():
 		_release(action, true)
 	fingers.clear()
@@ -139,6 +148,11 @@ func _cancel() -> void:
 
 func _release(action: String, canceled: bool) -> void:
 	match action:
+		"use" when drink_slot >= 0:
+			var inv := world._inventory
+			if not canceled and inv.selected_index() == drink_slot and inv.selected_id() == drink_id:
+				world._drink.begin(world._living)
+			drink_slot = -1
 		"move":
 			player.touch_move = Vector2.ZERO
 			_sprint(false)
@@ -207,6 +221,9 @@ func _press(id: int, point: Vector2) -> void:
 	match action:
 		"jump": Input.action_press(action)
 		"guard": _guard(true)
+		"use" when world._inventory.selected_id() in preload("res://scripts/sustenance.gd").POTIONS:
+			drink_slot = world._inventory.selected_index()
+			drink_id = world._inventory.selected_id()
 		"attack", "use": _button(action, true)
 		"pickup": _pickup()
 		"pause": back()
@@ -232,7 +249,8 @@ func _input(event: InputEvent) -> void:
 		if event.pressed and not event.canceled:
 			_press(id, event.position)
 		else:
-			_release(fingers.get(id, ""), event.canceled)
+			var off_drink: bool = drink_slot >= 0 and fingers.get(id) == "use" and not zones.use.has_point(event.position)
+			_release(fingers.get(id, ""), event.canceled or off_drink)
 			fingers.erase(id)
 	elif fingers.get(id) == "look":
 		var motion: Vector2 = event.relative

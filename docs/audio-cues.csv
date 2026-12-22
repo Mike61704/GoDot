@@ -1,4 +1,18 @@
 id,phase,type,target_seconds,trigger,prompt,status
+trail.lasso,5.12,effect,0.30,Lasso throw,Local design and synthesized rope swish.,implemented
+trail.saddle,5.12,effect,0.20,Horse tack,Short leather and buckle accent.,implemented
+trail.hooves,5.12,effect,0.27,Riding,Paired impacts with no persistent idle loop.,implemented
+trail.oar,5.12,effect,0.60,Rowboat stroke,Filtered splash on the moving oar.,implemented
+trail.vent,5.12,effect,0.80,Lava vent,Bubbling low surge for an eruption. Cave formations remain silent.,implemented
+trail.summon,5.12,effect,1.20,Forest witch summons,Shimmering rising call. No ambient cottage loop.,implemented
+trail.coyote,5.12,effect,0.15,Coyote,Short bent yip.,implemented
+trail.bear,5.12,effect,0.40,Bear,Low rough growl.,implemented
+travel512,5.12,effect,,Stable horse purchases and supplies,Reuse trade and inventory feedback. No extra sound for experience or tying progress.,reuse
+home512,5.12,effect,,Storage home and furnace,Reuse panel and interaction sounds. Do not stack an extra tone for home changes.,reuse
+wild512,5.12,effect,,Wolves alligators cave enemies and human opponents,Reuse combat feedback. No extra loops or dodge cues.,reuse
+staff512,5.12,effect,,Fire and ice staff,Use existing cast and hit cues without repeating per particle.,reuse
+rock512,5.12,effect,,Depth and light changes,Retain mining impacts. No cue on automatic belt lighting or enemy placement.,reuse
+potion512,5.12,effect,,Drinking,Use consumption feedback only on success.,reuse
 pickup511,5.11,effect,,Successful ground pickup,Original short synthesized bleep. No sound on refused collection.,implemented
 xp511,5.11,effect,,XP orb arrival,Original rising note once per burst. Cosmetic orbs do not grant additional XP.,implemented
 mite511,5.11,effect,,Silex Mite,Reuse hostile combat cues for the bite and damage.,reuse

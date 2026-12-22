@@ -5,27 +5,11 @@ const KINDS = ['silex_mite','chimejaw']
 const DIRECTIONS = [Vector3i.RIGHT,Vector3i.LEFT,Vector3i.BACK,Vector3i.FORWARD]
 var next_check := 0.0
 var ready := 0.0
-var lights := {}
-var watching := false
 var nearby: Array[Vector4] = []
 
-func _added(node:Node):
-	if node is OmniLight3D or node is SpotLight3D: lights[node]=true
-
-func _removed(node:Node):
-	if node is Light3D: lights.erase(node)
-
-# Index once on first descent. Refresh only light positions on spawn attempts,
-# not per frame or per candidate: carried, flickering and hidden lamps can change.
 func _sample(live,p:Vector3):
-	if not watching:
-		var tree:SceneTree=live.get_tree()
-		tree.node_added.connect(_added)
-		tree.node_removed.connect(_removed)
-		for node in tree.root.find_children('*','Light3D',true,false): _added(node)
-		watching=true
 	nearby.clear()
-	for lamp in lights:
+	for lamp in live.belt_lantern.sources(live.world):
 		if not lamp.is_visible_in_tree() or lamp.light_energy<=0 or lamp.light_negative: continue
 		var r:float=maxf(5,lamp.omni_range if lamp is OmniLight3D else lamp.spot_range)+.75
 		var at:Vector3=lamp.global_position
@@ -89,37 +73,41 @@ func tick(live,p:Vector3):
 			break
 	if kind.is_empty(): return
 	_sample(live,p)
-	if _lit(p): return
+	# Light protects its footprint, not the entire connected tunnel.
 	# Flood only connected dry, walkable feet cells. Never sample a pocket
 	# through a wall. Include the high side's headroom when stepping.
 	var queue:Array[Vector3i]=[start]
 	var seen:={start:true}
 	var choices:Array[Vector3]=[]
 	var cursor:=0
-	while cursor<queue.size() and cursor<240:
+	while cursor<queue.size() and cursor<320:
 		var c:=queue[cursor]
 		cursor+=1
 		var q:=Vector3(c)+Vector3(.5,0,.5)
-		if q.distance_squared_to(p)>=49 and not _lit(q) and _buried(live,c) and live.clear_body(q,.46):
+		if absf(q.y-p.y)<4 and q.distance_squared_to(p)>=49 and not _lit(q) and _buried(live,c):
 			choices.append(q)
 		for dir in DIRECTIONS:
 			var n:Vector3i=c+dir
-			if seen.has(n) or n.distance_squared_to(start)>100 or _region(live,n).is_empty(): continue
+			if seen.has(n) or n.distance_squared_to(start)>132 or _region(live,n).is_empty(): continue
 			for dy in [0,1,-1]:
 				var step:Vector3i=n+Vector3i.UP*dy
-				if step.y<1 or absi(step.y-start.y)>2 or not _open(live,step): continue
+				if step.y<1 or absi(step.y-start.y)>4 or not _open(live,step): continue
 				var low:=c if dy>0 else step
 				if dy!=0 and live.world.get_block_world(low.x,low.y+2,low.z)!=B.AIR: continue
 				if not seen.has(step):
+					# A closed door can seal an otherwise valid voxel route.
+					if not live.clear_body(Vector3(step)+Vector3(.5,0,.5),.46): continue
 					seen[step]=true
 					queue.append(step)
 				break
 	if choices.is_empty(): return
+	# Offset the second patrol so it needn't emerge from the same tile.
+	if not present.is_empty(): roll += choices.size() >> 1
 	for j in choices.size():
 		var q:=choices[(roll+j)%choices.size()]
 		if _occupied(live,q): continue
 		live.add_actor(key,'enemy',kind,q)
-		ready=live.clock+14
+		ready=live.clock+10
 		return
 
 func _occupied(live,q:Vector3)->bool:

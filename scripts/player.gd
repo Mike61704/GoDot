@@ -328,6 +328,13 @@ func captured_engine() -> bool:
 func _physics_process(delta: float) -> void:
 	if external_drive:
 		return
+	var scene := get_parent()
+	if scene is WorldRoot and is_instance_valid(scene._living):
+		var live = scene._living
+		if live.rowboat.mounted or live.horse_ride.mounted:
+			if inventory_open: return
+			var transport = live.rowboat if live.rowboat.mounted else live.horse_ride
+			if transport.drive(self,delta): return
 	if inventory_open:
 		move_and_turn(delta, Vector2.ZERO, view_yaw, view_pitch)
 		return

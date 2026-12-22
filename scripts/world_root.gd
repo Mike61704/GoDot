@@ -121,6 +121,9 @@ var hud = null                          # GameHUD instance once spawned
 ## under the spawn has collision — 1-2 s of floating at boot, then normal.
 var player_held_by_stream := false
 var _hold_pinned := false                 # first freeze tick already done
+var _resume_boat := false               # only a saved player transform can match a seat
+var _boat_ground_wait := 0
+var _home_target := Vector3i.ZERO         # Death only; never override a quit position.
 var _spawn_point_cached := Vector3.ZERO   # pin anchor (feet ref at spawn)
 
 # ---- M5a streaming performance configuration -------------------------------
@@ -200,6 +203,7 @@ var _anchor := Vector2i(99999, 99999)   # player's current region
 var _flush_t := 0.0
 var _cfg_seed := SEED
 var _living
+var _drink := preload("res://scripts/sustenance.gd").new()
 var _archery := preload("res://scripts/archery.gd").new()
 var _magic := preload("res://scripts/player_magic.gd").new()
 var _save_base := ""
@@ -482,6 +486,7 @@ func _ready() -> void:
 			# falling with the call in place). Legacy single-region mode
 			# builds its world synchronously: no hold needed.
 			player_held_by_stream = true
+			_resume_boat = _m13f_resumed
 		add_child(player)
 		if streaming and _thr_resolved and not scripted_drive and boot_patch_spawn_col:
 			# M5a phase-1 boot: the ONE 16x16 column under the player's feet
@@ -857,6 +862,9 @@ func _m9_tick(delta: float) -> void:
 	_swing.tick(delta)
 	var hspeed := Vector2(player.velocity.x, player.velocity.z).length()
 	if _arm_view != null:
+		if _drink.bottle: _drink.advance(_living, delta)
+		if _drink.bottle and not _arm_view.drink_time: _arm_view.set_held_item(_drink.bottle)
+		_arm_view.drink_time = _drink.elapsed
 		_arm_view.tick_swing(delta, hspeed, _swing.is_swinging(), _swing)
 		# M13l: show the held torch (+ warm light) iff the selected item is a torch.
 		if _inventory != null and _arm_view.has_method("set_held_item"):
@@ -943,6 +951,9 @@ func _m9_tick(delta: float) -> void:
 			var bt := TORCH_BREAK_TIME if torch_cell else Items.mining_seconds(block_id,tool_id)
 			if bt > 0 and _living and not torch_cell:
 				bt /= preload('res://scripts/skill_paths.gd').mining_rate(_living,tool_id,block_id)
+				# Pressure hardens the deep stone seams, not furniture or surface masonry.
+				if block_id in [Blocks.Id.STONE, Blocks.Id.COAL_ORE, Blocks.Id.IRON_ORE, Blocks.Id.GOLD_ORE, Blocks.Id.DIAMOND_ORE]:
+					bt *= 1.0 + .45 * clampf((56.0 - cell.y) / 52.0, 0.0, 1.0)
 			if bt > 0.0:
 				_mine_n = ray["normal"]
 				_mine_progress = minf(1.0, _mine_progress + delta / bt)
@@ -1126,6 +1137,10 @@ func _ensure_feet_mounted() -> void:
 func _hold_tick() -> void:
 	if player == null:
 		return
+	if _home_target != Vector3i.ZERO:
+		if not preload("res://scripts/home_spawn.gd").finish_stream(_living): return
+		_ensure_feet_mounted()
+		return
 	if _hold_pinned:
 		var p: Vector3 = player.global_position
 		if p != _spawn_point_cached:
@@ -1143,7 +1158,20 @@ func _hold_tick() -> void:
 	q.collision_mask = 1
 	q.exclude = [player.get_rid()]  # the capsule itself shares layer 1
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
-	if not hit.is_empty():
+	# LivingWorld cannot tick while held. A restored seat on clear, loaded
+	# water can support the player even when the bottom is out of range.
+	var seated := false
+	if _resume_boat and _living:
+		var column := Vector2i(floori(feet.x) >> 4, floori(feet.z) >> 4)
+		if regions.has(Vector2i(column.x >> 4, column.y >> 4)) and _cols.has(column):
+			seated = _living.rowboat.resume_seat(_living)
+			# A shallow bottom can arrive before the far edge of the hull.
+			# Bound the extra hold if the neighbor never streams (e.g. radius zero).
+			if _living.rowboat.resume_pending and not hit.is_empty() and _boat_ground_wait < 300:
+				_boat_ground_wait += 1
+				return
+	if seated or not hit.is_empty():
+		_resume_boat = false
 		player.velocity = Vector3.ZERO
 		player.set_physics_process(true)
 		player_held_by_stream = false
@@ -2007,6 +2035,7 @@ func _stream_tick(delta: float) -> void:
 		_inventory_save_if_dirty()  # M10: JSON piggybacks this proven cadence
 	# anchor follow (region-granular; cheap per-tick math)
 	var pc := player.global_position if player != null else global_position
+	if _home_target != Vector3i.ZERO: pc = Vector3(_home_target)
 	_anchor_pos = pc
 	var cc := Vector2i(floori(pc.x) >> 8, floori(pc.z) >> 8)
 	var center := Vector2i(floori(pc.x)>>4,floori(pc.z)>>4)
@@ -2870,6 +2899,7 @@ func _build_environment() -> void:
 # ---- interactive controls (M2 gate 3 keyboard bindings, now world-aware) ---
 
 func _cancel_world_input() -> void:
+	_drink.cancel()
 	_archery.cancel()
 	_press_item = -1
 	_lmb_held = false
@@ -2882,6 +2912,7 @@ func _cancel_world_input() -> void:
 
 
 func _cancel_weapon_input() -> void:
+	_drink.cancel()
 	# Catch even a swap away and back between two physics steps.
 	if _magic.handles(_press_item):
 		_cancel_world_input()

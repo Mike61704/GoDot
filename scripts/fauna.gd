@@ -1,9 +1,11 @@
 extends RefCounted
+const Predators = preload('res://scripts/predators_model.gd')
 ## Model library. +X forward. Pose angles are local to the authored joint.
 const SPECIES := ["horse","cow","sheep","pig","deer","wolf","dog","rabbit","chicken","robin"]
 
 
 static func create(species: String) -> Node3D:
+	if species in Predators.KINDS: return Predators.new().build(species)
 	if species not in SPECIES:
 		return null
 	var scene := load("res://assets/models/fauna_"+species+".glb") as PackedScene
@@ -20,6 +22,7 @@ static func create(species: String) -> Node3D:
 
 
 static func pose(animal: Node3D, phase: float, stride := 0.0, feeding := 0.0) -> void:
+	if animal.has_meta('predator'): feeding=0
 	var body := animal.get_node("Body")
 	var wave := sin(phase)
 	var rest:float=body.get_meta('rest_height',body.position.y)
@@ -51,3 +54,4 @@ static func pose(animal: Node3D, phase: float, stride := 0.0, feeding := 0.0) ->
 				leg.rotation.z = swing * direction * .46
 				var lift := maxf(0,cos(phase)*direction*sign_side)
 				leg.get_node(joint+"Lower").rotation.z = -lift * stride * .52
+	if animal.has_meta('predator'): Predators.attack(animal)

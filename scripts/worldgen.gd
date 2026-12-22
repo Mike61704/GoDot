@@ -380,7 +380,13 @@ func _generate(rx: int, rz: int) -> Dictionary:
 					continue
 				var b := _passage.get_noise_3d(origin.x+x,y,origin.y+z)
 				if a*a+b*b < .016:
-					for yy in range(y,mini(y+4,ceiling)):
+					# Leave broken shelves only on the floor of a new deep
+					# opening, never across vertically connected passages.
+					var floor_y := y
+					if y<=14 and blocks[base+y-1]==Blocks.Id.STONE:
+						var fault := _hash2(_seed+y,origin.x+x,origin.y+z)
+						if fault%7==0: floor_y+=1+int((fault>>8)%5==0)
+					for yy in range(floor_y,mini(y+4,ceiling)):
 						blocks[base+yy] = Blocks.Id.AIR
 	_place_ores(blocks,rx,rz)
 	_outcrops(blocks,heights,hm,biomes,origin)
@@ -491,6 +497,11 @@ func _place_ores(blocks: PackedByteArray, rx: int, rz: int) -> void:
 					if rng.randi_range(1,100) > spec[2]:
 						continue
 					var p := Vector3i(cx*16+rng.randi_range(0,15),rng.randi_range(spec[3],spec[4]),cz*16+rng.randi_range(0,15))
+					# Bias vein starts downward without changing the rare
+					# upper limit or subsequent random walk draw order.
+					if spec[0] in [Blocks.Id.DIAMOND_ORE,Blocks.Id.GOLD_ORE]:
+						var t := inverse_lerp(float(spec[3]),float(spec[4]),float(p.y))
+						p.y = roundi(lerpf(spec[3],spec[4],t*t*t))
 					var direction := rng.randi_range(0,5)
 					for step in rng.randi_range(spec[5],spec[6]):
 						if p.x >= 0 and p.z >= 0 and p.x < 256 and p.z < 256:

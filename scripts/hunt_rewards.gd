@@ -11,7 +11,8 @@ static func drops(kind: String) -> Dictionary:
 		"deer": return {LEATHER:1,312:1}
 		"sheep","rabbit": return {LEATHER:1}
 		"pig": return {354:1}
-		"wolf","dog": return {312:1}
+		"wolf","dog","coyote": return {312:1}
+		"bear","alligator": return {LEATHER:2,312:1}
 		"chicken": return {358:1}
 		"robin": return {357:1}
 		"skeleton":

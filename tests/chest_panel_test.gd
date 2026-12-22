@@ -74,11 +74,15 @@ func run():
 	key(Bindings.key("inventory"))
 	assert(not hud.is_inventory_open() and not hud._craft.is_open())
 	var panel = hud._station
-	assert(panel.card.has_node("Chest11"), "All twelve chest slots must be visible")
-	var chest := panel.card.get_node("Chest11") as Control
+	assert(panel.card.has_node("Chest23"), "All 24 chest slots must be visible")
+	var chest := panel.card.get_node("Chest23") as Control
 	var hot := panel.card.get_node("Bag0") as Control
 	var bag := panel.card.get_node("Bag35") as Control
 	assert(center(chest).x < center(hot).x and center(bag).y < center(hot).y)
+	assert(panel.card.size.y > chest.position.y + chest.size.y, str([panel.card.size,chest.get_rect()]))
+	assert(not chest.get_rect().intersects(hot.get_rect()))
+	assert(panel.card.has_node("SetHome"), "Oak chest needs Set home")
+	assert(panel.usage.text == "1 / 24")
 	var before := inv.snapshot_slots()
 	mouse(center(hot),true)
 	mouse(Vector2.ZERO,false)
@@ -89,13 +93,17 @@ func run():
 	assert(inv.snapshot_slots()==before and live.saves==0)
 	mouse(center(hot),true)
 	mouse(center(chest),false)
-	assert(Store.slots(live,"a")[11].count==23 and inv.snapshot_slots()[0].is_empty())
+	assert(Store.slots(live,"a")[23].count==23 and inv.snapshot_slots()[0].is_empty())
 	assert(not panel.hover.text.is_empty(), "Dropped stack name missing")
 	await capture("survival")
 	mouse(center(chest),true)
 	mouse(center(bag),false)
-	assert(inv.snapshot_slots()[35].count==23 and Store.slots(live,"a")[11].is_empty())
-	quick(bag)
+	assert(inv.snapshot_slots()[35].count==23 and Store.slots(live,"a")[23].is_empty())
+	if hud.touch_ui:
+		mouse(center(bag),true)
+		mouse(center(bag),false)
+	else:
+		quick(bag)
 	assert(panel.hover.text.is_empty(), "Empty slot still shows the moved item")
 	assert(Store.slots(live,"a")[0].count==23)
 	quick(panel.card.get_node("Chest0"))
@@ -114,12 +122,19 @@ func run():
 	var stored := Store.slots(live,"a")
 	quick(panel.card.get_node("Chest2"))
 	mouse(center(panel.card.get_node("Bag0")),true)
-	mouse(center(panel.card.get_node("Chest11")),false)
+	mouse(center(panel.card.get_node("Chest23")),false)
 	assert(Store.slots(live,"a")==stored and inv.snapshot_slots()==before and live.saves==4)
 	await capture("creative")
 	var close := center(panel.card.get_node("Close"))
 	mouse(close,true)
 	mouse(close,false)
 	assert(not player.inventory_open and player.captured())
+	for id in [521,522,639,615,945]:
+		await process_frame
+		live.decor.records.a[0] = id
+		preload("res://scripts/homestead.gd").hint(live,"a",true)
+		await process_frame
+		assert(hud._station and hud._station.card.has_node("SetHome") == (id in [615,945]),str(id))
+		key(KEY_ESCAPE)
 	print("CHEST_PANEL_OK")
 	quit()

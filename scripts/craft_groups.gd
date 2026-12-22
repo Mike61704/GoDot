@@ -28,6 +28,8 @@ static func section(id: int) -> String:
 	if (id >= 101 and id <= 115) or (id >= 200 and id <= 206) or (id >= 250 and id <= 265) \
 			or (id >= 562 and id <= 585) or (id >= 634 and id <= 636) or id in [554,555]:
 		return "gear"
+	if id >= 640 and id <= 643:
+		return "outdoors"
 	if id not in Fittings.IDS:
 		return ""
 	if id >= 1000 and id not in [1133, 1156]:
@@ -83,6 +85,14 @@ static func label(output: Dictionary) -> String:
 		return String(output.label).capitalize()
 	return String(output.label)
 
+const TRAVEL := {
+	624: "horse stable tie tether hitch",
+	640: "horse leather ride riding mount",
+	641: "horse rope tame capture",
+	642: "horse fodder speed riding",
+	643: "boat row boat water river oars",
+}
+
 static func keywords(recipe: Dictionary) -> String:
 	var id := int(recipe.output.id)
 	var group := section(id)
@@ -95,6 +105,9 @@ static func keywords(recipe: Dictionary) -> String:
 	if id in [575,581]: words += " ice magic spell"
 	if recipe.get("station") == "bloomery": words += " smelt smelting metal refine"
 	if id in [Blocks.Id.IRON_ORE, Blocks.Id.GOLD_ORE, Blocks.Id.DIAMOND_ORE, 638]: words += " mine mining vein"
+	if id in TRAVEL: words += " travel " + TRAVEL[id]
+	if id in [516,940,945,1152,507,615]: words += " home spawn respawn"
+	if id in [945,507,615]: words += " footlocker foot locker"
 	if id == 524: words += " mining hip belt lamp cave automatic"
 	if id == 639: words += " mining ore cart storage chest"
 	if id == 637: words += " metal smelter smelting forge"

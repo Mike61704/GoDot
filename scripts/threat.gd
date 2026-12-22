@@ -2,18 +2,21 @@ extends RefCounted
 # Lock difficulty on spawn. Levelling mid-fight never restores a target's HP.
 const BASE={'slime':14,'goblin':16,'skeleton':22,'zombie':26,'bandit':27,'ghost':24,
 	'giant_spider':30,'orc':38,'witch':29,'sorcerer':32,'necromancer':36,
+	'silex_mite':21,'chimejaw':43,
 	'dark_knight':49,'troll':68,'dragon':86}
 const PREFIX=['','Veteran ','Elite ','Dread ','Ancient ']
 
 # Telegraph style, maximum initiation distance, warning (seconds).
 const SPECIAL := {
+	"chimejaw": ["smash",2.7,.95],
 	"troll": ["smash",3.1,1.05], "orc": ["cleave",2.45,.9],
 	"dark_knight": ["sunder",3.65,.86], "dragon": ["breath",5.6,1.12],
 }
-const HEAVY := ["orc", "dark_knight", "troll", "dragon"]
+const HEAVY := ["orc", "dark_knight", "troll", "dragon", "chimejaw"]
 # Pursuit in blocks/s, recovery after contact in seconds. A spider can
 # catch a walking player, but even an Ancient spider loses to a sprint.
 const PACE := {
+	"silex_mite": Vector2(4.65,1.15), "chimejaw": Vector2(2.35,2.15),
 	"slime": Vector2(1.65,1.8), "zombie": Vector2(1.95,1.7),
 	"skeleton": Vector2(2.7,1.5), "bandit": Vector2(3.45,1.38),
 	"goblin": Vector2(3.85,1.28), "giant_spider": Vector2(5.35,1.42),
@@ -55,6 +58,8 @@ static func setup(a:Dictionary,level:int,world_seed:int,minimum:int,strength:=0)
 	a.hp=a.max_hp
 	a.title=('Warden '+str(a.rank)+' ' if boss else PREFIX[a.rank-1])+a.kind.capitalize()
 	a.sound='necromancer' if a.kind in ['witch','sorcerer'] else a.kind
+	if a.kind=='silex_mite': a.sound='giant_spider'
+	if a.kind=='chimejaw': a.sound='troll'
 	a.power=(4 if boss else (3 if base>=38 else 2))+floori(a.rank*.6)+mini(3,floori(growth/5.0))
 
 static func patrols(live,p:Vector3):

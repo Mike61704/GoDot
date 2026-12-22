@@ -87,7 +87,7 @@ func check_reload(center:Vector3i) -> bool:
 	reload.position = village.position
 	Border.dress_towers(reload)
 	var count := reload.get_child_count()
-	var stair := preload("res://scripts/frontier_assets.gd").model(802)
+	var stair := preload("res://scripts/house_kit.gd").stair_mesh(false)
 	var treads := 0
 	for node in reload.get_children():
 		if node is MeshInstance3D and node.mesh==stair: treads += 1

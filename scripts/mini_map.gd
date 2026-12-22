@@ -103,6 +103,17 @@ func _update_markers() -> void:
 		var point := (size * .5 + offset * ((size.x-10)/52)).round()
 		markers[key] = [point,"town" if actor.group == "citizen" else actor.group]
 
+	for v in world._living.vaults.active.values():
+		var entry: Vector3 = v.base+Vector3(v.plan.entry)
+		var offset := Vector2(entry.x,entry.z)-center
+		if absf(offset.x)>23 or absf(offset.y)>23: continue
+		if Surface.Cycle.death_day(world._living.state,v.key) == 0: continue
+		var at := (size*.5+offset*((size.x-10)/52)).round()
+		# Keep the check clear of the arrow, north label and map shortcut.
+		at = at.clamp(Vector2(14,30),size-Vector2(14,33))
+		if at.distance_to(size*.5) < 22: at.x = size.x*.5+22
+		markers[v.key] = [at,"cleared"]
+
 func _draw() -> void:
 	var underground := atlas.chart.dungeon.inside
 	if not underground and not texture: return
@@ -118,6 +129,7 @@ func _draw() -> void:
 	for key in markers:
 		var p: Vector2 = markers[key][0]
 		match markers[key][1]:
+			"cleared": Surface.draw_check(self,p)
 			"town":
 				draw_circle(p,r+1.5,INK,true,-1,true)
 				draw_circle(p,r,Color("54f3ee"),true,-1,true)
@@ -137,7 +149,9 @@ func _draw() -> void:
 	draw_polyline(arrow,INK,2,true)
 	draw_rect(Rect2(mid.x-9,2,18,18),INK)
 	draw_string(ThemeDB.fallback_font,Vector2(mid.x-9,16),"N",HORIZONTAL_ALIGNMENT_CENTER,18,14,GOLD)
-	var hint := OS.get_keycode_string(Bindings.key("map")) + ("  Vault" if underground else "  Map")
+	var caption := "  Vault" if underground else "  Map"
+	if underground and Surface.Cycle.completed_at(world._living.state,center): caption = "  Cleared"
+	var hint := OS.get_keycode_string(Bindings.key("map")) + caption
 	var font := ThemeDB.fallback_font
 	var width := minf(size.x-6,font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+12)
 	draw_rect(Rect2(3,size.y-22,width,19),INK)

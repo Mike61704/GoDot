@@ -42,6 +42,23 @@ func start() -> void:
 	camera.current = true
 	var torch: Node3D = world._torch_entities[TORCH]
 	assert(not torch.basis.is_equal_approx(Basis.IDENTITY))
+	if '--belt' in OS.get_cmdline_user_args():
+		torch.hide()
+		remesh(true,true)
+		await capture('without_belt')
+		world.player = player
+		world._inventory = PlayerInventory.new()
+		root.add_child(world._inventory)
+		world._inventory.set_creative(false)
+		world._inventory.add(524)
+		assert(world._inventory.wear('belt',524))
+		var lamp = preload('res://scripts/belt_lantern.gd').new()
+		lamp.tick({'world':world},player.position-Vector3.UP*.84,1)
+		await capture('with_belt')
+		world.free()
+		print('BELT_RENDER_OK')
+		quit()
+		return
 	for percent in [100,70]:
 		SettingsStore.current()["graphics/render_percent"] = percent
 		preload("res://scripts/graphics_boot.gd").apply_scale(root)

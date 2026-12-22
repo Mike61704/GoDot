@@ -1,4 +1,5 @@
 extends RefCounted
+const Cycle=preload('res://scripts/vault_cycle.gd')
 const Vault=preload('res://scripts/deep_vault.gd')
 const Audio=preload('res://scripts/play_audio.gd')
 const Trial=preload('res://scripts/warden_trial.gd')
@@ -41,6 +42,10 @@ func scan(live,p:Vector3):
 			plans[cell]=plan
 		var data:Dictionary=plans[cell]
 		if data.is_empty(): continue
+		if active.has(cell): Cycle.record(live,active[cell])
+		if Cycle.reopen(live,cell,data,p) and active.has(cell):
+			active[cell].root.queue_free()
+			active.erase(cell)
 		var base:=Vector3(cell.x*256,0,cell.y*256)
 		var middle:=base+Vector3(data.rooms[0])+Vector3.BACK*22
 		if p.distance_to(middle)>102: continue
@@ -49,11 +54,11 @@ func scan(live,p:Vector3):
 			live.add_child(node)
 			node.position=base
 			Vault.dress(node,data,live.world.regions[cell])
-			var v:={'root':node,'middle':middle,'plan':data,'base':base+CENTER,'key':'vault/'+str(cell)+'/','labels':[]}
+			var v:={'root':node,'middle':middle,'plan':data,'base':base+CENTER,'key':Cycle.prefix(cell),'labels':[]}
 			active[cell]=v
 			if data.has('shortcuts') and preload('res://scripts/vault_traversal.gd').intact(live.world.regions[cell],data.shortcuts[0]):
 				preload('res://scripts/vault_bridge.gd').mount(live,v)
-			v.cleared=live.state.has('dead/'+v.key+'warden')
+			v.cleared=Cycle.death_day(live.state,v.key)>0
 			for i in 2:
 				var label:=Label3D.new()
 				label.billboard=BaseMaterial3D.BILLBOARD_ENABLED
@@ -70,8 +75,9 @@ func spawn(live,v:Dictionary,p:Vector3):
 	var data:Dictionary=v.plan
 	if absf(p.y-data.boss.y)>9: return
 	var boss:Vector3=v.base+Vector3(data.boss)
+	var resting := Cycle.death_day(live.state,v.key) > 0
 	if solved(live,v) and p.distance_to(boss)<40:
-		if live.state.has('dead/'+v.key+'warden'):
+		if resting:
 			if not live.state.has(v.key+'loot'): live.add_actor(v.key+'loot','loot','treasure',v.base+Vector3(data.loot))
 		else:
 			live.add_actor(v.key+'warden','boss',['necromancer','sorcerer','witch','dark_knight'][data.style],boss,data.tier)
@@ -90,9 +96,11 @@ func spawn(live,v:Dictionary,p:Vector3):
 			var guard:Vector3=v.base+Vector3(edge[1])
 			if live.clear_body(guard,.32): live.add_actor(prefix+'warden','enemy','dark_knight' if i==2 else 'giant_spider',guard,data.tier+1)
 	for i in data.spawns.size():
+		var guard_key:String=v.key+'guard'+str(i)
+		if resting and live.state.has('dead/'+guard_key): continue
 		var pos:Vector3=v.base+Vector3(data.spawns[i])
 		if pos.distance_to(p)>45 or not live.clear_body(pos,.3): continue
-		live.add_actor(v.key+'guard'+str(i),'enemy',GUARDS[(i+data.style)%GUARDS.size()],pos,data.tier+int(pos.distance_to(boss)<27))
+		live.add_actor(guard_key,'enemy',GUARDS[(i+data.style)%GUARDS.size()],pos,data.tier+int(pos.distance_to(boss)<27))
 
 func gate(parent:Node3D,pos:Vector3)->StaticBody3D:
 	var body:=StaticBody3D.new()
@@ -154,7 +162,9 @@ func hint(live,p:Vector3,use:bool)->String:
 	return ''
 
 func tick(live,p:Vector3):
-	for chamber in active.values(): Trial.tick(live,chamber,p)
+	for chamber in active.values():
+		Cycle.record(live,chamber)
+		Trial.tick(live,chamber,p)
 	if active.is_empty():
 		plate=Vector3.INF
 		return

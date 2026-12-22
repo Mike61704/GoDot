@@ -72,6 +72,8 @@ func open(host: WorldRoot) -> void:
 	chart.begin(world)
 	var underground := chart.dungeon.inside
 	title.text = "VAULT MAP" if underground else "WORLD MAP"
+	if underground and chart.Cycle.completed_at(host._living.state,chart.player):
+		title.text = "CLEARED"
 	subtitle.text = "Rooms discovered: %d" % chart.dungeon.rooms.size() if underground else "Loaded terrain"
 	surface_key.visible = not underground
 	vault_key.visible = underground

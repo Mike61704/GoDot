@@ -64,6 +64,7 @@ static func jingle(parent:Node) -> void:
 			raw.encode_s16(i*2,int(v*3900))
 		sound.data = raw
 	var player := AudioStreamPlayer.new()
+	player.bus = 'Effects'
 	player.process_mode = Node.PROCESS_MODE_ALWAYS
 	player.stream = sound
 	parent.add_child(player)

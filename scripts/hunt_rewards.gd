@@ -4,6 +4,8 @@ const LEATHER := 311
 
 static func drops(kind: String) -> Dictionary:
 	match kind:
+		"silex_mite": return {301:2,312:1}
+		"chimejaw": return {302:1,306:1}
 		"cow": return {352:1,LEATHER:randi_range(1,2)}
 		"horse": return {LEATHER:2}
 		"deer": return {LEATHER:1,312:1}

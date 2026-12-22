@@ -40,7 +40,8 @@ func run():
 		Grade.dress(village,world,plan)
 		Grade.dress(village,world,plan)
 		var modules := village.get_child_count()-before
-		var expected := 0
+		# Towns also have three intact lanes of nine rises at the east crypt.
+		var expected := 0 if hamlet else 3*9
 		var roads := [Vector2i(0,-10),Vector2i(0,10),Vector2i(-11,0),Vector2i(11,0)] if hamlet else [Vector2i(0,-51),Vector2i(0,17),Vector2i(-25,0),Vector2i(-28,-34),Vector2i(28,-34)]
 		var terrain := StaticBody3D.new()
 		root.add_child(terrain)

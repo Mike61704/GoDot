@@ -63,8 +63,10 @@ static func pressure(sim, a:Dictionary, weapon:int) -> void:
 		a.flank *= -1
 
 static func maneuver(sim, a:Dictionary, p:Vector3, dt:float) -> bool:
+	# Follow a committed tunnel detour before circling again at a corner.
+	if a.kind=='silex_mite' and not a.get('waypoints',[]).is_empty(): return false
 	var retreat:bool = sim.clock < a.get("retreat",0)
-	var flank:bool = a.kind in ["bandit","goblin","giant_spider"]
+	var flank:bool = a.kind in ["bandit","goblin","giant_spider","silex_mite"]
 	if not retreat and not flank: return false
 	var pos:Vector3 = a.node.position
 	var dir := p-pos

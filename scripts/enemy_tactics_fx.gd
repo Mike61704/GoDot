@@ -92,6 +92,13 @@ func _process(_dt):
 		multimesh.set_instance_color(COUNT+i,color)
 
 func pose(lift:float, fall:float, rest:float):
+	if rig.has_node('Hammer1'):
+		# Chimejaw strikes with both stone weights, not a humanoid weapon.
+		rig.rotation.x=(-.13*lift+.5*fall)*rest
+		rig.position.y=get_parent().rest_y-.11*fall*rest
+		for side in ['Hammer1','Hammer-1']:
+			rig.get_node(side).rotation.x=(-2.36*lift+1.84*fall)*rest
+		return
 	rig.rotation.x = (-.14*lift+.48*fall)*rest
 	if style == "breath":
 		rig.get_node("Neck").rotation.x = (-.32*lift+.42*fall)*rest

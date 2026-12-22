@@ -111,6 +111,9 @@ static func guild(host) -> void:
 	hip(host,bell,2,839)
 	host.prop(892,bell+Vector3.UP*1.9)
 	hip(host,Street.center(7)+Vector3.UP*14,5,839)
+
+# Both roof styles have the same guild towers and oak stair supports.
+static func guild_stairs(host) -> void:
 	# Move the loft bookcase and its attached body off the open stairwell.
 	for item in host.get_children():
 		if item is MeshInstance3D and item.mesh == Gear.model(520) and item.position.y==12:
@@ -124,9 +127,29 @@ static func flight(host,c:Vector3,height:int) -> void:
 	for n in height:
 		var pos := Vector3(3-clampi(n-1,0,6),n,2 if n==0 else 3-maxi(0,n-7))
 		# Finish the incoming run before turning, so the capsule never
-		# has to mount the exposed side of the third or fourth tread.
+		# has to mount the exposed side of the upper half.
 		var yaw := PI if n<=1 else (PI/2 if n<=7 else 0.0)
-		var stair:MeshInstance3D = host.prop(801 if height==9 else 802,c+pos,yaw)
-		for j in 4:
-			var rise := (j+1)*.25
-			host.collider(stair,Vector3(0,rise*.5,.375-j*.25),Vector3(1,rise,.25))
+		half_step(host,c+pos,yaw,height==9)
+
+# Bake matching lower and upper slabs once. Keep collision in unscaled cell
+# space: the upper course is half as deep, rising towards local -Z.
+static var stair_meshes := {}
+static func stair_mesh(timber:bool) -> Mesh:
+	if not stair_meshes.has(timber):
+		var slab:Mesh = Gear.model(807 if timber else 808)
+		var tool := SurfaceTool.new()
+		tool.append_from(slab,0,Transform3D.IDENTITY)
+		var top := Transform3D(Basis.from_scale(Vector3(1,1,.5)),Vector3(0,.5,-.25))
+		tool.append_from(slab,0,top)
+		tool.set_material(slab.surface_get_material(0))
+		stair_meshes[timber] = tool.commit()
+	return stair_meshes[timber]
+
+static func half_step(host,p:Vector3,yaw:float,timber:=false) -> void:
+	var stair := MeshInstance3D.new()
+	stair.mesh = stair_mesh(timber)
+	stair.position = p
+	stair.rotation.y = yaw
+	host.add_child(stair)
+	host.collider(stair,Vector3(0,.25,0),Vector3(1,.5,1))
+	host.collider(stair,Vector3(0,.75,-.25),Vector3(1,.5,.5))

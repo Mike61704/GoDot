@@ -13,7 +13,8 @@ extends RefCounted
 ##   4       1     format version (v1 = torch-era byte 15; v2 = byte 15
 ##                 is the PLANKS block, M13l-F; loads accept v1..v2)
 ##   5       1     site generation (0 legacy, 53 Deep Vaults, 54 crossing layouts, 55 regional layouts)
-##   6       2     reserved (zero)
+##   6       1     generated old mine (1; zero in pre-mine saves)
+##   7       1     reserved (zero)
 ##   8       8     seed (int64, signed)
 ##   16      4     rx (int32, signed — region coords may be negative)
 ##   20      4     rz (int32, signed)
@@ -87,6 +88,7 @@ static func save_region(path: String, rd: Dictionary) -> int:
 	hdr.resize(HEADER_SIZE)  # zero-filled => reserved bytes are 0
 	hdr.encode_u32(0, MAGIC)
 	hdr[5] = (52+clampi(rd.get('vault_version',1),1,3)) if rd.get('sites53',false) else 0
+	hdr[6] = int(rd.get("mine_generated",false))
 	hdr[4] = VERSION
 	hdr.encode_s64(8, int(rd["seed"]))
 	hdr.encode_s32(16, int(rd["rx"]))
@@ -177,6 +179,7 @@ static func load_region(path: String) -> Dictionary:
 		"version": ver,  # M13l-F: v1 => byte 15 is a legacy torch (WorldRoot gates its migration on this)
 		"seed": all.decode_s64(8),
 		"sites53": all[5] in [53,54,55],
+		"mine_generated": ver >= 2 and all[5] == 55 and all[6] == 1,
 		"vault_version": all[5]-52 if all[5] in [54,55] else 1,
 		"rx": all.decode_s32(16),
 		"rz": all.decode_s32(20),

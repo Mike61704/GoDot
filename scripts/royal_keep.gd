@@ -138,15 +138,4 @@ static func _flight(village,p:Vector3,dir:int,width:int,rise:int) -> void:
 	for i in rise:
 		for lane in width:
 			var step := Vector3(lane-(width-1)*.5,i,(i-(rise-1)*.5)*dir)
-			village.prop(802,p+step,PI if dir>0 else 0.0)
-	# A single continuous envelope avoids capsule snagging at tread seams.
-	# Extend slightly onto both landings to stay below the 45° slope limit.
-	var ramp := StaticBody3D.new()
-	village.add_child(ramp)
-	ramp.position = p+Vector3.UP*rise*.5
-	ramp.rotation.x = -dir*atan2(rise,rise+.3)
-	var shape := CollisionShape3D.new()
-	shape.shape = BoxShape3D.new()
-	shape.shape.size = Vector3(width,.18,Vector2(rise,rise+.3).length())
-	shape.position.y = -.06
-	ramp.add_child(shape)
+			preload("res://scripts/house_kit.gd").half_step(village,p+step,PI if dir>0 else 0.0)

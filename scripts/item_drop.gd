@@ -137,7 +137,7 @@ func tick(delta: float, player_pos: Vector3, ground_top: float = -1.0e9) -> bool
 		if dist <= PICKUP_RADIUS:
 			if not record.is_empty():
 				inv.ground_stacks.erase(record)
-				preload("res://scripts/play_audio.gd").emit(host, "trade.pickup")
+
 			collected = true
 			return true
 		var dir := (player_pos - position).normalized()

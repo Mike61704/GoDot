@@ -747,7 +747,8 @@ func _tick_drops(delta: float) -> void:
 			gt = float(int(hit["block"].y) + 1)
 		d.tick(delta, pp, gt)
 		if d.collected:
-			_inventory.add(d.item_id, d.count)
+			if _inventory.add(d.item_id, d.count) > 0:
+				preload("res://scripts/play_audio.gd").pickup(self)
 			_inventory.mark_dirty()
 			print("M10_PICKUP item=%d n=%d total=%d" % [d.item_id, d.count, _inventory.count_of(d.item_id)])
 			_drops.remove_at(i)
@@ -940,6 +941,8 @@ func _m9_tick(delta: float) -> void:
 			_mine_t += delta
 			var tool_id := _inventory.selected_id() if _inventory != null else 0
 			var bt := TORCH_BREAK_TIME if torch_cell else Items.mining_seconds(block_id,tool_id)
+			if bt > 0 and _living and not torch_cell:
+				bt /= preload('res://scripts/skill_paths.gd').mining_rate(_living,tool_id,block_id)
 			if bt > 0.0:
 				_mine_n = ray["normal"]
 				_mine_progress = minf(1.0, _mine_progress + delta / bt)

@@ -1,4 +1,13 @@
 id,phase,type,target_seconds,trigger,prompt,status
+pickup511,5.11,effect,,Successful ground pickup,Original short synthesized bleep. No sound on refused collection.,implemented
+xp511,5.11,effect,,XP orb arrival,Original rising note once per burst. Cosmetic orbs do not grant additional XP.,implemented
+mite511,5.11,effect,,Silex Mite,Reuse hostile combat cues for the bite and damage.,reuse
+chimejaw511,5.11,effect,,Chimejaw,Reuse melee combat feedback on the slam. No ambient loop.,reuse
+belt511,5.11,effect,,Equip a brass lantern,Use gear feedback. Automatic light changes are silent to avoid chatter at cave mouths.,reuse
+gallery511,5.11,effect,,Mineshaft and minecart,Keep tracks and cobwebs silent. Use pickup feedback for ore and storage interactions for player carts.,reuse
+talents511,5.11,effect,,Spend points or jump again,Use character selection and movement cues. Passive mining upgrades add no extra impacts.,reuse
+reopen511,5.11,effect,,Cleared vault and weekly refresh,Keep map updates silent. Existing vault completion audio plays at victory only.,reuse
+stairs511,5.11,effect,,Town staircase travel,Keep regular movement feedback without extra sounds for half steps.,reuse
 tools510,5.10,effect,,Tiered mining and weapon hits,Reuse existing contact and block break cues once per event. Recipe descriptions are silent; keep selection and craft feedback.,reuse
 touch59,5.9,ui,,Touchscreen actions,Reuse existing action and menu feedback once; auto jump and rim sprint use normal movement sounds; stick input and rotation stay silent,reuse
 shingles581,5.8.1,effect,,Roof course extension,Reuse successful placement once; snapping and automatic end boards are silent,reuse

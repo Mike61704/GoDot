@@ -1,7 +1,8 @@
 extends Node3D
 ## Visual actors only. +Z forward. Seeded independently from world generation.
 const Gear := preload("res://scripts/frontier_assets.gd")
-const KINDS := ["skeleton","zombie","goblin","orc","bandit","troll",
+const CaveRigs = preload('res://scripts/cave_encounters_rigs.gd')
+const KINDS := ["silex_mite","chimejaw","skeleton","zombie","goblin","orc","bandit","troll",
 	"dark_knight","necromancer","giant_spider","ghost","slime","dragon"]
 const LOADOUTS := {
 	"skeleton":[562,566,567],"zombie":[0,566,565],"goblin":[566,565,567],
@@ -9,6 +10,7 @@ const LOADOUTS := {
 	"dark_knight":[563,567,582],"necromancer":[574,575,576,584]}
 const SCALES := {"goblin":.69,"orc":1.22,"troll":1.65,"dark_knight":1.13}
 const HIDES := {
+	"silex_mite":["773f39","854734","584456"],"chimejaw":["546a72","507973","556486"],
 	"skeleton":["e8ddbc","cbc5b6","c5a680"],"zombie":["819057","74a58a","968879"],
 	"goblin":["70a339","979633","39856a"],"orc":["4c773e","788843","557065"],
 	"bandit":["794936","b67550","dfac83"],"troll":["748895","70967e","898079"],
@@ -39,8 +41,13 @@ static func create(kind: String, world_seed: int, spawn_id: int) -> Node3D:
 	actor.profile = {"kind":kind,"colors":colors,"weapon":weapon,"shield":shield,
 		"crest":rng.randf()<.55,"size":float(SCALES.get(kind,1))*rng.randf_range(.92,1.09),
 		"phase":rng.randf_range(0,TAU),"tempo":rng.randf_range(1.3,2.4)}
-	var scene := load("res://assets/models/foe_"+kind+".glb") as PackedScene
-	var rig := scene.instantiate()
+	var rig:Node3D
+	if kind in ['silex_mite','chimejaw']:
+		rig=CaveRigs.build(kind)
+		actor.profile.size=minf(1,actor.profile.size)
+	else:
+		var scene := load("res://assets/models/foe_"+kind+".glb") as PackedScene
+		rig=scene.instantiate()
 	actor.add_child(rig)
 	actor.body = rig.find_child("Body",true,false)
 	actor.rest_y = actor.body.position.y
@@ -93,6 +100,11 @@ func pose(seconds: float) -> void:
 	var t: float = seconds*profile.tempo+profile.phase
 	var wave := sin(t)
 	match profile.kind:
+		'silex_mite','chimejaw':
+			CaveRigs.pose(body,profile.kind=='silex_mite',t,get_meta('gait',Vector2.ZERO))
+			if has_meta('swing_start'):
+				var progress:float=(get_parent().clock-get_meta('swing_start'))/get_meta('windup')
+				CaveRigs.strike(body,profile.kind=='silex_mite',progress)
 		"dragon":
 			body.get_node("WingL").rotation.z = -.22*wave
 			body.get_node("WingR").rotation.z = .22*wave

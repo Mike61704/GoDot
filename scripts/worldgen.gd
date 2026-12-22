@@ -447,16 +447,21 @@ func _generate(rx: int, rz: int) -> Dictionary:
 				# SOLID cell; hm already points at the grass block itself.
 
 	var sites = preload("res://scripts/realm_sites.gd")
-	sites.new().build(sites.plan(self,rx,rz),blocks,hm)
+	var town := sites.plan(self,rx,rz)
+	sites.new().build(town,blocks,hm)
 	var vault=preload("res://scripts/deep_vault.gd")
-	vault.build(vault.plan(self,rx,rz),blocks,hm)
+	var wing := vault.plan(self,rx,rz)
+	vault.build(wing,blocks,hm)
+	var mines = preload("res://scripts/old_mines_plan.gd")
+	var mine := mines.plan(self,rx,rz,town,wing)
+	mines.build(mine,blocks)
 	# M13: skylight is computed ON-THE-FLY by the mesher from the heightmap
 	# (Lighting.column_light), so no light array is stored here — zero gen cost,
 	# and dig/place need no re-propagation because the heightmap is the only
 	# state and it is already maintained by apply_edit_static.
 	return {
 		"seed": _seed, "rx": rx, "rz": rz,
-		"sites53": true,
+		"sites53": true, "old_mine": mine, "mine_generated": not mine.is_empty(),
 		"vault_version": 3,
 		"size": REGION_SIZE, "height": REGION_HEIGHT, "sea": SEA_LEVEL,
 		"blocks": blocks, "heightmap": hm, "biomes": biomes,

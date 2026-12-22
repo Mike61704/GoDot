@@ -8,7 +8,7 @@ func run():
 	compass.text='NW    N    [NE]    E    SE\nDay 123   17:42'
 	var stats:=preload('res://scripts/character_hud.gd').new()
 	root.add_child(stats)
-	stats.last=[1,16,20,90,20,100,100,75,100,68,false,'Dark Knight',6,9,Vector2.ZERO,false,'']
+	stats.last=[4,16,20,90,20,100,100,75,100,68,false,'Dark Knight',6,9,Vector2.ZERO,false,'',3]
 	stats.queue_redraw()
 	await process_frame
 	await RenderingServer.frame_post_draw

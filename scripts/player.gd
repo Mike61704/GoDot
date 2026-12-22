@@ -24,6 +24,9 @@ const LOOK_KEY_RATE := 1.6  # rad/s camera steer for the RDP key cluster (12-18)
 @export var jump_velocity := 8.0
 @export var gravity := 22.0
 @export var step_height := 0.55  # auto-step assist, clears 0.5 m risers
+const Skills = preload('res://scripts/skill_paths.gd')
+var _jump_held := false
+var _air_jump_ready := false
 var touch_mode := false
 var touch_auto_jump := false
 var touch_move := Vector2.ZERO
@@ -373,6 +376,11 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 	if _camera:
 		_camera.rotation.x = pitch
 	var grounded := is_on_floor()
+	# Sample the manual action before the obstacle probe can synthesize a jump.
+	var fresh := jump and not _jump_held
+	_jump_held = jump or (inventory_open and Input.is_action_pressed('jump'))
+	var host := get_parent()
+	var live = host._living if host is WorldRoot else null
 	var dir := Basis(Vector3.UP, yaw) * Vector3(move_vec.x, 0.0, -move_vec.y)
 	if dir.length_squared() > 1.0:
 		dir = dir.normalized()
@@ -383,6 +391,7 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 		_climbing_out = false
 	var swimming := depth > .65 and not _climbing_out
 	if swimming:
+		_air_jump_ready = false
 		# Only forward input follows the view. Preserve lateral strafing and
 		# let explicit ascent/descent override pitch near banks.
 		var forward := Basis(Vector3.UP, yaw) * Vector3.FORWARD
@@ -395,12 +404,18 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 		# Shin-deep water slows walking without disabling ordinary jumps.
 		if not _climbing_out:
 			speed *= 1.0 - .38 * clampf(depth / .65, 0, 1)
+		if sprint and live and not live.world._inventory.is_creative():
+			speed *= 1.0 + .10 * Skills.rank(live,'stride')
 		velocity.x = dir.x * speed
 		velocity.z = dir.z * speed
 		if grounded:
+			_air_jump_ready = jump and live != null and not live.world._inventory.is_creative() and Skills.rank(live,'double_jump') > 0
 			if not jump and touch_mode and touch_auto_jump and depth == 0.0 and not touch_move.is_zero_approx() and not dir.is_zero_approx():
 				jump = _can_touch_jump(dir.normalized())
 			velocity.y = jump_velocity if jump else -1.0
+		elif fresh and _air_jump_ready and depth == 0.0 and not _climbing_out:
+			_air_jump_ready = false
+			velocity.y = jump_velocity
 		else:
 			velocity.y -= gravity * dt
 	var start := global_position

@@ -73,7 +73,23 @@ static func road_height(world,x:int,z:int,last:int) -> int:
 		return h
 	return -1
 
+# The east crossing descends nine cells to the crypt. Mount on the lower
+# cobble, facing back towards town; leave mined or filled steps alone.
+static func crypt_stairs(village,world) -> void:
+	if village.has_meta('crypt_stairs'): return
+	village.set_meta('crypt_stairs',true)
+	var base := Vector3i(village.position.floor())
+	for i in range(1,10):
+		for lane in [-1,0,1]:
+			var step := Vector3i(39+i,-i,lane)
+			var p := base+step
+			if world.get_block_world(p.x,p.y-1,p.z)!=B.COBBLESTONE: continue
+			if world.get_block_world(p.x-1,p.y,p.z)!=B.COBBLESTONE: continue
+			if world.get_block_world(p.x,p.y,p.z)!=B.AIR: continue
+			preload('res://scripts/house_kit.gd').half_step(village,Vector3(step),PI/2)
+
 static func dress(village,world,layout:Dictionary) -> void:
+	if layout.get('town',false) and not layout.get('city',false): crypt_stairs(village,world)
 	var roads := exits(layout)
 	if roads.is_empty() or village.has_meta('local_grade'): return
 	village.set_meta('local_grade',true)

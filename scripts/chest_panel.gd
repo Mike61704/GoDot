@@ -48,8 +48,9 @@ func open(host, storage_key: String) -> void:
 	var step := 64 if hud.touch_ui else 70
 	var belt := 320 if hud.touch_ui else 412
 
-	_label("Storage",28,12,31,PanelTheme.IVORY)
-	_label("CHEST",30,header,18,GOLD)
+	var cart := int(live.decor.records[key][0]) == 639
+	_label("Minecart" if cart else "Storage",28,12,31,PanelTheme.IVORY)
+	_label("CARGO" if cart else "CHEST",30,header,18,GOLD)
 	usage = _label("",138,header,17,SOFT)
 	PanelTheme.strip(card,232,header,1,card.size.y-header-84,PanelTheme.LINE)
 	_label("BACKPACK",254,header,18,GOLD)

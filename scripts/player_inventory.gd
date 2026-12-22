@@ -57,7 +57,7 @@ var _slots: Array[Dictionary] = []
 var _selected := 0
 var _creative := false
 var equipped := {}
-const SLOTS := ["head","chest","legs","feet","weapon","shield","neck","ring1","ring2","cloak"]
+const SLOTS := ["head","chest","legs","feet","weapon","shield","neck","ring1","ring2","cloak","belt"]
 const TIERS := ["Common","Uncommon","Rare","Epic","Legendary","Mythic"]
 const TINT := ["f5eedb","83d798","85bfff","d39cfa","ffb45f","ff7570"]
 
@@ -72,6 +72,7 @@ func gear_slot(id:int) -> String:
 	if id in range(250,266): return Items.prop(id,"armor",{}).get("slot","")
 	if id in [568,569,570,583]: return "shield"
 	if id in [634,635]: return "ring2" if equipped.has("ring1") else "ring1"
+	if id==524: return "belt"
 	if id==636: return "cloak"
 	if id==585: return "neck"
 	if id in range(200,206) or id in range(106,111) or id in range(562,568) or id in [571,574,575,576,582,584]: return "weapon"

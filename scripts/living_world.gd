@@ -13,6 +13,9 @@ var world
 var door_siege = preload("res://scripts/door_siege.gd").new()
 var gen := WorldGen.new()
 var vaults=preload('res://scripts/vault_run.gd').new()
+var belt_lantern=preload('res://scripts/belt_lantern.gd').new()
+var old_mines=preload('res://scripts/old_mines.gd').new()
+var cave_encounters=preload('res://scripts/cave_encounters.gd').new()
 var spells=preload('res://scripts/spell_duel.gd').new()
 var small_life=preload('res://scripts/small_life.gd').new()
 var actors := {}
@@ -471,7 +474,7 @@ func collect(p:Vector3) -> void:
 			piles[id].queue_free()
 			piles.erase(id)
 			inv.mark_dirty()
-			Coin.jingle(self)
+			Audio.pickup(self)
 			say("+%d gold" % data[3])
 			save()
 
@@ -809,6 +812,8 @@ func sync_packs(p:Vector3) -> void:
 			add_child(pack_nodes[i])
 
 func interact(p:Vector3,use:bool) -> String:
+	var cart:String=old_mines.hint(self,p,use)
+	if cart!="": return cart
 	var rune:String=vaults.hint(self,p,use)
 	if rune!="": return rune
 	var packs:Array=world._inventory.packs
@@ -831,7 +836,7 @@ func interact(p:Vector3,use:bool) -> String:
 			var goods:=Packs.take(world._inventory,index)
 			say('Bag full' if goods.is_empty() else goods)
 			if not goods.is_empty():
-				Audio.emit(field,'trade.pickup')
+				Audio.pickup(self)
 				sync_packs(p)
 				save()
 		return hint
@@ -1087,10 +1092,14 @@ func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 		fall.tween_property(body,"position:y",body.position.y-1.8,.6)
 		fall.tween_callback(body.queue_free)
 		if a.group=="boss":
+			if a.key.begins_with('vault/') and a.key.ends_with('/warden'):
+				state[a.key.trim_suffix('warden')+'hour'] = world._time
 			var bounty := economy.reward(world._inventory,"crypt_bounty",a.key) if by_player else 0
 			say("Reliquary unlocked    Bounty +%d gold" % bounty)
-		if by_player and a.group in ["enemy","boss"]:
-			gain_xp((100 if a.group=="boss" else 25)+10*(a.get("rank",1)-1))
+		if by_player and a.group in ["enemy","boss","animal"] and not world._inventory.is_creative():
+			var reward:int = 5 if a.group == 'animal' else (100 if a.group=="boss" else 25)+10*(a.get("rank",1)-1)
+			gain_xp(reward)
+			preload('res://scripts/reward_fx.gd').burst(self,world.player,body.position,2 if reward < 25 else 4)
 		save()
 
 func contact(a:Dictionary,target:String) -> bool:
@@ -1207,6 +1216,9 @@ func _physics_process(dt:float) -> void:
 		wilderness(p,night)
 
 	vaults.tick(self,p)
+	old_mines.tick(self,p)
+	belt_lantern.tick(self,p,dt)
+	cave_encounters.tick(self,p)
 	spells.tick(self,dt)
 	small_life.tick(self,p,dt)
 	var musician:Node3D=null

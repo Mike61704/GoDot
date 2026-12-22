@@ -58,7 +58,7 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 		return
 	if site.town:
 		var modern:bool=site.get('prototype',false)
-		preload("res://scripts/guild_street.gd").new().build(self,not modern)
+		preload("res://scripts/guild_street.gd").new().build(self,not modern,modern or site.get('expansion',false))
 		for z in range(-17,18):
 			for x in range(-25,26):
 				if abs(x)>21 and abs(z)>13: continue

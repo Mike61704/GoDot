@@ -45,6 +45,12 @@ func build(worn:Dictionary) -> void:
 	var hair := '482d27'
 	var skin := 'dfaa79'
 	var chest := metal('chest','286460')
+	if gear.get('belt',0)==524:
+		brick(.29,.92,.26,.07,.16,.08,'704323')
+		brick(.29,.76,.31,.17,.21,.16,'ffe289')
+		for y in [.64,.88]: brick(.29,y,.31,.23,.055,.22,'ad6c27')
+		for x in [.20,.38]: brick(x,.76,.40,.024,.21,.025,'694420')
+		brick(.29,.92,.31,.15,.04,.16,'e3a849')
 	if gear.has('cloak'): brick(0,1,-.24,1.02,1.32,.11,'276353')
 	brick(0,1.21,0,.67,.8,.41,chest)
 	brick(0,.91,0,.72,.14,.46,'543325')

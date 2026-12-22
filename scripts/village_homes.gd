@@ -49,6 +49,7 @@ func lamp(p:Vector3,energy:float,radius:float) -> void:
 func build() -> void:
 	guild.build(self)
 	if modern: Kit.guild(self)
+	Kit.guild_stairs(self)
 	for i in LOTS.size(): cottage(i)
 	prop(616,Vector3(3.5,0,2.5),PI,true)
 	prop(521,Vector3(5,0,2.85),0,true)

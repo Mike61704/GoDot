@@ -14,7 +14,10 @@ static func center(i:int) -> Vector3:
 	return Vector3(LOTS[i].x,0,LOTS[i].y)
 
 var legacy:=false
-func build(builder,old_roofs:=false) -> void:
+var deck_opening := 5
+func build(builder,old_roofs:=false,full_clearance:=true) -> void:
+	# Reproducing a pre-expansion plan must retain the original deck footprint.
+	deck_opening = 5 if full_clearance else 3
 	legacy=old_roofs
 	site = builder
 	for z in range(-51,-17):
@@ -101,5 +104,5 @@ func tower(magic:bool) -> void:
 	for n in height:
 		var x := 3-mini(n,6)
 		var z := -3+maxi(0,n-6)
-		if n>=height-(3 if legacy else 5): put(x,height,z,B.AIR)
+		if n>=height-deck_opening: put(x,height,z,B.AIR)
 		put(x,n+1,z,B.HEWN_OAK)

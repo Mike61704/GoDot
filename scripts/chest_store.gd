@@ -2,7 +2,7 @@ extends RefCounted
 const CAPACITY:=12
 const CARRY:=PlayerInventory.GRID_SIZE+PlayerInventory.HOTBAR_SIZE
 const MAXIMUM:=PlayerInventory.MAX_STACK
-const IDS:=[507,521,522,615]
+const IDS:=[507,521,522,615,639]
 
 # Retain the compact 5.2 save format, with an optional slot for sparse layouts.
 static func slots(live,key:String)->Array:

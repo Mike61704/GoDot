@@ -429,7 +429,7 @@ func _build_panel() -> void:
 		if id in range(700,736):
 			_groups.Shapes.append(id)
 			continue
-		if id == 637: # Show the Bloomery with the other trade stations.
+		if id in [637,639]: # Metal workshop goods.
 			_groups.Trades.append(id)
 			continue
 		match Items.category(id):

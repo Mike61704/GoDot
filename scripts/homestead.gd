@@ -2,7 +2,8 @@ extends RefCounted
 
 const Audio = preload("res://scripts/play_audio.gd")
 const Kiln = preload("res://scripts/kiln.gd")
-const CAPACITY := 12
+const Store = preload("res://scripts/chest_store.gd")
+const CAPACITY := Store.CAPACITY
 
 # Loaded containers cannot be removed.
 static func has_contents(live, key: String) -> bool:
@@ -16,6 +17,7 @@ static func hint(live, key: String, use: bool) -> String:
 	var record: Array = live.decor.records.get(key, [])
 	if record.is_empty(): return ""
 	var id := int(record[0])
+	if id in Store.IDS: return _storage(live, key, use)
 	match id:
 		504, 506, 531, 532, 533, 534, 535, 536, 550, 551:
 			if use and live.world.hud != null:
@@ -37,8 +39,7 @@ static func hint(live, key: String, use: bool) -> String:
 			return 'Furnace - Charcoal or food + fuel'
 		548, 549, 628, 734:
 			return _cook(live, key, use)
-		507, 521, 522, 615:
-			return _storage(live, key, use)
+
 	return ""
 
 static func _refuse(live, use: bool, reason: String) -> String:

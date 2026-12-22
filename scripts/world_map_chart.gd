@@ -38,6 +38,13 @@ var _image := Image.create(256,256,false,Image.FORMAT_RGBA8)
 var _world: WorldRoot
 var _dragging := false
 
+const Cycle = preload('res://scripts/vault_cycle.gd')
+const CLEARED := Color('69ffd0')
+
+static func draw_check(canvas: Control, at: Vector2) -> void:
+	canvas.draw_circle(at,10,INK,true,-1,true)
+	canvas.draw_polyline(PackedVector2Array([at+Vector2(-5,0),at+Vector2(-1,4),at+Vector2(6,-4)]),CLEARED,3,true)
+
 func _ready() -> void:
 	clip_contents = true
 	texture_filter = TEXTURE_FILTER_NEAREST
@@ -66,7 +73,9 @@ func begin(world: WorldRoot) -> void:
 		if not world.regions.has(key): continue
 		_pending.push_back(key)
 		var plan:Dictionary=world._living.vaults.plans.get(key,{})
-		if not plan.is_empty(): vaults[key]=plan
+		if not plan.is_empty():
+			var cleared := Cycle.death_day(world._living.state,Cycle.prefix(key)) > 0
+			vaults[key] = {'entry':plan.entry,'tier':plan.tier,'completed':cleared}
 		var site: Dictionary = world._living.sites.get(key,{})
 		if site.get("town",false) or site.get("hamlet",false): sites[key] = site
 	set_process(not _pending.is_empty())
@@ -164,9 +173,15 @@ func _draw_surface(origin: Vector2, here: Vector2) -> void:
 	for key in vaults:
 		var entry:Vector3i=vaults[key].entry
 		var at:=origin+(Vector2(key)*256+Vector2(entry.x+.5,entry.z+.5))*zoom
-		draw_circle(at,8,INK)
-		draw_arc(at,5,0,TAU,16,Color('eb8564'),3)
-		_tag(at+Vector2.DOWN*22,"Vault %d/5" % vaults[key].tier)
+		var caption := "Vault %d/5" % vaults[key].tier
+		var away := Vector2.UP if here.y > at.y else Vector2.DOWN
+		if vaults[key].completed:
+			draw_check(self,at)
+			_tag(at+away*30,caption+"   Cleared",CLEARED)
+		else:
+			draw_circle(at,8,INK)
+			draw_arc(at,5,0,TAU,16,Color('eb8564'),3)
+			_tag(at+away*24,caption)
 	for key in sites:
 		var site: Dictionary = sites[key]
 		var point := origin+(Vector2(key)*256+Vector2(site.center.x+.5,site.center.z+.5))*zoom

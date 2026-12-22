@@ -22,21 +22,27 @@ func run() -> void:
 	village = live.homes["(0, 0)/"]
 	if DisplayServer.get_name() != "headless": await render()
 	for node in village.get_children():
-		if node is MeshInstance3D and node.mesh in [Gear.model(801),Gear.model(802)]:
+		if node is MeshInstance3D and node.mesh in [Gear.model(801),Gear.model(802),Homes.Kit.stair_mesh(true),Homes.Kit.stair_mesh(false)]:
+			assert(not stairs.has(node.position),"Overlapping stairs at %s"%node.position)
 			stairs[node.position] = node
 			var p := Vector3i(node.global_position.floor())
 			if world.get_block_world(p.x,p.y,p.z)!=Blocks.Id.AIR:
 				failures += 1
 				print("Buried tread ",node.position)
-	# All four courses must continue through the guild turns. Keep flights
+	# Both half steps must continue through the guild turns. Keep flights
 	# are two lanes wide with four three-cell runs at each tower.
 	var full := 0
+	var halves := 0
 	for step in stairs.values():
+		if step.mesh in [Homes.Kit.stair_mesh(true),Homes.Kit.stair_mesh(false)]:
+			halves += 1
+			assert(step.find_children("*","CollisionShape3D",true,false).size()==2)
 		if is_equal_approx(step.scale.y,1.0): full += 1
-	# Seed 1337 also has 45 outer watch treads and 30 graded road modules.
-	if full!=9+12+4*2*4*3+5+45+30:
+	# Seed 1337 also has 45 outer watch, 27 crypt and 30 graded road modules.
+	var interior := 9+12+4*2*4*3+5+45+3*9
+	if full!=interior+30 or halves!=interior:
 		failures += 1
-		print("Incomplete four-tread flights: ",full)
+		print("Incomplete flights: ",full," half-step modules: ",halves)
 	for c in Homes.LOTS:
 		var front := 1 if c.z<0 else -1
 		check_entry(c+Vector3(0,0,4*front),front)
@@ -56,7 +62,7 @@ func check_entry(p:Vector3,front:int) -> void:
 		print("Missing or reversed threshold at ",p)
 
 func walk_entries() -> void:
-	for chunk in [Vector2i(7,7),Vector2i(7,5),Vector2i(9,9)]:
+	for chunk in [Vector2i(7,7),Vector2i(7,5),Vector2i(9,9),Vector2i(10,8),Vector2i(11,8)]:
 		var body := StaticBody3D.new()
 		var col := CollisionShape3D.new()
 		col.shape = WorldRoot.build_column_geometry(world.regions[Vector2i.ZERO],chunk.x,chunk.y).shape
@@ -80,6 +86,18 @@ func walk_entries() -> void:
 		if peak<.15 or (entry.z-player.position.z)*front<=1.7:
 			failures += 1
 			print("Entry failed ",entry," stopped at ",player.position," rise ",peak)
+
+	player.position = Vector3(38,.86,0)
+	player.velocity = Vector3.ZERO
+	for goal in [Vector2(49,-9),Vector2(38,0)]:
+		for frame in 300:
+			await physics_frame
+			var dx:float = goal.x-player.position.x
+			player.move_and_turn(1.0/60,Vector2(signf(dx) if absf(dx)>.1 else 0.0,0),0,0,false)
+			if absf(dx)<.1 and absf(player.position.y-.85-goal.y)<.1: break
+			if frame==299:
+				failures += 1
+				print("Crypt blocked at ",player.position," toward ",goal)
 
 func render() -> void:
 	root.size = Vector2i(640,360)

@@ -2,6 +2,7 @@ extends Control
 
 const GOLD := Color("e1ba70")
 const INK := Color("16141b")
+const Skills = preload('res://scripts/skill_paths.gd')
 var last := []
 
 func _ready() -> void:
@@ -28,6 +29,7 @@ func refresh(live) -> void:
 			trail='Pack   %d, %d, %d   •   %d m' % [pack.x,pack.y,pack.z,live.world.player.global_position.distance_to(live.Packs.at(pack))]
 			break
 	values.append_array([int(live.state.get('hunger',100)),live.guarding,foe.get('title',foe.kind.capitalize()) if show_foe else '',foe.hp if show_foe else 0,foe.get('max_hp',9) if show_foe else 9,live.impact_direction if live.clock<live.impact_until else Vector2.ZERO,live.blocked,trail])
+	values.append(Skills.available(live))
 	if values != last:
 		last = values
 		queue_redraw()
@@ -39,12 +41,14 @@ func _draw() -> void:
 	if last.is_empty(): return
 	draw_rect(Rect2(0,0,254,109),Color("15141beb"))
 	draw_rect(Rect2(2,2,250,105),Color("947344"),false,1)
-	var crest := PackedVector2Array([Vector2(10,15),Vector2(54,15),Vector2(54,55),Vector2(32,72),Vector2(10,55)])
+	var crest := PackedVector2Array([Vector2(10,15),Vector2(54,15),Vector2(54,55),Vector2(32,67),Vector2(10,55)])
 	draw_colored_polygon(crest,Color("45303a"))
 	crest.append(crest[0])
 	draw_polyline(crest,GOLD,2)
 	text(22,31,"LV",12,GOLD)
 	draw_string(ThemeDB.fallback_font,Vector2(11,54),str(last[0]),HORIZONTAL_ALIGNMENT_CENTER,42,19,Color.WHITE)
+	if last[17] > 0:
+		text(12,80,'SP %d' % last[17],11,GOLD)
 	if last[7]<last[8]:
 		draw_rect(Rect2(0,110,254,8),INK)
 		draw_rect(Rect2(2,112,250.0*last[7]/last[8],4),Color('80cd98'))

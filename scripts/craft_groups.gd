@@ -36,7 +36,7 @@ static func section(id: int) -> String:
 			or (id >= 516 and id <= 523) or (id >= 940 and id <= 948):
 		return "furniture"
 	if (id >= 504 and id <= 506) or (id >= 531 and id <= 536) or (id >= 548 and id <= 551) \
-			or (id >= 628 and id <= 630) or (id >= 960 and id <= 979) or id in [637, 904, 905, 987]:
+			or (id >= 628 and id <= 630) or (id >= 960 and id <= 979) or id in [637, 639, 904, 905, 987]:
 		return "workshop"
 	if (id >= 610 and id <= 627) or id in [538, 539, 540]:
 		return "outdoors"
@@ -95,6 +95,8 @@ static func keywords(recipe: Dictionary) -> String:
 	if id in [575,581]: words += " ice magic spell"
 	if recipe.get("station") == "bloomery": words += " smelt smelting metal refine"
 	if id in [Blocks.Id.IRON_ORE, Blocks.Id.GOLD_ORE, Blocks.Id.DIAMOND_ORE, 638]: words += " mine mining vein"
+	if id == 524: words += " mining hip belt lamp cave automatic"
+	if id == 639: words += " mining ore cart storage chest"
 	if id == 637: words += " metal smelter smelting forge"
 	if id == 206: words += " arrows ammunition"
 	if group in STRUCTURES:

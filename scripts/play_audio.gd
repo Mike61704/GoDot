@@ -13,7 +13,36 @@ var next_scan:=0.0
 var next_thunder:=0.0
 var next_bell:=0.0
 
-static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13,street:=false):
+# Shared pickup cooldown includes coins and recovered stacks. Keep the
+# recorded trade cue for chest/kiln operations, not ground collections.
+static var notes := {}
+
+static func pickup(host:Node, experience:=false) -> void:
+	var bus := AudioServer.get_bus_index('Effects')
+	if AudioServer.is_bus_mute(0) or (bus >= 0 and AudioServer.is_bus_mute(bus)): return
+	var cue := 'reward.xp' if experience else 'trade.pickup'
+	if not notes.has(cue): notes[cue] = _note(experience)
+	emit(host, cue, Vector3.INF, .085, false, notes[cue])
+
+static func _note(experience:bool) -> AudioStreamWAV:
+	var wav := AudioStreamWAV.new()
+	wav.format = AudioStreamWAV.FORMAT_16_BITS
+	wav.mix_rate = 22050
+	var frames := 4400 if experience else 1650
+	var data := PackedByteArray()
+	data.resize(frames * 2)
+	var phase := 0.0
+	for i in frames:
+		var t := float(i) / wav.mix_rate
+		var hz := lerpf(520, 1040, smoothstep(.012, .108, t)) if experience else 780 - 210 * exp(-120*t)
+		phase += TAU * hz / wav.mix_rate
+		var envelope := smoothstep(0, .004, t) * pow(1.0 - float(i)/frames, 1.6)
+		var tone := sin(phase) + .21 * sin(phase * 2.003) * exp(-32*t)
+		data.encode_s16(i * 2, int(9500 * envelope * tone))
+	wav.data = data
+	return wav
+
+static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13,street:=false,generated:AudioStream=null):
 	if cue == 'bard.work': return null # Lute belongs exclusively to frontier_score.
 	if not is_instance_valid(host) or not host.is_inside_tree():return null
 	if AudioServer.get_driver_name()=='Dummy' and not host.get_tree().has_meta('audio_probe'):return null
@@ -28,7 +57,7 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13,street:=
 		cue = effect
 		if cue.ends_with('.hurt'): delay = .55
 		path = CREATURE_DIR + cue + '.ogg'
-	if now<deadlines.get(cue,0) or not ResourceLoader.exists(path):return null
+	if now<deadlines.get(cue,0) or (not generated and not ResourceLoader.exists(path)):return null
 	var voice:=cue.begins_with('voice.')
 	var alarm:=cue.ends_with('.alarm') and voice
 	if voice:
@@ -51,7 +80,7 @@ static func emit(host:Node,cue:String,at:Vector3=Vector3.INF,delay:=.13,street:=
 	else:player=AudioStreamPlayer.new()
 	player.bus='Dialogue' if voice else 'Effects'
 	player.volume_db=-4 if voice else (-13 if cue.begins_with('ui.') else -8)
-	player.stream=load(path)
+	player.stream=generated if generated else load(path)
 	player.process_mode=Node.PROCESS_MODE_ALWAYS
 	host.add_child(player)
 	player.add_to_group('field_sound')

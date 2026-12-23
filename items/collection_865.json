@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_865.png",
+  "id": 865,
+  "name": "Double Arcade",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

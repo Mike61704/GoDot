@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_895.png",
+  "id": 895,
+  "name": "Louvred Roof Vent",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

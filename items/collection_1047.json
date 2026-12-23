@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1047.png",
+  "id": 1047,
+  "name": "Balanced Cairn",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

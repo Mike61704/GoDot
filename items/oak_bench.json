@@ -1,0 +1,8 @@
+{
+  "id": 519,
+  "name": "Oak Bench",
+  "category": "fitting",
+  "icon": "res://assets/icons/oak_bench.png",
+  "stack": 64,
+  "props": {}
+}

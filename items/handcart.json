@@ -1,0 +1,10 @@
+{
+  "id": 538,
+  "name": "Handcart",
+  "category": "trade",
+  "icon": "res://assets/icons/handcart.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

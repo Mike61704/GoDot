@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_862.png",
+  "id": 862,
+  "name": "Ogee Arch",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

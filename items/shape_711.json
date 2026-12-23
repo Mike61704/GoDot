@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_711.png",
+  "id": 711,
+  "name": "Wheat Thatch",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

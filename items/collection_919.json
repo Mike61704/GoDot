@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_919.png",
+  "id": 919,
+  "name": "Spice Drawer Tower",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

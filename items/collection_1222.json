@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1222.png",
+  "id": 1222,
+  "name": "Cobblestone Upper Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

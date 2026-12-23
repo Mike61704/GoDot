@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_884.png",
+  "id": 884,
+  "name": "Turned Elm Rail",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

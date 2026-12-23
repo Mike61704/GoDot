@@ -1,0 +1,8 @@
+{
+  "id": 639,
+  "name": "Minecart",
+  "category": "building",
+  "icon": "res://assets/icons/minecart.res",
+  "stack": 64,
+  "props": {}
+}

@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1101.png",
+  "id": 1101,
+  "name": "Starfall Orrery",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

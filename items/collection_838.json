@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_838.png",
+  "id": 838,
+  "name": "Barrel Tile Eaves",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

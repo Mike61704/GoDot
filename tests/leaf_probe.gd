@@ -1,26 +1,7 @@
 extends SceneTree
-# M11e LEAF-SOLID PROBE (Mike ruling 11-23 07:20, supersedes the M11c/M11d
-# cutout-surface contract): "The leaves should have collision since they are
-# blocks. The plants should not... They just have alpha so you can see
-# through them." LEAF is a FULL solid block on the opaque stream (sidecar +
-# collision byte-identical to the M11b golden geometry); the cutout is PURELY
-# a look, produced by (a) alpha holes baked into the atlas LEAF column and
-# (b) ALPHA_SCISSOR on the opaque material. There must never again be a
-# separate scissored LEAF render surface (M11c double-draw / M11d walk-through
-# bucket were both wrong turns — Mike's live window caught both).
-# Laws, over real generated tree columns (region blocks flat layout:
-# idx = (x<<6) + (z<<14) + y, REGION_SIZE=64, HEIGHT=64):
-#   1. Blocks.is_solid(LEAF) == true; is_plant(LEAF) == false; real plant ids
-#      (GRASS_TUFT..FLOWER_PURPLE) stay walk-through.
-#   2. Atlas: LEAF column carries a 30-50% alpha-0 hole fraction; ALL other
-#      columns stay 100% opaque.
-#   3. Opaque material: ALPHA_SCISSOR, threshold in (0.4, 0.6), cull BACK
-#      kept (block lane needs no cull_disabled; that law is billboards only).
-#   4. Geometry: leaf-bearing columns have non-empty surface 0 with
-#      ni*2 == nv*3 (int32 indices vs 32-byte verts; quad law intact); the
-#      scissored cutout lane's
-#      vert count equals the plant-id pvid runs EXACTLY (LEAF never rides
-#      it — the double-draw tripwire).
+# Leaf blocks are solid. Their visible faces use a separate scissored surface.
+# The terrain below them must stay opaque, including columns with an ore pass.
+# Plant billboards remain walk-through; the generated leaf atlas has 17-27% holes.
 # Run headless AFTER a clean import like the other probes.
 const WorldGen := preload("res://scripts/worldgen.gd")
 const WR := preload("res://scripts/world_root.gd")
@@ -84,7 +65,7 @@ func _init() -> void:
 		for x in canopy.get_width():
 			gaps += int(canopy.get_pixel(x,y).a < .5)
 	var fraction := float(gaps)/(canopy.get_width()*canopy.get_height())
-	if fraction < .17 or fraction > .27 or leafmat.albedo_texture != TexturesPBR.foliage_tex():
+	if fraction < .17 or fraction > .27 or leafmat.albedo_texture != TexturesPBR.cutout_tex():
 		print("FAIL: canopy cutout coverage or binding ",fraction)
 		quit(1)
 		return
@@ -102,10 +83,12 @@ func _init() -> void:
 			for cz in 16:
 				for cx in 16:
 					checked += 1
-					var base: int = (cx << 6) + (cz << 14)
+					# Geometry uses chunk coordinates. Each row spans 16 contiguous
+					# X columns with Y packed fastest, not a single voxel column.
 					var found := false
-					for y in 64:
-						if blocks[base + y] == Blocks.Id.LEAF:
+					for z in range(cz*16,cz*16+16):
+						var base := (cx*16 << 8) + (z << 16)
+						if blocks.slice(base,base+16*WorldGen.REGION_HEIGHT).has(Blocks.Id.LEAF):
 							found = true
 							break
 					if not found:
@@ -128,7 +111,10 @@ func _init() -> void:
 					# requirement is keyed on the leaf bucket, not leaf blocks.
 					var ca: Dictionary = WR.build_column_arrays(rd, cx, cz, {})
 					var _want_leaf: bool = (ca["lv"] as PackedVector3Array).size() > 0
-					if mesh.surface_get_material(0) != mat:
+					# The ore-light variant duplicates the base and adds a mineral
+					# next_pass. Require the exact material and the same depth rules.
+					var expected := TexturesPBR.terrain_material(mat) if ca.get("mineral",false) else mat
+					if mesh.surface_get_material(0) != expected or expected.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or expected.cull_mode != BaseMaterial3D.CULL_BACK:
 						bad += 1
 						print("FAIL: col (%d,%d) s0 material is not the pure-opaque block mat" % [cx, cz])
 					var _leafsurf := false
@@ -149,7 +135,7 @@ func _init() -> void:
 					# block geometry (double-draw or walk-through bucket).
 					# LEAF must contribute ZERO plant-lane verts: pvid carries
 					# only real plant ids.
-					for pid in WR.build_column_arrays(rd, cx, cz, {})["pvid"]:
+					for pid in ca["pvid"]:
 						if int(pid) == Blocks.Id.LEAF:
 							bad += 1
 							print("FAIL: col (%d,%d) pvid carries LEAF (plant lane must be ids %d..%d only)" % [cx, cz, Blocks.Id.GRASS_TUFT, Blocks.Id.FLOWER_ORANGE])

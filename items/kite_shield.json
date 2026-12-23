@@ -1,0 +1,17 @@
+{
+  "id": 570,
+  "name": "Kite Shield",
+  "category": "gear",
+  "stack": 1,
+  "icon": "res://assets/icons/kite_shield.png",
+  "props": {
+    "display_mesh": true,
+    "grip_units": [
+      0,
+      13,
+      -4.5
+    ],
+    "held_height": 0.29,
+    "held_yaw": 158
+  }
+}

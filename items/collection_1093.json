@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1093.png",
+  "id": 1093,
+  "name": "Pink Lotus",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

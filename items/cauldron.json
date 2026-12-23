@@ -1,0 +1,10 @@
+{
+  "id": 548,
+  "name": "Cauldron",
+  "category": "trade",
+  "icon": "res://assets/icons/cauldron.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

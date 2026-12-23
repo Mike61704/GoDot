@@ -1,0 +1,8 @@
+{
+  "id": 527,
+  "name": "Woven Rug",
+  "category": "fitting",
+  "icon": "res://assets/icons/woven_rug.png",
+  "stack": 64,
+  "props": {}
+}

@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_924.png",
+  "id": 924,
+  "name": "Mead Horn Cradle",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

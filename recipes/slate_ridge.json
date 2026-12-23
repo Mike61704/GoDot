@@ -1,0 +1,16 @@
+{
+ "recipe": "slate_ridge",
+ "station": "hand",
+ "output": {
+  "id": 600,
+  "label": "Slate Ridge",
+  "count": 2
+ },
+ "inputs": [
+  {
+   "id": 3,
+   "label": "stone",
+   "count": 1
+  }
+ ]
+}

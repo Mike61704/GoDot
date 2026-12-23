@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_932.png",
+  "id": 932,
+  "name": "Rush Seat Stool",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

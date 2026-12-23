@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_993.png",
+  "id": 993,
+  "name": "Reliquary Shrine",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

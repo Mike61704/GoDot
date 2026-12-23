@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1275.png",
+  "id": 1275,
+  "name": "Smooth Stone Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

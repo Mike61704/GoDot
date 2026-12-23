@@ -35,13 +35,34 @@ extends RefCounted
 
 const DEFAULT_PATH := "user://settings.cfg"
 
+const RENDER_PERCENTAGES := [0, 60, 70, 85, 100]
+const TOUCH_CHOICES := {
+	"touch/size": [80, 100, 120],
+	"touch/opacity": [40, 65, 90],
+	"touch/sensitivity": [50, 100, 150, 200],
+	"touch/left_handed": [false, true],
+	"touch/invert_y": [false, true],
+	"touch/auto_jump": [false, true],
+}
+const MOBILE_DEFAULTS := {"player/view_distance_blocks": 128.0}
+
 const DEFAULTS := {
+	"touch/size": 100, "touch/opacity": 65, "touch/sensitivity": 100,
+	"touch/left_handed": false, "touch/invert_y": false, "touch/auto_jump": false,
+	"audio/Master": 100.0, "audio/Music": 80.0, "audio/Effects": 90.0,
+	"audio/Dialogue": 100.0, "audio/Ambience": 85.0, "audio/mute": false,
 	"player/mouse_sensitivity": 0.0025,
 	"player/fov": 75.0,
-	"player/view_distance_blocks": 0.0,
+	"player/view_distance_blocks": 192.0,
 	"window/fullscreen": false,
 	"graphics/textures": true,
+	"graphics/driver": "auto",
+	"graphics/shaft_strength": 2,
+	"graphics/render_percent": 0,
 	"graphics/fog": false,
+	"graphics/enhanced_lighting": false,
+	"graphics/shafts": false,
+	"graphics/ray_reflections": false,
 	"graphics/fog_density": 0.004,
 	"graphics/sky": true,
 	"graphics/day_length": 900.0,
@@ -50,16 +71,25 @@ const DEFAULTS := {
 
 const PRESETS := {
 	"Fast": {
+		"graphics/ray_reflections": false,
+		"graphics/enhanced_lighting": false,
+		"graphics/shafts": false,
 		"graphics/textures": false,
 		"graphics/sky": false,
 		"player/view_distance_blocks": 192.0,
 	},
 	"Balanced": {
+		"graphics/ray_reflections": false,
+		"graphics/enhanced_lighting": false,
+		"graphics/shafts": false,
 		"graphics/textures": true,
 		"graphics/sky": true,
-		"player/view_distance_blocks": 0.0,
+		"player/view_distance_blocks": 192.0,
 	},
 	"Pretty": {
+		"graphics/ray_reflections": true,
+		"graphics/enhanced_lighting": true,
+		"graphics/shafts": true,
 		"graphics/textures": true,
 		"graphics/sky": true,
 		"graphics/fog": true,
@@ -72,13 +102,20 @@ static var _loaded := false
 static var _file_existed := false
 
 
+static func touch_enabled() -> bool:
+	return OS.has_feature("android") or "--touch" in OS.get_cmdline_user_args()
+
+
 ## Merged defaults+file view (cached per process; save paths refresh it).
 static func current() -> Dictionary:
 	if not _loaded:
 		_loaded = true
 		_file_existed = FileAccess.file_exists(DEFAULT_PATH)
 		_cache = DEFAULTS.duplicate(true)
+		if touch_enabled():
+			_cache.merge(MOBILE_DEFAULTS, true)
 		_cache.merge(load_cfg(DEFAULT_PATH), true)
+		Bindings.reconcile(_cache)
 	return _cache
 
 
@@ -99,6 +136,12 @@ static func load_cfg(path: String = DEFAULT_PATH) -> Dictionary:
 	for sec in cf.get_sections():
 		for key in cf.get_section_keys(sec):
 			d["%s/%s" % [sec, key]] = cf.get_value(sec, key)
+	var choices := {"graphics/driver":["auto","vulkan","d3d12","gl_compatibility"],
+		"graphics/shaft_strength":[1,2,3], "graphics/render_percent": RENDER_PERCENTAGES}
+	choices.merge(TOUCH_CHOICES)
+	for key in choices:
+		if d.has(key) and (typeof(d[key]) != typeof(DEFAULTS[key]) or not choices[key].has(d[key])):
+			d[key] = DEFAULTS[key]
 	return d
 
 
@@ -114,6 +157,7 @@ static func save_cfg(d: Dictionary, path: String = DEFAULT_PATH) -> int:
 	var err := cf.save(path)
 	if err == OK and path == DEFAULT_PATH:
 		_cache = d.duplicate(true)
+		Bindings.reconcile(_cache)
 		_loaded = true
 		_file_existed = true
 	return err
@@ -180,7 +224,7 @@ static func list_world_saves() -> Array:
 ## window/fullscreen application — headless-safe (the dummy driver has no
 ## real window; every legacy pin run is untouched by this early return).
 static func apply_window_mode_from_settings() -> void:
-	if DisplayServer.get_name() == "headless":
+	if touch_enabled() or DisplayServer.get_name() == "headless":
 		return
 	var want_fullscreen := bool(current().get("window/fullscreen", false))
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if want_fullscreen \

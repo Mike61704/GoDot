@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_979.png",
+  "id": 979,
+  "name": "Florist Tiered Display",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

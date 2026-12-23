@@ -54,7 +54,7 @@ extends Node3D
 ##   bookkeeping (one code path, not duplicated logic).
 ##
 ## ## Coordinate contracts (unchanged where M2 gates touch them):
-##   blocks idx = y + (x << 6) + (z << 14), REGION-LOCAL (never translated).
+##   blocks idx = y + (x << 8) + (z << 16), REGION-LOCAL (never translated).
 ##   edit_block(x, y, z, id) takes WORLD block coords; region 0 maps local
 ##   == world, so M2 call sites behave identically.
 ##   raycast_voxel(from, dir) takes WORLD coords and samples every LOADED
@@ -62,7 +62,7 @@ extends Node3D
 
 const SEED := 1337               # legacy default world seed (referenced by L.SEED)
 const CHUNKS_SIDE := 16          # cx, cz per region
-const CHUNKS_Y := 4              # cy (height 64)
+const CHUNKS_Y := WorldGen.REGION_HEIGHT >> 4
 
 const REACH := 7.0               # gate 3: 7-block break/place reach (M6e1: 5.0 blind over rolling terrain at shallow pitch — digfar_test evidence)
 const PLACE_BLOCK := Blocks.Id.STONE
@@ -70,7 +70,7 @@ const PHYS_FLIP_WINDING := false  # see M2 note; validated by REACH_OK settle
 
 ## Spawn predicate tuning: dry flat ground above sea level with a straight
 ## 24-block corridor along +X (walk direction, yaw -PI/2, as in walk_test).
-const SPAWN_MIN_TOP := 22
+const SPAWN_MIN_TOP := WorldGen.SEA_LEVEL + 2
 const CORRIDOR_LEN := 24
 const CORRIDOR_ROWS := 3
 const GROUND_IDS := [Blocks.Id.GRASS, Blocks.Id.DIRT, Blocks.Id.STONE, Blocks.Id.SAND]
@@ -121,6 +121,9 @@ var hud = null                          # GameHUD instance once spawned
 ## under the spawn has collision — 1-2 s of floating at boot, then normal.
 var player_held_by_stream := false
 var _hold_pinned := false                 # first freeze tick already done
+var _resume_boat := false               # only a saved player transform can match a seat
+var _boat_ground_wait := 0
+var _home_target := Vector3i.ZERO         # Death only; never override a quit position.
 var _spawn_point_cached := Vector3.ZERO   # pin anchor (feet ref at spawn)
 
 # ---- M5a streaming performance configuration -------------------------------
@@ -165,6 +168,7 @@ var _crack: Node3D = null               # CrackOverlay (world-root child)
 const BreakChips := preload("res://scripts/break_chips.gd")
 var _particles: BreakChips
 var _mine_progress := 0.0
+var _dismantle := preload("res://scripts/dismantle.gd").new()
 var _swing := ArmSwing.new()            # swing state machine (headless-testable)
 var _mine_t := 0.0                      # seconds held on current target block
 var _mine_cell := Vector3i(-999999, -999999, -999999)  # block being mined
@@ -181,6 +185,9 @@ var _inventory: PlayerInventory = null
 var _drops: Array[ItemDrop] = []
 var _inv_autosave_t := 0.0
 var _inv_loaded := false  # one-shot deferred disk read (first _m9_tick)
+var _build_preview := preload("res://scripts/build_preview.gd").new()
+var _press_item := -1
+var _cancel_contact := false
 var _lmb_held := false                 # real LMB state, fed by _unhandled_input (no "break_block" action exists)
 var _rmb_held := false                 # real RMB state, same source (place = instant on press; swing on either edge)
 
@@ -191,9 +198,14 @@ var _gen_q: Array = []                  # cells needing RegionData
 var _inq := {}                          # cell -> true (in _gen_q)
 var _col_q: Array = []                  # [{k: Vector2i, d2: float}]
 var _colq_set := {}                     # world col key -> true (dedupe)
+var _mesh_center := Vector2i(999999,999999)
 var _anchor := Vector2i(99999, 99999)   # player's current region
 var _flush_t := 0.0
 var _cfg_seed := SEED
+var _living
+var _drink := preload("res://scripts/sustenance.gd").new()
+var _archery := preload("res://scripts/archery.gd").new()
+var _magic := preload("res://scripts/player_magic.gd").new()
 var _save_base := ""
 var _last_src := ""                       # provenance of the last _load_or_gen_cell
 # M5a pool pipeline (only meaningful when streaming && threaded_streaming)
@@ -229,6 +241,7 @@ var _worst_task := 0.0                  # worst single task (1 column mesh), ms
 var _worst_gen := 0.0                   # worst single region load/generate, ms
 var _work_us_total := 0                 # cumulative streamer work
 # Scripted captures use fixed time, gameplay ripples use elapsed seconds.
+var _flow := preload("res://scripts/water_flow.gd").new()
 var _water_time := 0.0
 var _has_water := false
 
@@ -296,8 +309,11 @@ func _apply_daylight() -> void:
 		_sky_mat.ground_bottom_color = top.darkened(0.4)
 	if _env and _env.fog_enabled:
 		_update_fog(day,elev,overcast)
+	if _lighting571 != null:
+		_lighting571.update(self,day,overcast)
 
 
+var _lighting571: Script
 var _fog_strength := .004
 
 func _update_fog(day: float, elevation: float, cover: float) -> void:
@@ -315,6 +331,18 @@ func _update_fog(day: float, elevation: float, cover: float) -> void:
 
 
 func _process(_dt: float) -> void:
+	# The living HUD composes its interaction line in physics. Keep timed messages first.
+	if _living and _inventory and _living.until <= _living.clock:
+		var gold := "    %d gold    " % _inventory.gold
+		# Replace the generic ghost hint, but not F or a remapped interaction.
+		var ghost = _living.decor.ghost
+		if _living.label.text in ["", gold] or (ghost and ghost.visible):
+			var prompt := _build_preview.prompt
+			if prompt.is_empty(): prompt = _archery.prompt
+			if prompt.is_empty() and not _magic.prompt.is_empty(): prompt = "LMB   " + _magic.prompt
+			if prompt.is_empty() and _mine_progress > 0.0 and _mine_block_id in [Blocks.Id.COAL_ORE, Blocks.Id.IRON_ORE, Blocks.Id.GOLD_ORE, Blocks.Id.DIAMOND_ORE]:
+				prompt = Blocks.NAMES[_mine_block_id].capitalize()
+			if not prompt.is_empty(): _living.label.text = gold + prompt
 	if _weather:
 		_weather.forecast(_day+_time)
 	_tick_daylight(_dt)
@@ -342,7 +370,18 @@ func _dbg(m: String) -> void:
 		print(m)
 
 
+func _sync_render_scale() -> void:
+	preload('res://scripts/graphics_boot.gd').apply_scale(get_viewport())
+
 func _ready() -> void:
+	if get_viewport() == get_tree().root:
+		var view := get_viewport()
+		var original := view.scaling_3d_scale
+		_sync_render_scale()
+		view.size_changed.connect(_sync_render_scale)
+		tree_exiting.connect(func():
+			view.size_changed.disconnect(_sync_render_scale)
+			view.scaling_3d_scale = original, CONNECT_ONE_SHOT)
 	# M5a: WorkerThreadPool geometry building is enabled ONLY when a real
 	# rendering server backs ArrayMesh RIDs. The headless DUMMY server refuses
 	# mesh resource construction off the main thread (measured: 'Parameter m
@@ -434,6 +473,7 @@ func _ready() -> void:
 			sp = Vector3(128.5, float(tt) + 2.45, 128.5)
 		player = PLAYER_SCENE.instantiate()
 		player.external_drive = scripted_drive
+		player.touch_mode = show_hud and not scripted_drive and (OS.has_feature("android") or "--touch" in OS.get_cmdline_user_args())
 		player.block_at = get_block_world
 		player.position = sp
 		player.view_yaw = _m13f_yaw
@@ -446,6 +486,7 @@ func _ready() -> void:
 			# falling with the call in place). Legacy single-region mode
 			# builds its world synchronously: no hold needed.
 			player_held_by_stream = true
+			_resume_boat = _m13f_resumed
 		add_child(player)
 		if streaming and _thr_resolved and not scripted_drive and boot_patch_spawn_col:
 			# M5a phase-1 boot: the ONE 16x16 column under the player's feet
@@ -504,6 +545,16 @@ func _ready() -> void:
 			Mesher._materials()
 		_stream_tick(0.0)             # queue immediately + start first frame's work
 
+	if streaming and show_hud and make_player and not scripted_drive:
+		_living = preload("res://scripts/living_world.gd").new()
+		add_child(_living)
+		preload('res://scripts/mini_map.gd').attach(self)
+
+	if player and player.touch_mode:
+		var controls := preload("res://scripts/touch_controls.gd").new()
+		controls.name = "TouchControls"
+		add_child(controls)
+
 	var _win: Window = get_window()  # M6e-WIN-SENSOR: correlate resets with resize churn
 	print("M6E_WIN boot size=%s" % str(_win.size))
 	_win.size_changed.connect(func():
@@ -546,13 +597,21 @@ func _spawn_block_drop(cell: Vector3i, broken_id: int) -> void:
 	var item_id := int(d[0])
 	if item_id <= 0:
 		return
+	# Loose ore cannot be placed again to farm the copper byproduct.
+	if broken_id == Blocks.Id.IRON_ORE and (cell.x + cell.y - cell.z) % 3 == 0 and not _inventory.is_creative():
+		_spawn_mined_stack(cell, 307, 1, -.16)
+		_spawn_mined_stack(cell, 638, 1, .16)
+		return
+	_spawn_mined_stack(cell, item_id, int(d[1]), 0.0)
+
+func _spawn_mined_stack(cell: Vector3i, item_id: int, amount: int, offset_x: float) -> void:
 	var drop := ItemDrop.new()
 	add_child(drop)
 	# y+0.55: spawns just above the (now empty) cell center so the bob
 	# floor sits inside the former block's space, never buried in stone.
-	drop.setup(item_id, int(d[1]), Vector3(float(cell.x) + 0.5, float(cell.y) + 0.55, float(cell.z) + 0.5))
+	drop.setup(item_id, amount, Vector3(float(cell.x) + 0.5 + offset_x, float(cell.y) + 0.55, float(cell.z) + 0.5))
 	_drops.append(drop)
-	print("M10_DROP item=%d n=%d at (%d,%d,%d)" % [item_id, int(d[1]), cell.x, cell.y, cell.z])
+	print("M10_DROP item=%d n=%d at (%d,%d,%d)" % [item_id, amount, cell.x, cell.y, cell.z])
 
 
 # Sparse timers in the seed save. Only loaded regions advance.
@@ -570,7 +629,7 @@ func _cut_tree(p: Vector3i) -> void:
 	# Only a trunk with a crown supplies a sapling. Placed building logs
 	# cannot be repeatedly recycled into saplings.
 	var top := p.y
-	while top < 62 and top-p.y < 9 and get_block_world(p.x,top+1,p.z) == Blocks.Id.LOG:
+	while top < WorldGen.REGION_HEIGHT - 2 and top-p.y < 9 and get_block_world(p.x,top+1,p.z) == Blocks.Id.LOG:
 		top += 1
 	if get_block_world(p.x,top+1,p.z) != Blocks.Id.LEAF: return
 	var base := p
@@ -592,7 +651,7 @@ func _supported_leaf(p: Vector3i) -> bool:
 	for x in range(p.x-3,p.x+4):
 		for z in range(p.z-3,p.z+4):
 			if (p.x-x)**2 + (p.z-z)**2 > 10: continue
-			for y in range(p.y-1,mini(p.y+2,64)):
+			for y in range(p.y-1,mini(p.y+2,WorldGen.REGION_HEIGHT)):
 				var bottom := y
 				while bottom > 0 and get_block_world(x,bottom,z) == Blocks.Id.LOG:
 					bottom -= 1
@@ -653,6 +712,16 @@ func _tick_garden(dt: float) -> void:
 		_build_or_rebuild(col)
 
 
+func drop_surface(start: Vector3, direction: Vector3, reach: float) -> float:
+	var hit := raycast_voxel(start, direction, reach)
+	var distance: float = hit.get("dist", INF)
+	var ray := PhysicsRayQueryParameters3D.create(start, start + direction * reach)
+	ray.exclude = [player.get_rid()]
+	ray.hit_from_inside = true
+	var surface := player.get_world_3d().direct_space_state.intersect_ray(ray)
+	if not surface.is_empty(): distance = minf(distance, start.distance_to(surface.position))
+	return distance
+
 func _tick_drops(delta: float) -> void:
 	if _drops.is_empty() or _inventory == null or player == null:
 		return
@@ -668,7 +737,8 @@ func _tick_drops(delta: float) -> void:
 		# has a floor. raycast_voxel sees every loaded region (worlds_ref).
 		# No hit within 64 => open void => pass the no-sample sentinel (drop
 		# keeps falling via its own velocity but finds no rest plane; rare).
-		var hit := raycast_voxel(d.position, Vector3(0.0, -1.0, 0.0), 64.0)
+		var ground_distance := drop_surface(d.position, Vector3.DOWN, WorldGen.REGION_HEIGHT) if not d.record.is_empty() else INF
+		var hit := raycast_voxel(d.position, Vector3.DOWN, WorldGen.REGION_HEIGHT) if d.record.is_empty() else {}
 		# M13g (Mike 11-23: "not all broken blocks fall to the ground"): a ray
 		# miss used to pass the -1e9 no-sample sentinel, which item_drop reads
 		# as "headless probe => no gravity", so the drop HOVERED over any void
@@ -677,11 +747,13 @@ func _tick_drops(delta: float) -> void:
 		# drop falls clean through (recycled below). The -1e9 default stays
 		# reserved for the pinned 2-arg headless contract (inventory_test sec 8).
 		var gt: float = -1000.0
+		if is_finite(ground_distance): gt = d.position.y - ground_distance
 		if not hit.is_empty():
 			gt = float(int(hit["block"].y) + 1)
 		d.tick(delta, pp, gt)
 		if d.collected:
-			_inventory.add(d.item_id, d.count)
+			if _inventory.add(d.item_id, d.count) > 0:
+				preload("res://scripts/play_audio.gd").pickup(self)
 			_inventory.mark_dirty()
 			print("M10_PICKUP item=%d n=%d total=%d" % [d.item_id, d.count, _inventory.count_of(d.item_id)])
 			_drops.remove_at(i)
@@ -706,13 +778,24 @@ func _seed_save_dir() -> String:
 	return _save_base.path_join("seed_%d" % _cfg_seed)
 
 
+## Autosave, menu return and quit must all resume from the same checkpoint.
+func _save_player() -> void:
+	var pos: Variant = player.position if player != null else null
+	if player != null and is_instance_valid(_living):
+		pos = _living.horse_ride.resume_position(_living, player)
+	var rot: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
+	if not _inventory.save_to_disk("", pos, rot, _time, _day, _torch_save_list()):
+		return
+	# A player save may land between timed horse saves. LivingWorld clears
+	# its dirty flag before calling back to _inventory_save_if_dirty().
+	if is_instance_valid(_living) and _living.horse_ride.mounted and _living.mana_dirty:
+		_inventory.take_dirty()
+		_living.save()
+
+
 func _inventory_save_if_dirty() -> void:
 	if _inventory != null and _inventory.take_dirty():
-		# M13f: the transform rides along so a mid-session autosave also
-		# refreshes the resume position, not just the inventory.
-		var _tp: Variant = player.position if player != null else null
-		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr, _time, _day, _torch_save_list())
+		_save_player()
 		print("M10_INV_SAVE slots=%d" % _inventory.save_data()["slots"].size())
 
 
@@ -741,11 +824,8 @@ func _m9_tick(delta: float) -> void:
 		print("M10_INV_LOAD loaded=%s creative=%s dirt=%d path=%s" % [str(inv_loaded), str(_inventory.is_creative()), _inventory.count_of(Blocks.Id.DIRT), _inventory._path()])
 		if hud != null and hud.has_method("set_creative_state"):
 			hud.set_creative_state(_inventory.is_creative(), false)  # M13j: show loaded mode, no toast
-		# M13l: interactive-only test grant — put a torch in the hotbar + select it
-		# on load so the held torch + warm light show immediately (no key timing,
-		# no captured() gate). Gated on not scripted_drive so headless gates/pins
-		# never see the extra item. T still toggles it on/off in-game.
-		if not scripted_drive:
+		# Only seed a new inventory. Missing items may be in storage or on the ground.
+		if not scripted_drive and not inv_loaded:
 			var _tid := Items.find_entity("torch")  # M13l-G: torch is item 116 now
 			if _tid > 0 and _inventory.count_of(_tid) <= 0:
 				_inventory.add(_tid, 1)
@@ -771,16 +851,38 @@ func _m9_tick(delta: float) -> void:
 	# M9-polish 4: resync held EVERY tick (single source: _lmb_held AND
 	# captured()) so an ESC-lost-capture or focus loss can never leave the
 	# fist punching on its own in an uncaptured menu.
-	_swing.set_held(_lmb_held and player.captured())
+	var defending:bool=_living!=null and _living.guarding
+	var ranged := _archery.equipped(_inventory)
+	var active := _inventory.active_item() if _inventory else -1
+	var casting := _magic.handles(active)
+	if not player.captured() or player.inventory_open or defending or (ranged and _lmb_held):
+		_cancel_world_input()
+	elif _living and _press_item >= 0 and _press_item != active:
+		# A tap still owns its pending contact after button release.
+		if casting or _magic.handles(_press_item) or _press_item in _living.decor.IDS or active in _living.decor.IDS:
+			_cancel_world_input()
+	if not _swing.is_swinging():
+		_cancel_contact = false
+		if not _lmb_held: _press_item = -1
+	if _inventory: _swing.configure(active)
+	if _living and _inventory:
+		_archery.tick(self, delta)
+		_magic.tick(_living, delta)
+	if _arm_view: _arm_view.set_guarding(defending)
+	_swing.set_held(_lmb_held and player.captured() and not defending)
 	_swing.tick(delta)
 	var hspeed := Vector2(player.velocity.x, player.velocity.z).length()
 	if _arm_view != null:
-		_arm_view.tick_swing(delta, hspeed, _swing.is_swinging())
+		if _drink.bottle: _drink.advance(_living, delta)
+		if _drink.bottle and not _arm_view.drink_time: _arm_view.set_held_item(_drink.bottle)
+		_arm_view.drink_time = _drink.elapsed
+		_arm_view.tick_swing(delta, hspeed, _swing.is_swinging(), _swing)
 		# M13l: show the held torch (+ warm light) iff the selected item is a torch.
 		if _inventory != null and _arm_view.has_method("set_held_item"):
-			_arm_view.set_held_item(_inventory.selected_id())
+			_arm_view.set_held_item(_inventory.active_item())
+			_arm_view.set_draw(_archery.loaded, _archery.charge)
 	# 2) Hold-to-mine: accumulate while LMB is held and a block is aimed.
-	var held: bool = _lmb_held and player.captured()
+	var held: bool = _lmb_held and player.captured() and not player.inventory_open and not defending
 	# M10: creative = NO hold-timer; every physics frame with LMB held
 	# instantly breaks the aimed block (Minecraft creative feel, spec's
 	# G-toggle rule). Held-gate still requires captured() (M4 first-click
@@ -790,6 +892,26 @@ func _m9_tick(delta: float) -> void:
 	var ray: Dictionary = {}
 	if cam9 != null:
 		ray = raycast_voxel(cam9.global_position, -cam9.global_transform.basis.z, REACH, true, true)
+	_build_preview.update(self, cam9, ray)
+	if casting:
+		if _living and _swing.struck and not _cancel_contact and _press_item == active:
+			_magic.cast(_living, active)
+		return  # Refused casts are never melee strikes, dismantles or mining.
+	if held and _dismantle.finished:
+		return
+	if _living and not ranged and not defending and cam9 and player.captured() and not player.inventory_open and (held or _swing.struck):
+		var reach: float = ray.get("dist", REACH)
+		var piece_hit := _dismantle.aim(_living.decor, cam9, reach)
+		if _living.strike(cam9, piece_hit.get("dist", reach), _swing.struck and not _cancel_contact):
+			ray.clear()
+		elif held and piece_hit.has("key"):
+			if _mine_block_id != 0: _mine_cancel()
+			_dismantle.mine(_living, piece_hit, delta)
+			return
+		elif not piece_hit.is_empty():
+			ray.clear()  # Scene wall in front of the piece.
+	if _dismantle.progress > 0: _mine_cancel()
+	_dismantle.reset()
 	if creative and held and not ray.is_empty():
 		var cc: Vector3i = ray["block"]
 		var cid := get_block_world(cc.x, cc.y, cc.z)
@@ -838,17 +960,23 @@ func _m9_tick(delta: float) -> void:
 			_mine_t += delta
 			var tool_id := _inventory.selected_id() if _inventory != null else 0
 			var bt := TORCH_BREAK_TIME if torch_cell else Items.mining_seconds(block_id,tool_id)
+			if bt > 0 and _living and not torch_cell:
+				bt /= preload('res://scripts/skill_paths.gd').mining_rate(_living,tool_id,block_id)
+				# Pressure hardens the deep stone seams, not furniture or surface masonry.
+				if block_id in [Blocks.Id.STONE, Blocks.Id.COAL_ORE, Blocks.Id.IRON_ORE, Blocks.Id.GOLD_ORE, Blocks.Id.DIAMOND_ORE]:
+					bt *= 1.0 + .45 * clampf((56.0 - cell.y) / 52.0, 0.0, 1.0)
 			if bt > 0.0:
 				_mine_n = ray["normal"]
 				_mine_progress = minf(1.0, _mine_progress + delta / bt)
 				var new_stage := Blocks.crack_stage(_mine_progress, 1.0)
 				new_stage = clampi(new_stage, 0, 9)
-				if _swing.struck and _particles and not torch_cell and _mine_progress < .96:
-					_particles.burst(cell,_mine_n,block_id,4,true)
+				if _swing.struck and not torch_cell and _mine_progress < .96:
+					preload("res://scripts/play_audio.gd").emit(self, _mine_sound(block_id, false))
+					if _particles: _particles.burst(cell,_mine_n,block_id,4,true)
 				_crack_stage = new_stage
 				if _crack != null:
 					_crack.set_progress(_mine_progress)
-					_crack.visible = not torch_cell and not Blocks.is_plant(block_id)
+
 			# Completion: break the block when the timer crosses break_time.
 			if _mine_progress >= .999999 and bt > 0.0:
 				_break_mine(cell, block_id)
@@ -867,8 +995,10 @@ func _mine_retarget() -> void:
 	_mine_progress = 0.0
 	if _crack != null and _mine_cell != Vector3i(-999999, -999999, -999999):
 		_crack.set_crack_stage(0)
-		_crack.place_at(_mine_cell, _mine_n)
-		_crack.visible = true
+		if _torch_entities.has(_mine_cell):
+			_crack.cover(_torch_entities[_mine_cell].get_node("Handle"))
+		else:
+			_crack.place_at(_mine_cell, _mine_n, _mine_block_id)
 
 
 ## LMB released / no breakable block: clear timer + overlay (no break).
@@ -883,8 +1013,24 @@ func _mine_cancel() -> void:
 		_crack.visible = false
 
 
+func _mine_sound(id: int, broken: bool) -> String:
+	if id == Blocks.Id.GLASS: return "mining.glass" if broken else "mine.stone.contact"
+	if id in [Blocks.Id.LEAF,Blocks.Id.THATCH] or Blocks.is_plant(id): return "mining.rustle"
+	match Blocks.required_tool(id):
+		"pickaxe": return "mining.stone_break" if broken else "mine.stone.contact"
+		"axe": return "mining.log_break" if broken else "mining.log_hit"
+		"shovel": return "mining.sand"
+	# A swing through air is not a material impact.
+	return "mining.placement"
+
+
 ## A block's break_time was reached: break it + fire break particles.
 func _break_mine(cell: Vector3i, block_id: int) -> void:
+	if _living and _living.decor.supports(cell):
+		_mine_cancel()
+		_dismantle.finished = true
+		_living.say("Pick up the furniture first")
+		return
 	var n := _mine_n
 	# M13l-G: a torch is an ENTITY in an AIR cell (block_id 0, or the -1
 	# creative sentinel). Breaking it despawns the entity + drops the torch
@@ -897,6 +1043,7 @@ func _break_mine(cell: Vector3i, block_id: int) -> void:
 		# Actually break the block via the existing edit path.
 		# M9-FIX (orchestrator): edit_block's real signature is (x, y, z, id).
 		edit_block(cell.x, cell.y, cell.z, Blocks.Id.AIR)
+		preload("res://scripts/play_audio.gd").emit(self, _mine_sound(block_id, true))
 		# M11b UPROOT LAW (Mike 11-22: plants must not float): when a SOLID
 		# support breaks, a plant rooted directly above it breaks too —
 		# world-gen never stacks plants (scatter writes one per column top),
@@ -915,7 +1062,31 @@ func _break_mine(cell: Vector3i, block_id: int) -> void:
 	_mine_cancel()
 
 
+func _set_flow(pos: Vector3i, id: int) -> void:
+	var cell := Vector2i(pos.x >> 8, pos.z >> 8)
+	WorldGen.set_block(regions[cell], pos.x & 255, pos.y, pos.z & 255, id)
+	_rmeta[cell].dirty = true
+	_has_water = true
+	var wk := Vector2i(pos.x >> 4, pos.z >> 4)
+	_refresh_flow_column(wk)
+	for side: Vector2i in NBR_OFFS:
+		var other := Vector2i((pos.x + side.x) >> 4, (pos.z + side.y) >> 4)
+		if other != wk:
+			_refresh_flow_column(other)
+
+
+func _refresh_flow_column(wk: Vector2i) -> void:
+	if not regions.has(Vector2i(wk.x >> 4, wk.y >> 4)):
+		return
+	_col_stamp[wk] = int(_col_stamp.get(wk, 0)) + 1
+	if _cols.has(wk) and not _colq_set.has(wk):
+		_colq_set[wk] = true
+		_col_q.append({"k": wk, "d2": 0.0})
+
+
 func _physics_process(delta: float) -> void:
+	if streaming and not _quit_seen:
+		_flow.advance(self, delta)
 	# M9: first-person arm + hold-to-mine tick (interactive path only).
 	# Guarded: scripted/capture paths never spawn these, so this is a no-op
 	# there and their physics cadence is unchanged.
@@ -932,7 +1103,7 @@ func _physics_process(delta: float) -> void:
 			var _fp := ""
 			for _pg in _hot_pages:
 				for _o in range(0, 4096, 64):
-					_fp += "%02x" % _bl[_pg + _o]
+					_fp += "%02x" % _bl[(_pg << 12) + _o]
 			if _canary_fp == "":
 				_canary_fp = _fp
 			elif _fp != _canary_fp:
@@ -977,6 +1148,10 @@ func _ensure_feet_mounted() -> void:
 func _hold_tick() -> void:
 	if player == null:
 		return
+	if _home_target != Vector3i.ZERO:
+		if not preload("res://scripts/home_spawn.gd").finish_stream(_living): return
+		_ensure_feet_mounted()
+		return
 	if _hold_pinned:
 		var p: Vector3 = player.global_position
 		if p != _spawn_point_cached:
@@ -994,7 +1169,32 @@ func _hold_tick() -> void:
 	q.collision_mask = 1
 	q.exclude = [player.get_rid()]  # the capsule itself shares layer 1
 	var hit: Dictionary = get_world_3d().direct_space_state.intersect_ray(q)
-	if not hit.is_empty():
+	# LivingWorld cannot tick while held. A restored seat on clear, loaded
+	# water can support the player even when the bottom is out of range.
+	var seated := false
+	if _resume_boat:
+		var column := Vector2i(floori(feet.x) >> 4, floori(feet.z) >> 4)
+		if not regions.has(Vector2i(column.x >> 4, column.y >> 4)) or not _cols.has(column):
+			return
+		if _living:
+			seated = _living.rowboat.resume_seat(_living)
+			# Give a saved hull priority over swimming. A missing neighbor may
+			# still stream in; a blocked or malformed seat must not pin us forever.
+			var boat = _living.state.get("rowboat")
+			var retry := 300 if _living.rowboat.resume_pending else 0
+			if retry == 0 and not seated and hit.is_empty() and boat is Dictionary and not is_same(boat.get("aboard"), false):
+				retry = 60
+			if _boat_ground_wait < retry:
+				_boat_ground_wait += 1
+				return
+		if not seated and hit.is_empty():
+			# For a saved swimmer or fall the 3.5 m ray can't see the bottom.
+			# Verify loaded collision below, then resume at the saved height:
+			# normal buoyancy/gravity, not a teleport to the ray hit.
+			q.to = Vector3(feet.x, -1.0, feet.z)
+			hit = get_world_3d().direct_space_state.intersect_ray(q)
+	if seated or not hit.is_empty():
+		_resume_boat = false
 		player.velocity = Vector3.ZERO
 		player.set_physics_process(true)
 		player_held_by_stream = false
@@ -1044,8 +1244,18 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 	var lc := PackedColorArray()
 	var lu := PackedVector2Array()
 	var li := PackedInt32Array()
-	for cy in CHUNKS_Y:
-		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs)
+	# Plants sit one voxel above the stored heightmap. Skip empty sky chunks.
+	var layers := CHUNKS_Y
+	var heights: PackedByteArray = rdata.get("heightmap",PackedByteArray())
+	if heights.size() == 65536:
+		var highest := 0
+		for z in range(cz*16,cz*16+16):
+			for x in range(cx*16,cx*16+16):
+				highest = maxi(highest,heights[x+z*256])
+		layers = mini(layers,((highest+1)>>4)+1)
+	var column_flags := {}
+	for cy in layers:
+		var pa: Array = Mesher.build_chunk_arrays(rdata, cx, cy, cz, nbrs, column_flags)
 		var off := Vector3(cx * 16.0, cy * 16.0, cz * 16.0)
 		# Clean bucket split (t_5325e276): surface 0 -> opaque bucket,
 		# surface 1 -> water bucket, ALWAYS. Pre-fix (pre-M5a rule,
@@ -1142,7 +1352,7 @@ static func build_column_arrays(rdata: Dictionary, cx: int, cz: int,
 			lu.append_array(luu)
 			for k in lxx.size():
 				li.append(lxx[k] + lb)
-	return {"ov": ov, "on": on, "oc": oc, "ou": ou, "oi": oi,
+	return {"mineral": column_flags.has("mineral"), "ov": ov, "on": on, "oc": oc, "ou": ou, "oi": oi,
 		"wv": wv, "wn": wn, "wc": wc, "wu": wu, "wi": wi,
 		"lv": lv, "ln": ln, "lc": lc, "lu": lu, "li": li,
 		"pv": pv, "pn": pn, "pc": pc, "pu": pu, "pi": pi, "pvid": pvid}
@@ -1205,7 +1415,8 @@ static func commit_column_arrays(a: Dictionary,
 	if a["ov"].size() > 0:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
 			_arrays(a["ov"], a["on"], a["oc"], a["ou"], a["oi"]))
-		mesh.surface_set_material(0, _mat_opaque())
+		var base := _mat_opaque()
+		mesh.surface_set_material(0, TexturesPBR.terrain_material(base) if a.get("mineral", false) else base)
 	if has_water:
 		mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES,
 			_arrays(a["wv"], a["wn"], a["wc"], a["wu"], a["wi"]))
@@ -1355,7 +1566,7 @@ static func _mat_leaf() -> StandardMaterial3D:
 	if _lf == null:
 		_lf = StandardMaterial3D.new()
 		_lf.vertex_color_use_as_albedo = true
-		_lf.albedo_texture = TexturesPBR.foliage_tex() if _gfx_textures_on() else null
+		_lf.albedo_texture = TexturesPBR.cutout_tex() if _gfx_textures_on() else null
 		_lf.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
 		_lf.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
 		_lf.alpha_scissor_threshold = 0.5  # 4.7 API: bare float, no hint enum
@@ -1369,9 +1580,11 @@ static func _mat_leaf() -> StandardMaterial3D:
 
 
 static func _mat_water() -> ShaderMaterial:
-	if _wat == null:
+	var rays:bool = SettingsStore.current().get('graphics/ray_reflections',false)==true and RenderingServer.get_current_rendering_method()=='forward_plus'
+	if _wat == null or _wat.get_meta('rays',false)!=rays:
 		_wat = ShaderMaterial.new()
-		_wat.shader = preload("res://scripts/water.gdshader")
+		_wat.set_meta('rays',rays)
+		_wat.shader = load('res://scripts/water_rays.gdshader') if rays else preload("res://scripts/water.gdshader")
 		_wat.set_shader_parameter("ripples", _gfx_textures_on())
 	return _wat
 
@@ -1447,7 +1660,7 @@ static func _col_along_path(rdata: Dictionary, x: int, z: int, t_ref: int) -> bo
 ## non-solid but TARGETABLE (plants=true) for mine/place/aim paths only;
 ## movement + every legacy caller keep the solid-only law untouched.
 static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float,
-		plants: bool = false, torch_stop: bool = false) -> Dictionary:
+		plants: bool = false, torch_stop: bool = false, water_stop:bool=false) -> Dictionary:
 	if dir.length_squared() < 1e-12 or (worlds_ref.is_empty() and rd_static.is_empty()):
 		return {}
 	var d := dir.normalized()
@@ -1493,7 +1706,7 @@ static func raycast_voxel(from: Vector3, dir: Vector3, max_dist: float,
 		if t > max_dist:
 			return {}
 		var id := _sample_world(bx, by, bz)
-		if (id >= 0 and (Blocks.is_solid(id) or (plants and Blocks.is_plant(id)))) \
+		if (id >= 0 and (Blocks.is_solid(id) or (plants and Blocks.is_plant(id)) or (water_stop and id==Blocks.Id.WATER))) \
 				or (torch_stop and id >= 0 and torch_cells_ref.has(Vector3i(bx, by, bz))):
 			var nrm := Vector3i.ZERO
 			match axis:
@@ -1520,7 +1733,7 @@ static func set_ray_world(rdata: Dictionary) -> void:
 
 
 ## Block id at WORLD coords across loaded regions; -1 = unloaded cell or y
-## out of [0,64).
+## out of [0,256).
 static func _sample_world(x: int, y: int, z: int) -> int:
 	if not worlds_ref.is_empty():
 		var rd: Dictionary = worlds_ref.get(Vector2i(x >> 8, z >> 8), {})
@@ -1541,9 +1754,9 @@ static func apply_edit_static(rdata: Dictionary, x: int, y: int, z: int, id: int
 	WorldGen.set_block(rdata, x, y, z, id)
 	var blocks: PackedByteArray = rdata["blocks"]
 	var hm: PackedByteArray = rdata["heightmap"]
-	var colbase := (x << 6) + (z << 14)
+	var colbase := (x << 8) + (z << 16)
 	var top := 0
-	var yy := 63
+	var yy := 255
 	while yy > 0 and blocks[colbase + yy] == Blocks.Id.AIR:
 		yy -= 1
 	top = yy
@@ -1621,6 +1834,9 @@ func _register_region(cell: Vector2i, rdata: Dictionary, src: String) -> void:
 			str(cell), src, str(bool(m0["dirty"])), mounted, src])
 		return
 	regions[cell] = rdata
+	if src == "disk":
+		_flow.restore(region_file_path(cell.x, cell.y), cell, rdata)
+	_flow.region_ready(cell)
 	if streaming and not _has_water and _region_has_water(rdata):
 		# M5a: latch the shimmer from region DATA at registration. Column
 		# meshing moved off the main thread — the mount-time latch would
@@ -1672,6 +1888,22 @@ func _queue_region_cols(cell: Vector2i) -> void:
 			_ev(wk, "QREG")
 
 
+# Retain two extra chunk rings to avoid rebuilding on a short backtrack.
+func _trim_columns() -> void:
+	var outer := (mesh_radius_blocks+32.0)*(mesh_radius_blocks+32.0)
+	for wk in _cols.keys():
+		if _col_d2(wk)>outer:
+			_cols[wk].node.queue_free()
+			_cols.erase(wk)
+	var keep := []
+	for task in _col_q:
+		if _col_d2(task.k)>outer:
+			_colq_set.erase(task.k)
+		else:
+			keep.append(task)
+	_col_q = keep
+
+
 func _col_d2(wk: Vector2i) -> float:
 	var pc := _anchor_pos
 	var dx := wk.x * 16.0 + 8.0 - pc.x
@@ -1701,9 +1933,8 @@ func _queue_nbr_borders(cell: Vector2i) -> void:
 						wk = Vector2i(base.x + i, n.y * CHUNKS_SIDE + CHUNKS_SIDE - 1)  # n south edge
 					else:
 						wk = Vector2i(base.x + i, n.y * CHUNKS_SIDE)                     # n north edge
-			if not _cols.has(wk) and not _colq_set.has(wk):
+			if _cols.has(wk) and not _colq_set.has(wk):
 				_colq_set[wk] = true
-				(_rmeta[n]["cols"] as Array).append(wk)
 				_col_q.append({"k": wk, "d2": 0.0})  # seam corrections are urgent
 
 
@@ -1713,7 +1944,7 @@ func _cheb(a: Vector2i, b: Vector2i) -> int:
 
 func _flush_cell(cell: Vector2i) -> bool:
 	var p := RegionIO.region_path(_save_base, _cfg_seed, cell.x, cell.y)
-	if RegionIO.save_region(p, regions[cell]) == OK:
+	if _flow.save_region(p, cell, regions[cell]):
 		_rmeta[cell]["dirty"] = false
 		_flush_n += 1
 		return true
@@ -1723,6 +1954,12 @@ func _flush_cell(cell: Vector2i) -> bool:
 ## Flush every dirty region (interval timer, unload, and the M4 save-on-quit
 ## hook). Returns number of regions written.
 func flush_dirty() -> int:
+	if is_instance_valid(_living) and _living.mana_dirty:
+		_living.save()
+	return _flush_dirty_regions()
+
+
+func _flush_dirty_regions() -> int:
 	var n := 0
 	for cell in _rmeta:
 		if _rmeta[cell]["dirty"] and _flush_cell(cell):
@@ -1754,13 +1991,14 @@ func _unload_far() -> void:
 		# strip this region's queued tasks (any pending builds die with the data)
 		var kept: Array = []
 		for t in _col_q:
-			if (t["k"] as Vector2i).x >> 4 != (cell.x as int) * CHUNKS_SIDE \
-					or (t["k"] as Vector2i).y >> 4 != (cell.y as int) * CHUNKS_SIDE:
+			if (t["k"] as Vector2i).x >> 4 != (cell.x as int) \
+					or (t["k"] as Vector2i).y >> 4 != (cell.y as int):
 				kept.append(t)
 		_col_q = kept
 		m["node"].free()
 		# M13l: free this region's torch entities before the data goes.
 		_remove_torches_in_region(cell)
+		_flow.unload(cell)
 		regions.erase(cell)
 		_rmeta.erase(cell)
 		for n in nbr_cells:
@@ -1824,12 +2062,19 @@ func _stream_tick(delta: float) -> void:
 		_inventory_save_if_dirty()  # M10: JSON piggybacks this proven cadence
 	# anchor follow (region-granular; cheap per-tick math)
 	var pc := player.global_position if player != null else global_position
+	if _home_target != Vector3i.ZERO: pc = Vector3(_home_target)
 	_anchor_pos = pc
 	var cc := Vector2i(floori(pc.x) >> 8, floori(pc.z) >> 8)
-	if cc != _anchor:
+	var center := Vector2i(floori(pc.x)>>4,floori(pc.z)>>4)
+	var moved_region := cc != _anchor
+	if moved_region:
 		_anchor = cc
 		_queue_required()
 		_unload_far()
+	if moved_region or (mesh_radius_blocks > 0 and center != _mesh_center):
+		_mesh_center = center
+		if mesh_radius_blocks > 0:
+			_trim_columns()
 		for cell in regions:
 			_queue_region_cols(cell)  # picks up mesh_radius skips + re-scores below
 		_rescore_cols()
@@ -2066,9 +2311,16 @@ func _apply_col(e: Dictionary) -> void:
 	var cell: Vector2i = e["cell"]
 	if not regions.has(cell):
 		return  # region unloaded while building; the by-value refs die here
+	if mesh_radius_blocks>0 and _col_d2(wk)>pow(mesh_radius_blocks+32,2):
+		return
 	if int(e["stamp"]) != int(_col_stamp.get(wk, 0)):
 		_ev(wk, "DISCARD e=%d cur=%d" % [int(e["stamp"]), int(_col_stamp.get(wk, 0))])
-		return  # edited mid-build: the synchronous main rebuild already owns it
+		# Player edits mount immediately, but a flow wave only refreshes
+		# mounted columns. Retry a first mount caught in that race.
+		if not _cols.has(wk) and not _colq_set.has(wk):
+			_colq_set[wk] = true
+			_col_q.append({"k": wk, "d2": _col_d2(wk)})
+		return
 	if int(e.get("ec", 0)) != _edit_counter:
 		_ev(wk, "DISCARD_GBL e=%d cur=%d" % [int(e.get("ec", 0)), _edit_counter])
 		return  # M6e-GLOBAL-EDIT-LAW: edits during build life -> stale snapshot cannot paint untouched cols either
@@ -2347,10 +2599,14 @@ func edit_block(x: int, y: int, z: int, id: int) -> void:
 			return
 	var _pre := get_block_world(x, y, z)  # M6e-EDIT-TELL: what the data says at the exact target, pre/post write
 	if streaming and cell == Vector2i(0, 0):  # M6e-CANARY: track edited 4KB pages
-		_hot_pages[((y & 255) + ((z & 255) << 6) + ((x & 255) << 14)) >> 12] = true
+		_hot_pages[((y & 255) + ((x & 255) << 8) + ((z & 255) << 16)) >> 12] = true
 	print("M6E_EDIT pre x=%d y=%d z=%d id=%d pre=%d" % [x, y, z, id, _pre])
 	_edit_counter += 1  # M6e-GLOBAL-EDIT-LAW (see _apply_col)
 	var cols_local := apply_edit_static(rdata, x & 255, y, z & 255, id)
+	if _living and _living.decor.records.has(str(Vector3i(x, y + 1, z))):
+		preload("res://scripts/roof_gables.gd").sync(_living.decor)
+	if streaming:
+		_flow.edited(self, Vector3i(x, y, z), _pre, id)
 	# M10: EVERY break path (hold-mine, legacy instant, creative, harness
 	# dig) funnels through here = single source of truth for drop spawn.
 	# Interactive-only: _inventory null (gates) or drops-off => no entity,
@@ -2429,19 +2685,19 @@ func _make_torch_entity(pos: Vector3i) -> void:
 	var phase := float(pos.x)*.7 + float(pos.z)*1.3 + float(pos.y)*.37
 	var node := TorchModel.new(false, phase)
 	node.name = "Torch_%d_%d_%d" % [pos.x, pos.y, pos.z]
-	# orientation from neighbors (MC-style): solid below -> floor torch standing
-	# straight up; else a solid horizontal side -> wall torch tilted 45 deg out
-	# from that wall; else default upright.
-	var center := Vector3(pos.x + 0.5, pos.y, pos.z + 0.5)
-	node.position = center
+	node.transform = _torch_pose(pos)
+	node.animate(_torch_flicker_t, node.basis)
+	root.add_child(node)
+	_torch_entities[pos] = node
+
+
+func _torch_pose(pos: Vector3i) -> Transform3D:
+	var center := Vector3(pos) + Vector3(.5, 0, .5)
 	if not Blocks.is_solid(get_block_world(pos.x, pos.y - 1, pos.z)):
 		var n := _torch_wall_normal(pos)
 		if n != Vector3i.ZERO:
-			node.rotation = _torch_wall_rot(n)
-			node.position = center + Vector3(n) * .5 + Vector3.UP * .12
-			node.animate(_torch_flicker_t, node.basis)
-	root.add_child(node)
-	_torch_entities[pos] = node
+			return Transform3D(Basis.from_euler(_torch_wall_rot(n)), center + Vector3(n) * .5 + Vector3.UP * .12)
+	return Transform3D(Basis.IDENTITY, center)
 
 
 func _torch_wall_normal(pos: Vector3i) -> Vector3i:
@@ -2585,15 +2841,15 @@ func _migrate_torch_voxels(cell: Vector2i, rdata: Dictionary) -> int:
 	var n := 0
 	var i := blocks.find(LEGACY_TORCH_BYTE)
 	while i >= 0:
-		var y := i & 63
-		var lx := (i >> 6) & 255
-		var lz := (i >> 14) & 255
+		var y := i & 255
+		var lx := (i >> 8) & 255
+		var lz := (i >> 16) & 255
 		blocks[i] = Blocks.Id.AIR
 		if not hm.is_empty():
 			# keep the column heightmap honest after clearing the voxel
-			var colbase := (lx << 6) + (lz << 14)
+			var colbase := (lx << 8) + (lz << 16)
 			var top := 0
-			for yy in range(63, 0, -1):
+			for yy in range(255, 0, -1):
 				if blocks[colbase + yy] != Blocks.Id.AIR:
 					top = yy
 					break
@@ -2655,6 +2911,12 @@ func _build_environment() -> void:
 	moon.shadow_enabled = false
 	add_child(moon)
 	_moon = moon
+	var graphics := SettingsStore.current()
+	var enhanced:bool = graphics.get('graphics/enhanced_lighting',false) == true
+	var shafts:bool = graphics.get('graphics/shafts',false) == true
+	if enhanced or shafts:
+		_lighting571 = load('res://scripts/lighting571.gd')
+		_lighting571.setup(self,enhanced,shafts)
 	# scripted/headless => freeze the cycle for bit-stable capture pixels
 	if scripted_drive or DisplayServer.get_name() == "headless":
 		_cycle_on = false
@@ -2662,6 +2924,48 @@ func _build_environment() -> void:
 
 
 # ---- interactive controls (M2 gate 3 keyboard bindings, now world-aware) ---
+
+func _cancel_world_input() -> void:
+	_drink.cancel()
+	_archery.cancel()
+	_press_item = -1
+	_lmb_held = false
+	_rmb_held = false
+	_mine_cancel()
+	_dismantle.reset()
+	_swing.set_held(false)
+	_cancel_contact = _swing.is_swinging()
+	_build_preview.clear(self)
+
+
+func _cancel_weapon_input() -> void:
+	_drink.cancel()
+	# Catch even a swap away and back between two physics steps.
+	if _magic.handles(_press_item):
+		_cancel_world_input()
+	else:
+		_archery.cancel()
+
+
+func _rotate_preview() -> bool:
+	if not _living or not _inventory or _inventory.selected_id() not in _living.decor.IDS:
+		return false
+	var cam := player.get_node("Camera3D") as Camera3D
+	var ray := raycast_voxel(cam.global_position, -cam.global_basis.z, REACH, true, true)
+	_build_preview.update(self, cam, ray)
+	if not _build_preview.rotatable: return false
+	_living.decor.turns = (_living.decor.turns + 1) % 4
+	_build_preview.update(self, cam, ray)
+	return true
+
+
+# Contextual R must precede LivingWorld's unhandled Eat key, but not GUI input.
+func _shortcut_input(event: InputEvent) -> void:
+	if scripted_drive or not player or not _living or not _archery.equipped(_inventory): return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == Bindings.key("eat"):
+		_archery.nock(self)
+		get_viewport().set_input_as_handled()
+
 
 func _unhandled_input(event: InputEvent) -> void:
 	if scripted_drive or player == null:
@@ -2673,6 +2977,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	## my guard self-eating E via the HUD's _input stamp (11-21 00:41:
 	## first run with NO guard = panel opens/closes first try, ledger
 	## exact). Engine input cadence on this build is sound.
+	if event is InputEventMouseButton and _living and _archery.button(self, event):
+		get_viewport().set_input_as_handled()
+		return
 	if event is InputEventMouseButton and event.pressed:
 		# M4: clicks only edit while the mouse is captured — the first
 		# click after ESC-release re-arms capture (player.gd) and must not
@@ -2680,18 +2987,22 @@ func _unhandled_input(event: InputEvent) -> void:
 		# authoritative (headless dummy server never reports engine CAPTURED).
 		# M6e-TRACE: fires on EVERY click, both capture states (MUST stay unconditional)
 		print("M6E_CLICK btn=%d captured=%s engine_cap=%s" % [event.button_index, str(player.captured()), str(Input.mouse_mode == Input.MOUSE_MODE_CAPTURED)])
-		# M9-FIX v3 (orchestrator 11-20): feed real mouse state to _m9_tick.
-		# player.captured() is the INTENT flag: false after ESC until the
-		# first click re-arms it (player.gd) — so gating held-flags on it IS
-		# the M4 first-click law (re-arm click never arms held-mining).
-		if player.captured():
-			if event.button_index == MOUSE_BUTTON_LEFT:
-				_lmb_held = true
-				_swing.set_held(true)
-			elif event.button_index == MOUSE_BUTTON_RIGHT:
-				_rmb_held = true
-		if not player.captured():
-			return
+		if not player.captured() or player.inventory_open: return
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if _living and _living.guarding: return
+			if not event.shift_pressed and _rotate_preview():
+				get_viewport().set_input_as_handled()
+				return
+			_press_item = _inventory.active_item() if _inventory else -1
+			_lmb_held = true
+			_swing.set_held(true)
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			if _living and _living.guarding: return
+			if event.canceled: return
+			if _living and _inventory and not _living.gear_action(player.global_position-Vector3.UP*.85,true).is_empty():
+				get_viewport().set_input_as_handled()
+				return
+			_rmb_held = true
 		# ---- M10 (solo-run forensics 11-20 22:11): wheel + hotbar keys +
 		# creative toggle act on PRESS (Minecraft idiom). They were dead
 		# code under the release branch's elif: that chain only evaluates
@@ -2710,9 +3021,11 @@ func _unhandled_input(event: InputEvent) -> void:
 			# InputEventKey branch after the release chain.
 			if event.button_index == MOUSE_BUTTON_WHEEL_UP:
 				_inventory.cycle_slot(-1)
+				_cancel_weapon_input()
 				get_viewport().set_input_as_handled()
 			elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN:
 				_inventory.cycle_slot(1)
+				_cancel_weapon_input()
 				get_viewport().set_input_as_handled()
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			# Swing fires HERE on REAL LMB press only (proven by the same
@@ -2724,7 +3037,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			# ADJACENT ZERO (NONE == 0), so an unguarded key fired the swing
 			# and (via later elif chains assuming MOUSE events) double-ran
 			# toggles: press swings, release toggles. Gate on the button.
+			if _living and _living.guarding: return
+			if _inventory: _swing.configure(_inventory.active_item())
 			_swing.begin_swing()
+			if _magic.handles(_press_item):
+				get_viewport().set_input_as_handled()
+				return
 			# M8-HOOK: sfx swing-whoosh
 			# If the aimed voxel has a break_time, _m9_tick owns the break
 			# (timer+crack+particles). Non-breakable targets (air/bedrock-
@@ -2744,6 +3062,8 @@ func _unhandled_input(event: InputEvent) -> void:
 				# both the click-instant path and the hold-timer path.
 				if bt9 > 0.0 or c9.y == 0:
 					skip_instant = true
+				elif _living:
+					skip_instant = not _dismantle.aim(_living.decor, cam9, m9ray.dist).is_empty()
 			if not skip_instant:
 				_apply_ray_edit(Blocks.Id.AIR)
 			# M10 creative instant-break: NO break here — the press above
@@ -2775,7 +3095,10 @@ func _unhandled_input(event: InputEvent) -> void:
 		# button for pressed events — ignoring this left _lmb_held stuck on
 		# forever, turning every later aim() into a look-drag.
 		if event.button_index == MOUSE_BUTTON_LEFT or (event.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			if not _swing.is_swinging(): _press_item = -1
 			_lmb_held = false
+			_mine_cancel()
+			_dismantle.reset()
 			_swing.set_held(false)
 		elif event.button_index == MOUSE_BUTTON_RIGHT or (event.button_mask & MOUSE_BUTTON_MASK_RIGHT):
 			_rmb_held = false
@@ -2793,9 +3116,13 @@ func _unhandled_input(event: InputEvent) -> void:
 		and _inventory != null and player.captured()
 	):
 		if event.keycode >= KEY_1 and event.keycode <= KEY_9:
+			if event.keycode - KEY_1 != _inventory.selected_index(): _cancel_weapon_input()
 			_inventory.select_slot(event.keycode - KEY_1)
 			get_viewport().set_input_as_handled()
+		elif event.keycode == Bindings.key("rotate") and _rotate_preview():
+			get_viewport().set_input_as_handled()
 		elif event.keycode == Bindings.key("creative"):
+			_cancel_weapon_input()
 			_inventory.set_creative(not _inventory.is_creative())
 			print("WR M10_CREATIVE now=%s" % str(_inventory.is_creative()))
 			if hud != null and hud.has_method("set_creative_state"):
@@ -2803,6 +3130,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_inventory.mark_dirty()
 			get_viewport().set_input_as_handled()
 		elif event.keycode == Bindings.key("torch"):
+			_cancel_weapon_input()
 			# M13l-G: the torch is a non-block ITEM now (was Blocks.Id.TORCH).
 			# Test-grant one. Already holding one -> T selects an empty slot
 			# to hide it (item kept); otherwise add a torch + select it. Toggles
@@ -2830,13 +3158,33 @@ func _eye_pos() -> Vector3:
 	return Vector3.ZERO  # no player node
 
 
+func _build_cell(id: int, block: Vector3i, normal: Vector3i) -> Vector3i:
+	if id == Blocks.Id.SAPLING and get_block_world(block.x, block.y, block.z) == Blocks.Id.GRASS_TUFT:
+		return block
+	return block + normal
+
+
+# Shared by the preview and the fresh ray on right-click. No inventory or world writes.
+func _can_build_cell(id: int, cell: Vector3i) -> bool:
+	if cell.y <= 0 or cell.y >= CHUNKS_Y * 16 or _torch_cells.has(cell): return false
+	if _living and _living.decor.occupied(cell): return false
+	var target := get_block_world(cell.x, cell.y, cell.z)
+	if Items.place_entity(id) == "torch":
+		return target == Blocks.Id.AIR and _torch_supported(cell)
+	if id <= 0 or id >= Blocks.COUNT or _intersects_player(cell): return false
+	if id == Blocks.Id.SAPLING:
+		return target in [Blocks.Id.AIR, Blocks.Id.GRASS_TUFT] and _soil(cell)
+	return target == Blocks.Id.AIR or (target == Blocks.Id.WATER and Blocks.is_solid(id))
+
+
 func _apply_ray_edit(new_id: int) -> void:
 	var cam := player.get_node("Camera3D") as Camera3D
 	if cam == null:
 		return
 	if not streaming:
 		set_ray_world(rd)  # legacy single-region sampling (worlds_ref stays empty)
-	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH, true, true)
+	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH, true, true, new_id in preload('res://scripts/furnishings.gd').FLOATS)
+	hit = preload("res://scripts/roof_edge.gd").aim(self, cam, new_id, hit)
 	if hit.is_empty():
 		print("M6E_CLICK RAY_MISS dist=%.1f origin=%s" % [REACH, str(cam.global_position)])
 		return
@@ -2848,56 +3196,32 @@ func _apply_ray_edit(new_id: int) -> void:
 		if _try_break_torch(b):
 			print("WR M13LG_BREAK torch=(%d,%d,%d)" % [b.x, b.y, b.z])
 			return
+		if _living and _living.decor.supports(b): return
 		edit_block(b.x, b.y, b.z, Blocks.Id.AIR)
 	else:
 		var n: Vector3i = hit["normal"]
-		var t := b + n
-		# Plant directly in a tuft rather than trying to stack above it.
-		if new_id == Blocks.Id.SAPLING and get_block_world(b.x,b.y,b.z) == Blocks.Id.GRASS_TUFT:
-			t = b
-		# M13l-G: "placeable" items (torch, props.place.entity) spawn an
-		# ENTITY, never a voxel. Walkable: the player-capsule check that
-		# governs blocks does not apply; support + occupancy do.
-		var ent := Items.place_entity(new_id)
-		if ent != "":
-			if ent != "torch":
-				print("M13LG_PLACE denied unknown_entity=%s id=%d" % [ent, new_id])
-				return
-			if get_block_world(t.x, t.y, t.z) != Blocks.Id.AIR:
-				print("M6E_CLICK PLACE_BLOCKED occupied t=%s" % str(t))
-				return
-			if _torch_cells.has(t):
-				print("M13LG_PLACE blocked torch_exists t=%s" % str(t))
-				return
-			if not _torch_supported(t):
-				print("M13LG_PLACE blocked no_support t=%s" % str(t))
-				return
-			# Consume BEFORE spawning (creative consume = no-op true, pinned).
+		if _inventory and _build_preview.actor_in_front(self, cam, hit.dist): return
+		var t := _build_cell(new_id, b, n)
+		if _living and new_id in _living.decor.IDS:
+			if _living.decor.place(new_id,t,hit.get("roof_look", -cam.global_basis.z),player.global_position-Vector3.UP*.85,n):
+				preload("res://scripts/play_audio.gd").emit(self, "mining.placement")
+				_living.save()
+			else: _living.say("Choose a clear, supported space")
+			return
+		if not _can_build_cell(new_id, t): return
+		if Items.place_entity(new_id) == "torch":
 			if _inventory != null and not _inventory.consume_place(new_id):
 				print("M10_PLACE denied id=%d (no item)" % new_id)
 				return
 			_place_torch(t)
+			preload("res://scripts/play_audio.gd").emit(self, "mining.placement")
 			print("M13LG_PLACE ok torch=(%d,%d,%d) item=%d left=%d" % [
 				t.x, t.y, t.z, new_id, _inventory.count_of(new_id) if _inventory != null else -1])
 			return
-		var target := get_block_world(t.x,t.y,t.z)
-		if target != Blocks.Id.AIR and not (new_id == Blocks.Id.SAPLING and target == Blocks.Id.GRASS_TUFT):
-			print("M6E_CLICK PLACE_BLOCKED occupied t=%s" % str(t))
-			return
-		if _intersects_player(t):
-			print("M6E_CLICK PLACE_BLOCKED capsule t=%s" % str(t))
-			return
-		# M10 GATE (root-cause fix, not undo-band-aid): only world blocks
-		# may hit edit_block — invalid ids (empty hand=0, creative sentinel
-		# -999) never enter the voxel grid (M10 hotfix 11-21: sapling=8 is a
-		# real block now, COUNT=9, so it passes this gate and places), and
-		# the pre-place check also means a denied place can never spawn the
-		# undo's ghost drop entity.
-		if _inventory != null and (new_id <= 0 or new_id >= Blocks.COUNT):
-			print("M10_PLACE denied id=%d (item-only / empty hand)" % new_id)
-			return
-		if new_id == Blocks.Id.SAPLING and (not _soil(t) or _torch_cells.has(t)): return
+		var target := get_block_world(t.x, t.y, t.z)
+		var prior_flow: int = _flow.levels.get(t, -1)
 		edit_block(t.x, t.y, t.z, new_id)
+		if get_block_world(t.x, t.y, t.z) != new_id: return
 		# M10: consume AFTER the edit lands (blocked paths never consume).
 		# Creative consume_place = always-true, no decrement (pinned rule).
 		if _inventory != null:
@@ -2908,8 +3232,13 @@ func _apply_ray_edit(new_id: int) -> void:
 				# Defensive: pre-gate above makes this unreachable (pid came
 				# from selected slot). Undo the place so the world and the
 				# items never disagree — and note the ghost-drop caveat.
-				edit_block(t.x, t.y, t.z, Blocks.Id.AIR)
+				edit_block(t.x, t.y, t.z, target)
+				if prior_flow >= 0:
+					_flow.levels[t] = prior_flow
 				print("M10_PLACE denied id=%d (consume race)" % new_id)
+				return
+		if get_block_world(t.x, t.y, t.z) == new_id:
+			preload("res://scripts/play_audio.gd").emit(self, "mining.placement")
 
 
 ## Don't place a block inside the player capsule (r 0.3, h 1.7, eyes +0.75).
@@ -3016,15 +3345,9 @@ func region_file_path(rx: int, rz: int) -> String:
 ## on every normal quit. NOTIFICATION_PREDELETE stays as the last-resort
 ## backstop for get_tree().quit() paths (headless gates, script quits).
 func save_and_quit() -> int:
-	# M10: player_save.json rides the same quit-to-save promise as the
-	# GDR1 regions (WM_CLOSE / PREDELETE backstops call through here).
+	# PREDELETE only backs up dirty regions, never the player transform.
 	if _inventory != null:
-		# M13f: capture the resume position on EVERY save-and-flush path
-		# (ESC-to-menu AND quit/WM_CLOSE/PREDELETE), so the player lands
-		# where they left off regardless of how they left the world.
-		var _tp: Variant = player.position if player != null else null
-		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr, _time, _day, _torch_save_list())
+		_save_player()
 	var n := flush_dirty()
 	get_tree().quit()
 	return n
@@ -3052,12 +3375,7 @@ func _do_menu_return() -> void:
 	# M10: player_save.json joins the quit-to-save promise (the GDR1
 	# region flush below is untouched — separate file, separate format).
 	if _inventory != null:
-		# M13f: capture the resume position on EVERY save-and-flush path
-		# (ESC-to-menu AND quit/WM_CLOSE/PREDELETE), so the player lands
-		# where they left off regardless of how they left the world.
-		var _tp: Variant = player.position if player != null else null
-		var _tr: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
-		_inventory.save_to_disk("", _tp, _tr, _time, _day, _torch_save_list())
+		_save_player()
 	var n := flush_dirty()
 	var st := stream_stats()
 	print("MENU_RETURN_FLUSH flushes=%d seed=%d dirty_left=%d regions=%d" % [
@@ -3080,6 +3398,8 @@ func _apply_m6_settings() -> void:
 	Lighting.cave_floor = 0.30 * (1.0 - clampf(cd, 0.0, 1.0))
 	_sync_gfx_materials()  # only acts if shared mats exist AND disagree with settings
 	if not SettingsStore.file_loaded():
+		if streaming and not scripted_drive and mesh_radius_blocks == 0.0:
+			mesh_radius_blocks = float(SettingsStore.current()["player/view_distance_blocks"])
 		return
 	var s := SettingsStore.current()
 	var vd := float(s.get("player/view_distance_blocks", 0.0))
@@ -3108,7 +3428,7 @@ static func _sync_gfx_materials() -> void:
 	if _wat != null:
 		_wat.set_shader_parameter("ripples", want != null)
 	if _lf != null:
-		_lf.albedo_texture = TexturesPBR.foliage_tex() if want else null
+		_lf.albedo_texture = TexturesPBR.cutout_tex() if want else null
 	if _plt != null:
 		_plt.set_shader_parameter("textured", _gfx_textures_on())
 
@@ -3129,14 +3449,22 @@ static func _flat_sky() -> Sky:
 
 
 func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT or what == NOTIFICATION_APPLICATION_FOCUS_OUT:
+		_cancel_world_input()
 
 	if not streaming:
 		return
 	if what == NOTIFICATION_WM_CLOSE_REQUEST:
-		flush_dirty()  # M4: user closed the window -> save before teardown
+		# LivingWorld.save() can also write the player via dirty inventory.
+		# Until the seed and spawn are ready, only flush region edits.
+		if not _inv_loaded or player_held_by_stream or not is_instance_valid(player) or not is_instance_valid(_inventory):
+			_flush_dirty_regions()
+			return
+		_save_player()  # Movement alone doesn't dirty inventory.
+		flush_dirty()
 	elif what == NOTIFICATION_PREDELETE:
 		_dbg("NOTIF_PRE t=%d gen=%d col=%d" % [_st_n, _gen_inflight.size(), _col_inflight.size()])
-		flush_dirty()  # best-effort backstop (writes once, dirty flags clear)
+		_flush_dirty_regions()  # no player or living writes during teardown
 		_dbg("NOTIF_FLUSHED t=%d" % _st_n)
 		_join_inflight()
 		_dbg("NOTIF_JOINED t=%d" % _st_n)  # M5a: bound Callables keep this instance alive for

@@ -1,0 +1,10 @@
+{
+ "recipe": "bloomery",
+ "station": "hand",
+ "output": {"id": 637, "label": "Bloomery", "count": 1},
+ "inputs": [
+  {"id": 3, "label": "stone", "count": 8},
+  {"id": 15, "label": "planks", "count": 4},
+  {"id": 301, "label": "Charcoal", "count": 2}
+ ]
+}

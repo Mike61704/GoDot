@@ -1,0 +1,8 @@
+{
+  "id": 504,
+  "name": "Crafting Table",
+  "category": "building",
+  "icon": "res://assets/icons/crafting_table.png",
+  "stack": 64,
+  "props": {}
+}

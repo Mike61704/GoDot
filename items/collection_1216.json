@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1216.png",
+  "id": 1216,
+  "name": "Dressed Stone Pillar",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

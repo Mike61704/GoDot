@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1185.png",
+  "id": 1185,
+  "name": "Siege Ballista",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

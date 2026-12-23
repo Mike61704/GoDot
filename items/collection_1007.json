@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1007.png",
+  "id": 1007,
+  "name": "Marsh Iris",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_899.png",
+  "id": 899,
+  "name": "Stepped Gable End",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

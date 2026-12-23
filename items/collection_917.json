@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_917.png",
+  "id": 917,
+  "name": "Berry Tart Stand",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

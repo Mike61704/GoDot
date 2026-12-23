@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1081.png",
+  "id": 1081,
+  "name": "Winnowing Sieve",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

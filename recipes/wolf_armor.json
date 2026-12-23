@@ -1,0 +1,9 @@
+{
+  "recipe": "wolf_armor",
+  "station": "hand",
+  "output": {"id": 644, "label": "Wolf Armor", "count": 1},
+  "inputs": [
+    {"id": 311, "label": "Leather", "count": 3},
+    {"id": 302, "label": "Iron Ingot", "count": 2}
+  ]
+}

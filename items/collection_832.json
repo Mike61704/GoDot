@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_832.png",
+  "id": 832,
+  "name": "Cedar Shake Ridge",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "id": 615,
+  "name": "Coin Chest",
+  "category": "village",
+  "stack": 64,
+  "icon": "res://assets/icons/coin_chest.png",
+  "props": {
+    "display_mesh": true
+  }
+}

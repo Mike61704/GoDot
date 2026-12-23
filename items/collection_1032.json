@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1032.png",
+  "id": 1032,
+  "name": "Redwood",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

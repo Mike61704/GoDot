@@ -1,0 +1,8 @@
+{
+  "id": 530,
+  "name": "Iron Brazier",
+  "category": "fitting",
+  "icon": "res://assets/icons/iron_brazier.png",
+  "stack": 64,
+  "props": {}
+}

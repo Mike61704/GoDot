@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1271.png",
+  "id": 1271,
+  "name": "Smooth Stone Lower Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

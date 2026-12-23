@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_920.png",
+  "id": 920,
+  "name": "Taproom Counter",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

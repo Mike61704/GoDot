@@ -1,0 +1,10 @@
+{
+  "id": 623,
+  "name": "Stable Bay",
+  "category": "village",
+  "stack": 64,
+  "icon": "res://assets/icons/stable_bay.png",
+  "props": {
+    "display_mesh": true
+  }
+}

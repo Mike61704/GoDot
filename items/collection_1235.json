@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1235.png",
+  "id": 1235,
+  "name": "Stone Brick Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,8 @@
+{
+  "id": 531,
+  "name": "Alchemy Stand",
+  "category": "fitting",
+  "icon": "res://assets/icons/alchemy_stand.png",
+  "stack": 64,
+  "props": {}
+}

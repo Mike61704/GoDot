@@ -1,0 +1,10 @@
+{
+  "id": 599,
+  "name": "Tile Roof",
+  "category": "castle",
+  "stack": 64,
+  "icon": "res://assets/icons/tile_roof.png",
+  "props": {
+    "display_mesh": true
+  }
+}

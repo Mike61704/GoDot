@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_869.png",
+  "id": 869,
+  "name": "Sapphire Lancet",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

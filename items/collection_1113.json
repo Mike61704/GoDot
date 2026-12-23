@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1113.png",
+  "id": 1113,
+  "name": "Crescent Shrine",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

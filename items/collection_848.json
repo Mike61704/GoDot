@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_848.png",
+  "id": 848,
+  "name": "Crown Post Panel",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

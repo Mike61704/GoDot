@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_846.png",
+  "id": 846,
+  "name": "Close Stud Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

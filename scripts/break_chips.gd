@@ -20,6 +20,10 @@ func _init() -> void:
 func burst(cell: Vector3i, normal: Vector3i, id: int, count: int, impact := false) -> void:
 	var n := Vector3(normal)
 	var center := Vector3(cell) + Vector3.ONE*.5 + n*(.53 if impact else .34)
+	burst_at(center, n, id, count, impact)
+
+
+func burst_at(center: Vector3, n: Vector3, id: int, count: int, impact := false) -> void:
 	for i in count:
 		var index := _next
 		_next = (_next+1)%LIMIT

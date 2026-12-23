@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_992.png",
+  "id": 992,
+  "name": "Votive Candle Steps",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

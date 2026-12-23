@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1066.png",
+  "id": 1066,
+  "name": "Striped Melon Vine",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

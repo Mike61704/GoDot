@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_878.png",
+  "id": 878,
+  "name": "Hammerbeam Truss",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

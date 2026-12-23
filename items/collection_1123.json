@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1123.png",
+  "id": 1123,
+  "name": "Buried Titan Head",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

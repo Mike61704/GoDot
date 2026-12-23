@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_961.png",
+  "id": 961,
+  "name": "Tailor Dress Form",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

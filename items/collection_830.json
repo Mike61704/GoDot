@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_830.png",
+  "id": 830,
+  "name": "Cedar Shake Hip",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

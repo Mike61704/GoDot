@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1248.png",
+  "id": 1248,
+  "name": "Sandstone Roof Slope",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

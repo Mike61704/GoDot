@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_925.png",
+  "id": 925,
+  "name": "Dice Cup and Stakes",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_923.png",
+  "id": 923,
+  "name": "Tankard Round",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

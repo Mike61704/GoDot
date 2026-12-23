@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_938.png",
+  "id": 938,
+  "name": "Pickled Egg Jar",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

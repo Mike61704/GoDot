@@ -56,6 +56,18 @@ func _initialize() -> void:
 		p._warp_pending = true
 		p._look_by(p._pointer_step(Vector2(0,360),size))
 	ok = ok and p.view_yaw == yaw
+	p._software_look = false
+	p._ignore_until_frame = 0
+	motion.screen_relative = Vector2(1500,0)
+	motion.relative = motion.screen_relative
+	for i in 8:
+		p._unhandled_input(motion)
+	ok = ok and is_equal_approx(p.view_yaw,yaw-30.0)
+	p._warp_pending = true
+	p._pointer_last = Vector2(1279,360)
+	for i in 15:
+		ok = ok and p._pointer_step(p._pointer_last,size) == Vector2.ZERO
+	ok = ok and not p._warp_pending
 	p.free()
 	print("LOOK_OK native=15rad remote=20rad stationary_edges=ok resize=ok" if ok else "LOOK_FAIL")
 	quit(0 if ok else 1)

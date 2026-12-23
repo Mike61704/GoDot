@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1053.png",
+  "id": 1053,
+  "name": "Sulfur Vent",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

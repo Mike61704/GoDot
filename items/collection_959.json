@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_959.png",
+  "id": 959,
+  "name": "Folding Privacy Screen",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

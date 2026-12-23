@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_975.png",
+  "id": 975,
+  "name": "Poultry Market Rail",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

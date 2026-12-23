@@ -1,0 +1,10 @@
+{
+  "id": 604,
+  "name": "Castle Steps",
+  "category": "castle",
+  "stack": 64,
+  "icon": "res://assets/icons/castle_steps.png",
+  "props": {
+    "display_mesh": true
+  }
+}

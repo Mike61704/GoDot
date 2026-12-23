@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_891.png",
+  "id": 891,
+  "name": "Woven Hurdle",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

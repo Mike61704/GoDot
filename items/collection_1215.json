@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1215.png",
+  "id": 1215,
+  "name": "Dressed Stone Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

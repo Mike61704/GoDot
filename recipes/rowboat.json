@@ -1,0 +1,9 @@
+{
+  "recipe": "rowboat",
+  "station": "hand",
+  "output": {"id": 643, "label": "Rowboat", "count": 1},
+  "inputs": [
+    {"id": 15, "label": "planks", "count": 6},
+    {"id": 100, "label": "Stick", "count": 2}
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_984.png",
+  "id": 984,
+  "name": "Hourglass Cage",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

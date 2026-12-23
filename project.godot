@@ -4,17 +4,27 @@ config_version=5
 [application]
 
 config/name="VoxelCraft"
+config/icon="res://assets/icons/iron_pickaxe.png"
 run/main_scene="res://scenes/menu.tscn"
 config/features=PackedStringArray("4.7")
+
+[autoload]
+
+GraphicsBoot="*res://scripts/graphics_boot.gd"
 
 [rendering]
 
 renderer/rendering_method="forward_plus"
+renderer/rendering_method.android="mobile"
+rendering_device/driver.vc_surface="d3d12"
+rendering_device/driver.android="vulkan"
+textures/vram_compression/import_etc2_astc=true
 
 [display]
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
+window/handheld/orientation=6
 
 [input]
 

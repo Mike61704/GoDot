@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_813.png",
+  "id": 813,
+  "name": "Ironbound Walnut Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

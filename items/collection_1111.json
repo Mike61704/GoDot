@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1111.png",
+  "id": 1111,
+  "name": "Tidal Offering Pool",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

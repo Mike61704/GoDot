@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_905.png",
+  "id": 905,
+  "name": "Brick Bread Oven",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

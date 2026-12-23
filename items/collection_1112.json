@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1112.png",
+  "id": 1112,
+  "name": "Pilgrim Bell",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

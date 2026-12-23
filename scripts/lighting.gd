@@ -34,7 +34,7 @@ const FALLOFF := 2  # light levels lost per block below the column surface
 # falls off FALLOFF per block. The mesher samples the heightmap at the air cell
 # each face points into, so this costs nothing at gen, dig, or place time.
 static func column_light(hm: PackedByteArray, x: int, y: int, z: int) -> int:
-	if y >= 64:
+	if y >= WorldGen.REGION_HEIGHT:
 		return SKY
 	if y < 0:
 		return 0

@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_943.png",
+  "id": 943,
+  "name": "Blanket Ladder",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

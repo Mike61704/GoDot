@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1161.png",
+  "id": 1161,
+  "name": "Signal Beacon",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

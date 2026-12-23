@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1131.png",
+  "id": 1131,
+  "name": "Spiked Pit Grate",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

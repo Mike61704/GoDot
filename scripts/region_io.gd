@@ -12,20 +12,24 @@ extends RefCounted
 ##   0       4     magic  'GDR1'
 ##   4       1     format version (v1 = torch-era byte 15; v2 = byte 15
 ##                 is the PLANKS block, M13l-F; loads accept v1..v2)
-##   5       3     reserved (zero)
+##   5       1     site generation (0 legacy, 53 Deep Vaults, 54 crossing layouts, 55 regional layouts)
+##   6       1     generated old mine (1; zero in pre-mine saves)
+##   7       1     road table version (0 absent, 1 local xyz triples)
 ##   8       8     seed (int64, signed)
 ##   16      4     rx (int32, signed — region coords may be negative)
 ##   20      4     rz (int32, signed)
 ##   24      2     size (uint16, must be 256)
-##   26      2     height (uint16, must be 64)
+##   26      2     height (uint16, must be 256)
 ##   28      2     sea (uint16)
 ##   30      1     payload compression id (FileAccess.CompressionMode; 3=GZIP)
-##   31      1     reserved (zero)
+##   31      1     climate layer present after heightmap (0 or 1)
 ##   32      4     compressed byte length of the voxel payload
-##   36      4     compressed byte length of the heightmap payload
+##   36      4     heightmap payload length including optional road table
 ##   40      N     gzip-compressed blocks (size*height*size bytes, column-major
-##                 idx = y + (x << 6) + (z << 14), values = Blocks.Id)
+##                 idx = y + (x << 8) + (z << 16), values = Blocks.Id)
 ##   ...     M     gzip-compressed heightmap (size*size bytes, x + z*256)
+##   ...     R     optional road table: repeated (u16 count, u8 x,y,z per
+##                 footstep), followed by u32 table length excluding itself
 ##
 ## Header is raw (40 B) so metadata/lengths are readable without inflating.
 ## Payloads are REAL gzip streams (1f 8b, verified on Godot 4.7.2) with the
@@ -35,8 +39,8 @@ extends RefCounted
 ## API:
 ##   RegionIO.save_region(path: String, rd: Dictionary) -> int   (Error; OK=0)
 ##   RegionIO.load_region(path: String) -> Dictionary            ({} = null on
-##       any problem — missing file, short file, bad magic, unsupported version,
-##       truncation or decompression failure; logs a clear error, never crashes)
+##       missing file, invalid header or corrupt required payload; a damaged
+##       optional road table is ignored)
 ##   RegionIO.region_path(base: String, seed, rx, rz) -> String  (convention:
 ##       base/seed_<seed>/r_<rx>_<rz>.gdr — seed scopes the subdir (M3b: kills
 ##       the two-worlds-one-dir clobber); (rx,rz) unique within one world)
@@ -52,6 +56,9 @@ const MIN_READABLE_VERSION := 1
 const HEADER_SIZE := 40
 const COMPMODE := FileAccess.COMPRESSION_GZIP  # 3 on 4.7.2; real gzip stream
 const REGION_BASE := "r_%d_%d.gdr"
+const MAX_ROADS := 4
+const MAX_ROAD_POINTS := 16384
+const MAX_SURVEY_BYTES := MAX_ROADS * (2 + 3 * MAX_ROAD_POINTS) + 4
 
 static func region_path(base: String, seed: int, rx: int, rz: int) -> String:
 	# M3b FIX (seed clobber bug): the seed now scopes a subdirectory, so two
@@ -74,7 +81,10 @@ static func save_region(path: String, rd: Dictionary) -> int:
 		return FAILED
 
 	var cblocks: PackedByteArray = blocks.compress(COMPMODE)
-	var chm: PackedByteArray = heightmap.compress(COMPMODE)
+	var climate: PackedByteArray = rd.get("biomes",PackedByteArray())
+	if not climate.is_empty() and climate.size() != size*size:
+		return ERR_INVALID_DATA
+	var chm: PackedByteArray = (heightmap + climate).compress(COMPMODE)
 	if cblocks.is_empty() or chm.is_empty():
 		push_error("RegionIO.save_region: compression failed")
 		return ERR_UNAVAILABLE  # distinct from disk errors so callers can branch
@@ -82,7 +92,28 @@ static func save_region(path: String, rd: Dictionary) -> int:
 	var hdr := PackedByteArray()
 	hdr.resize(HEADER_SIZE)  # zero-filled => reserved bytes are 0
 	hdr.encode_u32(0, MAGIC)
+	hdr[5] = (52+clampi(rd.get('vault_version',1),1,3)) if rd.get('sites53',false) else 0
+	hdr[6] = int(rd.get("mine_generated",false))
 	hdr[4] = VERSION
+	# WaterFlow locates its trailer by adding both payload lengths. Include
+	# the survey in the second length, not after the end of the region.
+	var roads:Array = rd.get("king_roads",[])
+	if not roads.is_empty() and hdr[5]==55:
+		hdr[7] = 1
+		var begin := chm.size()
+		for road:PackedVector3Array in roads:
+			var pos := chm.size()
+			chm.resize(pos+2+3*road.size())
+			chm.encode_u16(pos,road.size())
+			pos += 2
+			for p:Vector3 in road:
+				chm[pos] = floori(p.x)&255
+				chm[pos+1] = int(p.y)
+				chm[pos+2] = floori(p.z)&255
+				pos += 3
+		var end := chm.size()
+		chm.resize(end+4)
+		chm.encode_u32(end,end-begin)
 	hdr.encode_s64(8, int(rd["seed"]))
 	hdr.encode_s32(16, int(rd["rx"]))
 	hdr.encode_s32(20, int(rd["rz"]))
@@ -90,6 +121,7 @@ static func save_region(path: String, rd: Dictionary) -> int:
 	hdr.encode_u16(26, height)
 	hdr.encode_u16(28, int(rd["sea"]))
 	hdr[30] = COMPMODE
+	hdr[31] = int(not climate.is_empty())
 	hdr.encode_u32(32, cblocks.size())
 	hdr.encode_u32(36, chm.size())
 
@@ -107,7 +139,7 @@ static func save_region(path: String, rd: Dictionary) -> int:
 	return OK
 
 
-## Returns the RegionData Dictionary, or {} (null) on any problem.
+## Returns the RegionData Dictionary, or {} if required data is invalid.
 static func load_region(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
 		push_error("RegionIO.load_region: file not found: %s" % path)
@@ -141,32 +173,78 @@ static func load_region(path: String) -> Dictionary:
 
 	var cb_len := all.decode_u32(32)
 	var chm_len := all.decode_u32(36)
-	if HEADER_SIZE + cb_len + chm_len > all.size():
+	var hm_start := HEADER_SIZE + cb_len
+	var hm_end := hm_start + chm_len
+	var has_survey := ver >= 2 and all[5] == 55 and all[7] == 1
+	# Only a known survey can be missing. Both gzip streams must still
+	# decode in full below, and a partial survey has no trustworthy footer.
+	var missing := hm_end - all.size()
+	if hm_start >= all.size() or missing > (MAX_SURVEY_BYTES if has_survey else 0):
 		push_error("RegionIO.load_region: %s truncated (payload lengths %d+%d exceed file)" % [path, cb_len, chm_len])
 		return {}
 
-	var cblocks := all.slice(40, 40 + cb_len)
-	var chm := all.slice(40 + cb_len, 40 + cb_len + chm_len)
+	var cblocks := all.slice(HEADER_SIZE, hm_start)
+	var chm := all.slice(hm_start, mini(hm_end, all.size()))
+	var roads := []
+	if has_survey and missing <= 0 and chm.size() >= 4:
+		var end := chm.size()-4
+		var begin := end-chm.decode_u32(end)
+		if begin>0 and begin<end:
+			var cell := Vector2i(all.decode_s32(16),all.decode_s32(20))
+			roads = _read_roads(chm,begin,end,cell*size)
+	# Godot stops at gzip end. A malformed optional survey must never cost
+	# the player a whole region, so do not use it to truncate the stream.
 	var blocks: PackedByteArray = cblocks.decompress(size * height * size, COMPMODE)
 	if blocks.is_empty() or blocks.size() != size * height * size:
 		push_error("RegionIO.load_region: %s voxel payload corrupt (decompress gave %d B)" % [path, blocks.size()])
 		return {}
-	var heightmap: PackedByteArray = chm.decompress(size * size, COMPMODE)
-	if heightmap.is_empty() or heightmap.size() != size * size:
+	if all[31] > 1:
+		return {}
+	var expected := size*size*(1+all[31])
+	var heightmap: PackedByteArray = chm.decompress(expected, COMPMODE)
+	if heightmap.size() != expected:
 		push_error("RegionIO.load_region: %s heightmap payload corrupt (decompress gave %d B)" % [path, heightmap.size()])
 		return {}
 
+	var climate := heightmap.slice(size*size)
+	heightmap.resize(size*size)
+	for biome in climate:
+		if biome >= WorldGen.BIOME_NAMES.size():
+			return {}
 	# M13: skylight is derived on-the-fly by the mesher from the heightmap, so
 	# nothing extra is stored or recomputed here — the .gdr stays v1 and a
 	# loaded region lights identically to a generated one (same heightmap).
 	return {
 		"version": ver,  # M13l-F: v1 => byte 15 is a legacy torch (WorldRoot gates its migration on this)
 		"seed": all.decode_s64(8),
+		"king_roads": roads,
+		"sites53": all[5] in [53,54,55],
+		"mine_generated": ver >= 2 and all[5] == 55 and all[6] == 1,
+		"vault_version": all[5]-52 if all[5] in [54,55] else 1,
 		"rx": all.decode_s32(16),
 		"rz": all.decode_s32(20),
 		"size": size,
 		"height": height,
 		"sea": all.decode_u16(28),
 		"blocks": blocks,
-		"heightmap": heightmap,
+		"heightmap": heightmap, "biomes": climate,
 	}
+
+static func _read_roads(data:PackedByteArray,pos:int,end:int,origin:Vector2i) -> Array:
+	var routes := []
+	while pos<end:
+		if pos+2>end or routes.size()>=MAX_ROADS: return []
+		var count := data.decode_u16(pos)
+		pos += 2
+		if count<2 or count>MAX_ROAD_POINTS or pos+count*3>end: return []
+		var route := PackedVector3Array()
+		for i in count:
+			var p := Vector3(origin.x+data[pos]+.5,data[pos+1],origin.y+data[pos+2]+.5)
+			if p.y<1 or p.y>=WorldGen.REGION_HEIGHT-3: return []
+			if i:
+				var step := (p-route[-1]).abs()
+				if maxf(step.x,step.z)!=1 or step.y>1: return []
+			route.append(p)
+			pos += 3
+		routes.append(route)
+	return routes

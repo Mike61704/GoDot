@@ -1,5 +1,6 @@
 class_name ItemDrop
 extends Node3D
+const Frontier := preload("res://scripts/frontier_assets.gd")
 ## M10 (t_3fe67ef6): dropped-item entity — tiny spinning cube that bobs,
 ## gets attracted to the player within 1.5 m, collected on contact.
 ## Worker WIP re-surfaced by the orchestrator hand-finish (11-20 21:1x;
@@ -38,6 +39,15 @@ var item_id := 0
 var count := 1
 var collected := false            # host polls, then grants + queue_free
 var _age := 0.0
+var record: Dictionary = {}
+var _launch: Vector3
+const FLIGHT := .33
+
+func setup_toss(row: Dictionary, start: Vector3) -> void:
+	record = row
+	_launch = start
+	setup(row.id, row.count, start)
+
 var _mesh: MeshInstance3D = null
 var _vy := 0.0                    # M13e fall velocity (m/s, downward positive)
 var _resting := false             # M13e true once landed on a solid surface
@@ -64,6 +74,11 @@ func _build_mesh() -> void:
 		_mesh.mesh = Model.cube(item_id)
 		_mesh.scale = CUBE_SIZE
 		_mesh.rotation.x = .06
+	elif Frontier.model(item_id):
+		var part := MeshInstance3D.new()
+		part.mesh = Frontier.model(item_id)
+		Frontier.fit(part, .32)
+		_mesh.add_child(part)
 	else:
 		var icon := QuadMesh.new()
 		icon.size = Vector2(.32,.32)
@@ -89,6 +104,16 @@ func tick(delta: float, player_pos: Vector3, ground_top: float = -1.0e9) -> bool
 	if _mesh != null:
 		_mesh.rotation.y = _age * SPIN_SPEED
 		_mesh.position.y = BOB_AMP * sin(_age * TAU * BOB_FREQ)
+	var host := get_parent() as WorldRoot
+	var inv := host._inventory if host != null else null
+	if not record.is_empty():
+		if _age - delta < FLIGHT:
+			var t := minf(1.0, _age / FLIGHT)
+			position = _launch.lerp(Vector3(record.x,record.y,record.z), t)
+			position.y += .18 * sin(PI*t)
+			return false
+		# An unloaded chunk has no ground sample. Never recycle saved loot.
+		if ground_top == -1000.0: return false
 	# M13e gravity: fall until the solid surface below is reached, then rest.
 	# ground_top is the world Y of the top face of the first solid under the
 	# drop (host computes it via raycast_voxel). Default -1e9 => no world
@@ -106,7 +131,13 @@ func tick(delta: float, player_pos: Vector3, ground_top: float = -1.0e9) -> bool
 			position.y = ny
 	var dist := position.distance_to(player_pos)
 	if dist <= ATTRACT_RADIUS:
+		# Host grants the entire stack and frees immediately on collected.
+		if inv != null and not inv.fits(item_id, count): return false
+		if not record.is_empty() and (_age < 1.25 or inv == null or inv.is_creative() or host.player.inventory_open): return false
 		if dist <= PICKUP_RADIUS:
+			if not record.is_empty():
+				inv.ground_stacks.erase(record)
+
 			collected = true
 			return true
 		var dir := (player_pos - position).normalized()

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_801.png",
+  "id": 801,
+  "name": "Ironbound Walnut Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

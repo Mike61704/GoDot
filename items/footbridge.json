@@ -1,0 +1,10 @@
+{
+  "id": 621,
+  "name": "Footbridge",
+  "category": "village",
+  "stack": 64,
+  "icon": "res://assets/icons/footbridge.png",
+  "props": {
+    "display_mesh": true
+  }
+}

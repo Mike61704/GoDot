@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_821.png",
+  "id": 821,
+  "name": "Highland Basalt Pier",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

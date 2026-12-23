@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_808.png",
+  "id": 808,
+  "name": "Abbey Limestone Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

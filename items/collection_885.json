@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_885.png",
+  "id": 885,
+  "name": "Cloister Balustrade",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

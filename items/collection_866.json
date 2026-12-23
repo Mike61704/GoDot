@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_866.png",
+  "id": 866,
+  "name": "Mullion Window",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

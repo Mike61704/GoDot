@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1129.png",
+  "id": 1129,
+  "name": "Sunken Mosaic",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

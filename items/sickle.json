@@ -1,0 +1,10 @@
+{
+  "id": 554,
+  "name": "Sickle",
+  "category": "trade",
+  "icon": "res://assets/icons/sickle.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

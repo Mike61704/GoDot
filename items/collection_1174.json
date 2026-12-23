@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1174.png",
+  "id": 1174,
+  "name": "Salvaged Figurehead",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

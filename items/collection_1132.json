@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1132.png",
+  "id": 1132,
+  "name": "Dungeon Stocks",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

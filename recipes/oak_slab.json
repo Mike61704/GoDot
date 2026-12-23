@@ -1,0 +1,16 @@
+{
+ "recipe": "oak_slab",
+ "station": "hand",
+ "output": {
+  "id": 510,
+  "label": "Oak Slab",
+  "count": 2
+ },
+ "inputs": [
+  {
+   "id": 15,
+   "label": "planks",
+   "count": 1
+  }
+ ]
+}

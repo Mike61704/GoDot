@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1149.png",
+  "id": 1149,
+  "name": "Underworld Ferry",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

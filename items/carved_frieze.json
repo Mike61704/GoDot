@@ -1,0 +1,10 @@
+{
+  "id": 608,
+  "name": "Carved Frieze",
+  "category": "castle",
+  "stack": 64,
+  "icon": "res://assets/icons/carved_frieze.png",
+  "props": {
+    "display_mesh": true
+  }
+}

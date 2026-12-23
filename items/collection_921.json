@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_921.png",
+  "id": 921,
+  "name": "Cellar Tasting Cask",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

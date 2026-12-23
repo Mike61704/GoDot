@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_715.png",
+  "id": 715,
+  "name": "Thatch Valley",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

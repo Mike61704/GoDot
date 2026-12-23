@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1100.png",
+  "id": 1100,
+  "name": "Oathblade in Stone",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

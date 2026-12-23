@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_948.png",
+  "id": 948,
+  "name": "Ewer Washstand",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

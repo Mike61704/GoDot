@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_867.png",
+  "id": 867,
+  "name": "Amber Bullseye",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

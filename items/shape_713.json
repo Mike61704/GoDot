@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_713.png",
+  "id": 713,
+  "name": "Thatch Hip",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

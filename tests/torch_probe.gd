@@ -43,9 +43,9 @@ func _init() -> void:
 	var img := TexturesAtlas.build_image()
 	# M13l-F (t_0bc69b33): 11 building-block tiles joined the atlas
 	# (W 240->416, COUNT 15->26). Bump this pin with the next atlas batch.
-	print("P4_ATLAS w=%d h=%d count=%d (want w=480, count=30)" % [
+	print("P4_ATLAS w=%d h=%d count=%d (want w=608, count=38)" % [
 		img.get_width(), img.get_height(), Blocks.COUNT])
-	ok = ok and img.get_width() == 480 and Blocks.COUNT == 30
+	ok = ok and img.get_width() == 608 and Blocks.COUNT == 38
 
 	# 4) Inventory helpers on the item id
 	var inv := PlayerInventory.new()
@@ -105,10 +105,15 @@ func _init() -> void:
 	var rd2 := WorldGen.generate_region(1337, 0, 0)
 	var blocks: PackedByteArray = rd2["blocks"]
 	var hm: PackedByteArray = rd2["heightmap"]
+	# Torch-era terrain predates generated plank floors. Build one isolated v1 column.
+	blocks.fill(Blocks.Id.AIR)
+	hm.fill(0)
+	hm[5+9*256] = 2
+	blocks[(5<<8)+(9<<16)+1] = Blocks.Id.STONE
 	var lx := 5
 	var lz := 9
 	var ty := int(hm[lx + lz * 256])
-	var idx := (lx << 6) + (lz << 14) + ty
+	var idx := (lx << 8) + (lz << 16) + ty
 	blocks[idx] = 15  # fake a pre-migration torch voxel at the column top
 	var wr := WorldRoot.new()
 	var moved := wr._migrate_torch_voxels(Vector2i(0, 0), rd2)
@@ -136,7 +141,7 @@ func _init() -> void:
 	var hm2: PackedByteArray = rd_v2["heightmap"]
 	var tyy := int(hm2[5 + 9 * 256])
 	var tcell11 := Vector3i(5, tyy, 9)
-	var idx2 := (5 << 6) + (9 << 14) + tyy
+	var idx2 := (5 << 8) + (9 << 16) + tyy
 	b2[idx2] = 15  # a placed plank in a v2-era region (no version key = current)
 	# moved == 0 here, so the gate path never touches _rmeta -- no mount needed.
 	wr2._spawn_torches_in_region(Vector2i(0, 0), rd_v2)
@@ -147,6 +152,9 @@ func _init() -> void:
 	var rd_v1 := WorldGen.generate_region(1337, 0, 0)
 	rd_v1["version"] = 1  # simulate a torch-era file loaded from disk
 	var b1: PackedByteArray = rd_v1["blocks"]
+	b1.fill(Blocks.Id.AIR)
+	rd_v1.heightmap.fill(0)
+	rd_v1.heightmap[5+9*256] = tyy
 	b1[idx2] = 15
 	# moved > 0 here: _spawn_torches_in_region marks the region dirty, so the
 	# _rmeta entry must exist (same shape _register_region writes, line 1644).
@@ -160,7 +168,7 @@ func _init() -> void:
 	var pv2 := "user://m13l_f_v2.gdr"
 	var pv1 := "user://m13l_f_v1.gdr"
 	var rd_rt := WorldGen.generate_region(1337, 0, 0)
-	rd_rt["blocks"][(5 << 6) + (9 << 14) + int(rd_rt["heightmap"][5 + 9 * 256])] = 15
+	rd_rt["blocks"][(5 << 8) + (9 << 16) + int(rd_rt["heightmap"][5 + 9 * 256])] = 15
 	var rt_rc := RegionIO.save_region(pv2, rd_rt)  # -> int error code (OK == 0)
 	var rt_ok := rt_rc == OK
 	var back2 := RegionIO.load_region(pv2)

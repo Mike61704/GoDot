@@ -1,0 +1,8 @@
+{
+  "id": 525,
+  "name": "Beeswax Candles",
+  "category": "fitting",
+  "icon": "res://assets/icons/beeswax_candles.png",
+  "stack": 64,
+  "props": {}
+}

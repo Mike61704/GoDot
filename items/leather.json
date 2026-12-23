@@ -1,0 +1,12 @@
+{
+  "id": 311,
+  "name": "Leather",
+  "category": "material",
+  "icon": "res://assets/icons/leather.png",
+  "stack": 64,
+  "props": {},
+  "model": [
+    {"pos": [0, 0.08, 0], "size": [0.14, 0.16, 0.03], "color": [0.52, 0.26, 0.12]},
+    {"pos": [0, 0.09, 0.018], "size": [0.1, 0.1, 0.012], "color": [0.72, 0.4, 0.19]}
+  ]
+}

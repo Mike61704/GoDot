@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1038.png",
+  "id": 1038,
+  "name": "Hollow Fallen Log",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

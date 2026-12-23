@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_945.png",
+  "id": 945,
+  "name": "Slipper Chest",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

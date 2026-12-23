@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1255.png",
+  "id": 1255,
+  "name": "Ashlar Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1119.png",
+  "id": 1119,
+  "name": "Ancestor Totem",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

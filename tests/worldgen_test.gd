@@ -19,29 +19,36 @@ func _initialize() -> void:
 	var gen_ms := Time.get_ticks_msec() - t0
 
 	# --- structure -----------------------------------------------------------
-	check(rd.blocks.size() == 256 * 256 * 64, "blocks len %d" % rd.blocks.size())
+	check(rd.blocks.size() == 256 * 256 * WorldGen.REGION_HEIGHT, "blocks len %d" % rd.blocks.size())
 	check(rd.heightmap.size() == 256 * 256, "heightmap len %d" % rd.heightmap.size())
 	check(int(rd.seed) == SEED and int(rd.rx) == 0 and int(rd.rz) == 0, "meta fields")
-	check(int(rd.size) == 256 and int(rd.height) == 64 and int(rd.sea) == 20, "meta consts")
-	check(WorldGen.block_at(rd, -1, 0, 0) == -1 and WorldGen.block_at(rd, 0, 64, 0) == -1, "block_at OOB")
+	check(int(rd.size) == 256 and int(rd.height) == WorldGen.REGION_HEIGHT and int(rd.sea) == WorldGen.SEA_LEVEL, "meta consts")
+	check(WorldGen.block_at(rd, -1, 0, 0) == -1 and WorldGen.block_at(rd, 0, WorldGen.REGION_HEIGHT, 0) == -1, "block_at OOB")
 
 	# --- heightmap bounds + bedrock ------------------------------------------
 	var hmin := 255
 	var hmax := 0
 	var hm: PackedByteArray = rd.heightmap
+	var generator:=WorldGen.new()
+	generator._setup(SEED)
+	var vault=preload('res://scripts/deep_vault.gd').plan(generator,0,0)
 	for i in hm.size():
 		var v := hm[i]
+		if v < WorldGen.SEA_LEVEL:
+			var crypt:bool=(i&255) in range(167,177) and abs((i>>8)-128)<=1 and v==hm[128+128*256]-((i&255)-167)
+			var stairs:bool=not vault.is_empty() and absi((i&255)-vault.entry.x)<=1 and (i>>8)-vault.entry.z in range(1,8) and v==vault.entry.y-1-((i>>8)-vault.entry.z) and WorldGen.block_at(rd,i&255,v,i>>8)==Blocks.Id.ASHLAR
+			check(crypt or stairs,"Only generated crypt and vault stairs may descend below sea level")
 		if v < hmin:
 			hmin = v
 		if v > hmax:
 			hmax = v
-	check(hmin >= 20 and hmax <= 63, "heightmap range %d..%d out of [20,63]" % [hmin, hmax])
+	check(hmin >= WorldGen.SEA_LEVEL - 9 and hmax <= 255, "heightmap range %d..%d out of [sea - crypt depth,255]" % [hmin, hmax])
 
 	var blocks: PackedByteArray = rd.blocks
 	var bedrock_ok := true
 	for z in 256:
 		for x in 256:
-			if not Blocks.is_solid(blocks[(z << 14) + (x << 6)]):
+			if not Blocks.is_solid(blocks[(z << 16) + (x << 8)]):
 				bedrock_ok = false
 				break
 		if not bedrock_ok:
@@ -52,10 +59,10 @@ func _initialize() -> void:
 	var counts := PackedInt32Array()
 	counts.resize(Blocks.COUNT)
 	var cave_air := 0
-	for y in 64:
+	for y in WorldGen.REGION_HEIGHT:
 		for z in 256:
 			for x in 256:
-				var id: int = blocks[y + (x << 6) + (z << 14)]
+				var id: int = blocks[y + (x << 8) + (z << 16)]
 				counts[id] += 1
 				if id == Blocks.Id.AIR and y > 0 and y < WorldGen.column_height(rd, x, z) - 1:
 					cave_air += 1
@@ -75,13 +82,13 @@ func _initialize() -> void:
 	# ride persist/stream masters, so this is the qualitative belt.
 	var plant_bad := 0
 	var plant_total := 0
-	for y in 64:
+	for y in WorldGen.REGION_HEIGHT:
 		for z in 256:
 			for x in 256:
-				var pid: int = blocks[y + (x << 6) + (z << 14)]
+				var pid: int = blocks[y + (x << 8) + (z << 16)]
 				if Blocks.is_plant(pid):
 					plant_total += 1
-					if y < 1 or blocks[(y - 1) + (x << 6) + (z << 14)] != Blocks.Id.GRASS:
+					if y < 1 or blocks[(y - 1) + (x << 8) + (z << 16)] != Blocks.Id.GRASS:
 						plant_bad += 1
 	print("MEADOW plants=%d misplaced=%d tufts=%d flowers=%d" % [
 		plant_total, plant_bad, counts[Blocks.Id.GRASS_TUFT],
@@ -133,9 +140,9 @@ func _initialize() -> void:
 	print("INFO top_solid(128,128)=%d surface=%d" % [ts, hm[128 + 128 * 256]])
 
 	# --- ASCII cross-section: plane z=128, every 8th y-row, x sampled /4 -----
-	print("CROSS-SECTION z=128 (x 0..255 step 4, y rows every 8, top=63)")
+	print("CROSS-SECTION z=128 (x 0..255 step 4, y rows every 8, top=255)")
 	print("LEGEND . air  ~ water  # stone  d dirt  g grass  s sand  l log  * leaf")
-	for y in range(63, -1, -8):
+	for y in range(255, -1, -8):
 		var row := ""
 		for x in range(0, 256, 4):
 			row += Blocks.char_of(WorldGen.block_at(rd, x, y, 128))

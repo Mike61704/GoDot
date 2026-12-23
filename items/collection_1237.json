@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1237.png",
+  "id": 1237,
+  "name": "Stone Brick Arch Header",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

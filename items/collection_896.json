@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_896.png",
+  "id": 896,
+  "name": "Dovecote Crown",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

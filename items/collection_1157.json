@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1157.png",
+  "id": 1157,
+  "name": "Archery Target",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

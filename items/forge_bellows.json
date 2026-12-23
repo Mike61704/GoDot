@@ -1,0 +1,10 @@
+{
+  "id": 532,
+  "name": "Forge Bellows",
+  "category": "trade",
+  "icon": "res://assets/icons/forge_bellows.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "id": 521,
+  "name": "Oak Barrel",
+  "category": "fitting",
+  "icon": "res://assets/icons/oak_barrel.png",
+  "stack": 64,
+  "props": {}
+}

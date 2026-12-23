@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1060.png",
+  "id": 1060,
+  "name": "Red Cabbage Bed",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -7,7 +7,7 @@ func _initialize() -> void:
 func run() -> void:
 	var cam := Camera3D.new()
 	cam.projection = Camera3D.PROJECTION_ORTHOGONAL
-	cam.size = 10.0
+	cam.size = 12.0
 	cam.position = Vector3(0,0,16)
 	root.add_child(cam)
 	var env := Environment.new()
@@ -24,7 +24,7 @@ func run() -> void:
 	for id in range(1,Blocks.COUNT):
 		var k := id-1
 		var px := float(k%6)*2.0 - 5.0
-		var py := 4.0 - floorf(k/6.0)*2.0 + .12
+		var py := 5.0 - floorf(k/6.0)*2.0 + .12
 		WorldGen.set_block(rd,2,4,2,id)
 		var geom := WorldRoot.build_column_geometry(rd,0,0)
 		var holder := Node3D.new()
@@ -39,7 +39,8 @@ func run() -> void:
 		label.text = Blocks.NAMES[id].capitalize()
 		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		label.size = Vector2(176,24)
-		label.position = Vector2(540+90*px-88,450-90*py+66)
+		label.position = Vector2(root.size.x*.5-88,root.size.y*.5) + Vector2(px, .72-py)*root.size.y/cam.size
+		label.add_theme_font_size_override("font_size", 13)
 		label.add_theme_color_override("font_color",Color("efe4cb"))
 		root.add_child(label)
 	for i in 8:

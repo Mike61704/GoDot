@@ -1,0 +1,16 @@
+{
+  "recipe": "stone_bricks",
+  "station": "hand",
+  "output": {
+    "id": 19,
+    "label": "stone_bricks",
+    "count": 4
+  },
+  "inputs": [
+    {
+      "id": 3,
+      "label": "stone",
+      "count": 4
+    }
+  ]
+}

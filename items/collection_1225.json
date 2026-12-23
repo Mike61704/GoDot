@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1225.png",
+  "id": 1225,
+  "name": "Cobblestone Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

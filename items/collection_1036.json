@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1036.png",
+  "id": 1036,
+  "name": "Coppiced Hazel",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

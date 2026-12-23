@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1266.png",
+  "id": 1266,
+  "name": "Fired Brick Pillar",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_982.png",
+  "id": 982,
+  "name": "Mapmaking Table",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

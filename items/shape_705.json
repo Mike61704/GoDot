@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_705.png",
+  "id": 705,
+  "name": "Stone Upper Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

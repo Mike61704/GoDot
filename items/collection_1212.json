@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1212.png",
+  "id": 1212,
+  "name": "Dressed Stone Upper Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

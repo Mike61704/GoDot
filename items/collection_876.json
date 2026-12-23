@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_876.png",
+  "id": 876,
+  "name": "King Post Truss",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

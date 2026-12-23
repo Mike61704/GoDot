@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1114.png",
+  "id": 1114,
+  "name": "Spirit Tree",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

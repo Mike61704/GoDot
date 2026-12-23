@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1122.png",
+  "id": 1122,
+  "name": "Thorned Arch",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_831.png",
+  "id": 831,
+  "name": "Cedar Shake Valley",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -56,9 +56,112 @@ func _path() -> String:
 var _slots: Array[Dictionary] = []
 var _selected := 0
 var _creative := false
+var equipped := {}
+const SLOTS := ["head","chest","legs","feet","weapon","shield","neck","ring1","ring2","cloak","belt"]
+const TIERS := ["Common","Uncommon","Rare","Epic","Legendary","Mythic"]
+const TINT := ["f5eedb","83d798","85bfff","d39cfa","ffb45f","ff7570"]
+
+static func tier(id:int) -> int:
+	if id==582: return 5
+	if id in [583,584,585,204,110] or id in range(262,266): return 4
+	if id in [574,575,576,203,109,635] or id in range(258,262): return 3
+	if id in [202,108,570,571,634,636] or id in range(254,258): return 2
+	return 1 if id>=250 or id in [201,205,107] else 0
+
+func gear_slot(id:int) -> String:
+	if id in range(250,266): return Items.prop(id,"armor",{}).get("slot","")
+	if id in [568,569,570,583]: return "shield"
+	if id in [634,635]: return "ring2" if equipped.has("ring1") else "ring1"
+	if id==524: return "belt"
+	if id==636: return "cloak"
+	if id==585: return "neck"
+	if id in range(200,206) or id in range(106,111) or id in range(562,568) or id in [571,574,575,576,582,584]: return "weapon"
+	return ""
+
+func compatible(slot:String,id:int) -> bool:
+	return slot in SLOTS and (slot==gear_slot(id) or (slot in ["ring1","ring2"] and id in [634,635]))
+
+func wear(slot:String,id:int,source:int = -1) -> bool:
+	var old := int(equipped.get(slot,0))
+	if _creative or old==id or slot not in SLOTS: return false
+	var before := _slots.duplicate(true)
+	if id!=0:
+		if not compatible(slot,id): return false
+		if source == -1:
+			if not remove(id): return false
+		else:
+			if source < 0 or source >= _slots.size(): return false
+			var stack := _slots[source]
+			if stack.get("id") != id or stack.get("count",0) <= 0: return false
+			stack.count -= 1
+			if stack.count == 0: stack.clear()
+	if old and add(old)!=1:
+		_slots.assign(before)
+		return false
+	if id: equipped[slot] = id
+	else: equipped.erase(slot)
+	_dirty = true
+	return true
+
+func active_item() -> int:
+	var hand := selected_id()
+	return int(equipped.get("weapon",0)) if hand==0 and not _creative else hand
+
+
 # Unassigned Creative slots mirror the player's normal hotbar until customized.
 var _picks := {}
 var garden := {}
+var gold := 0
+var shops := {}
+var rewards := {}
+var coins := {}
+var packs:Array = []
+# Manual drops travel with this seed's inventory, including saves mid-flight.
+signal drops_loaded
+var ground_stacks: Array[Dictionary] = []
+
+func release_stack(index: int, whole: bool, target: Vector3) -> Dictionary:
+	if _creative or index < 0 or index >= TOTAL_SLOTS: return {}
+	var stack := _slots[index]
+	if stack.is_empty(): return {}
+	var record := {"id":stack.id, "count":stack.count if whole else 1,
+		"x":target.x, "y":target.y, "z":target.z}
+	stack.count -= record.count
+	if stack.count == 0: stack.clear()
+	ground_stacks.append(record)
+	mark_dirty()
+	return record
+
+func _load_ground_stacks(rows: Variant) -> void:
+	ground_stacks.clear()
+	if rows is Array:
+		for row in rows:
+			if not row is Dictionary: continue
+			var valid := true
+			for field in ["id", "count", "x", "y", "z"]:
+				if typeof(row.get(field)) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(row[field]):
+					valid = false
+					break
+			if not valid: continue
+			if row.id != floorf(row.id) or row.count != floorf(row.count): continue
+			var id := int(row.id)
+			if id <= 0 or not (Items.is_block(id) or Items.is_item(id)): continue
+			if row.count < 1 or row.count > MAX_STACK: continue
+			ground_stacks.append({"id":id, "count":int(row.count), "x":row.x, "y":row.y, "z":row.z})
+	drops_loaded.emit()
+
+
+## Plain pickups must not inherit the wear or runes of a withdrawn item.
+static func _plain_stack(slot: Dictionary, id: int) -> bool:
+	return slot.size() == 2 and slot.get("id") == id
+
+
+func fits(id:int,n:int) -> bool:
+	for slot in _slots:
+		if slot.is_empty() or _plain_stack(slot, id):
+			n -= MAX_STACK-int(slot.get("count",0))
+			if n<=0: return true
+	return false
 
 
 func reset_pick() -> void:
@@ -102,7 +205,7 @@ func add(id: int, count: int = 1) -> int:
 	for s in _slots:
 		if remaining <= 0:
 			break
-		if int(s.get("id", 0)) == id:
+		if _plain_stack(s, id):
 			var take := mini(MAX_STACK - int(s["count"]), remaining)
 			if take > 0:
 				s["count"] = int(s["count"]) + take
@@ -155,6 +258,24 @@ func count_of(id: int) -> int:
 		if int(s.get("id", 0)) == id:
 			total += int(s["count"])
 	return total
+
+
+## Issue #31 crafting transaction substrate: exact per-slot snapshot and
+## restore. A REFUSED operation must leave every slot byte-for-byte as
+## it was (totals-matching is not enough — see craft_test), so the
+## commit-or-nothing guarantee lives on these two functions.
+func snapshot_slots() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for s in _slots:
+		out.append(s.duplicate(true))
+	return out
+
+
+func restore_slots(a: Array[Dictionary]) -> void:
+	_slots.clear()
+	for s in a:
+		_slots.append(s.duplicate(true))
+	_dirty = true
 
 
 ## Consume 1 of `id` for a place op. Creative => succeeds, no decrement.
@@ -215,6 +336,20 @@ func first_empty_slot() -> int:
 	return -1
 
 
+## Only ordinary stacks can combine. Wear and nested runes belong to a single item.
+static func can_merge(a: Dictionary, b: Dictionary) -> bool:
+	return a.size() == 2 and b.size() == 2 and a.id == b.id
+
+
+func return_cursor(held: Dictionary) -> Dictionary:
+	if held.size() > 2:
+		for i in _slots.size():
+			if _slots[i].is_empty(): return op_slot(i, held, 0)
+		return held
+	var remaining := int(held.count) - add(held.id, held.count)
+	return {"id":held.id, "count":remaining} if remaining > 0 else {}
+
+
 ## Click-manipulation primitive for the inventory panel (HUD holds the
 ## "cursor stack"; this applies one click to slot `i`):
 ##   button 0 (LMB): empty held -> pick whole stack up; held empty ->
@@ -232,6 +367,14 @@ func op_slot(i: int, held: Dictionary, button: int) -> Dictionary:
 	var hn := int(held.get("count", 0))
 	if hid > 0 and hn > MAX_STACK:
 		return held  # nonsense cursor: no-op
+	# Treat an instance as indivisible. Right-click may move a single instance,
+	# but cannot split one, copy its attributes or swap occupied slots.
+	if held.size() > 2 or s.size() > 2:
+		if button == 1 and (not held.is_empty() and not s.is_empty() or hn > 1 or int(s.get("count",0)) > 1):
+			return held
+		_slots[i] = held.duplicate(true)
+		_dirty = true
+		return s
 	if button == 1:
 		if hid <= 0:
 			if s.is_empty():
@@ -253,9 +396,9 @@ func op_slot(i: int, held: Dictionary, button: int) -> Dictionary:
 				hn -= 1
 			else:
 				return held  # different item or full stack: denied
+			_dirty = true
 			if hn <= 0:
 				return {}
-			_dirty = true
 			return {"id": hid, "count": hn}
 	# --- LMB ---
 	if hid <= 0:
@@ -374,19 +517,47 @@ static func resolve_drop(block_id: int, cell: Vector3i) -> Array:
 # ---------------------------------------------------------------------------
 # SAVE (separate JSON; region format untouched)
 # ---------------------------------------------------------------------------
+var storage:={}
+var kilns:={}
 func save_data() -> Dictionary:
 	var slots_out: Array = []
 	for i in TOTAL_SLOTS:
 		var s: Dictionary = _slots[i]
 		if not s.is_empty():
-			slots_out.append({"i": i, "id": int(s["id"]), "n": int(s["count"])})
+			var entry := {"i": i, "id": int(s["id"]), "n": int(s["count"])}
+			# Keep plain v2 rows compact; instance fields travel with the item, not its slot.
+			if s.size() > 2:
+				var meta := s.duplicate(true)
+				meta.erase("id")
+				meta.erase("count")
+				meta.erase("slot")
+				if not meta.is_empty(): entry["meta"] = meta
+			slots_out.append(entry)
 	# M13l-F (t_0bc69b33): payload v2 -- slot id 15 is PLANKS now. v1 payloads
 	# (torch era) stored the torch as block id 15; load_data remaps ONLY v1.
-	return {"v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate(), "garden": garden.duplicate(true)}
+	return {"ground_stacks":ground_stacks.duplicate(true), "packs":packs.duplicate(true),"equipped":equipped.duplicate(),"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(),"coins":coins.duplicate(true),
+		"kilns": kilns.duplicate(true), "storage": storage.duplicate(true), "v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate(), "garden": garden.duplicate(true)}
 
 
 func load_data(d: Dictionary) -> void:
 	_reset_slots()
+	_load_ground_stacks(d.get("ground_stacks") if int(d.get("v",0)) == 2 else null)
+	storage=d.storage.duplicate(true) if d.get('storage') is Dictionary else {}
+	kilns=preload('res://scripts/kiln.gd').load_jobs(d.get('kilns'))
+	equipped.clear()
+	if d.get("equipped") is Dictionary:
+		for slot in SLOTS:
+			var gear_id := int(d.equipped.get(slot,0))
+			if compatible(slot,gear_id): equipped[slot] = gear_id
+	gold = maxi(0,int(d.get("gold",0)))
+	shops = d.shops.duplicate(true) if d.get("shops") is Dictionary else {}
+	rewards = d.rewards.duplicate() if d.get("rewards") is Dictionary else {}
+	coins = d.coins.duplicate(true) if d.get("coins") is Dictionary else {}
+	packs.clear()
+	if d.get('packs') is Array:
+		for pack in d.packs:
+			if pack is Dictionary and pack.has_all(['x','y','z','recovery','goods']) and pack.goods is Dictionary:
+				packs.append(pack.duplicate(true))
 	_creative = false
 	_picks.clear()
 	garden.clear()
@@ -424,6 +595,8 @@ func load_data(d: Dictionary) -> void:
 			id = Items.find_entity("torch")
 		if idx < 0 or idx >= TOTAL_SLOTS or id <= 0 or n <= 0:
 			continue
+		_slots[idx] = entry.meta.duplicate(true) if entry.get("meta") is Dictionary else {}
+		_slots[idx].erase("slot")
 		_slots[idx]["id"] = id
 		_slots[idx]["count"] = mini(n, MAX_STACK)
 

@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1002.png",
+  "id": 1002,
+  "name": "Scarlet Poppies",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

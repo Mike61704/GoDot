@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1073.png",
+  "id": 1073,
+  "name": "Eggplant Bed",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

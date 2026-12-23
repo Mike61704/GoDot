@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_836.png",
+  "id": 836,
+  "name": "Barrel Tile Valley",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

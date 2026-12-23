@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_912.png",
+  "id": 912,
+  "name": "Apple Picking Pail",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

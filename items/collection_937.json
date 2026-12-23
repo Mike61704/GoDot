@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_937.png",
+  "id": 937,
+  "name": "Alewife Chalk Menu",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

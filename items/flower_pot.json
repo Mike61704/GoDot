@@ -1,0 +1,8 @@
+{
+  "id": 528,
+  "name": "Flower Pot",
+  "category": "fitting",
+  "icon": "res://assets/icons/flower_pot.png",
+  "stack": 64,
+  "props": {}
+}

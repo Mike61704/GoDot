@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1213.png",
+  "id": 1213,
+  "name": "Dressed Stone Inside Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

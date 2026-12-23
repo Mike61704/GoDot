@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_874.png",
+  "id": 874,
+  "name": "Quatrefoil Window",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1205.png",
+  "id": 1205,
+  "name": "Joiner's Oak Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1144.png",
+  "id": 1144,
+  "name": "Necromancer Circle",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

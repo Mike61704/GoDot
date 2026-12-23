@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_929.png",
+  "id": 929,
+  "name": "Hearth Harp",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

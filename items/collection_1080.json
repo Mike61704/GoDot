@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1080.png",
+  "id": 1080,
+  "name": "Cider Press",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -15,7 +15,7 @@ extends RefCounted
 ## own seed_val / save_root exports (which win when set).
 
 const DEFAULT_SEED := 1337
-const DEFAULT_SAVE_ROOT := "user://saves"
+const DEFAULT_SAVE_ROOT := "user://saves/guild_v1"
 
 static var seed: int = DEFAULT_SEED
 static var save_root: String = DEFAULT_SAVE_ROOT

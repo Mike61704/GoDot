@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1209.png",
+  "id": 1209,
+  "name": "Joiner's Oak Trim",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

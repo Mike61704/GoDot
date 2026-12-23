@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1045.png",
+  "id": 1045,
+  "name": "Wind Carved Hoodoo",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

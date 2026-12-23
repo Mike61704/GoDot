@@ -1,0 +1,10 @@
+{
+  "id": 561,
+  "name": "Honey Jar",
+  "category": "food",
+  "icon": "res://assets/icons/honey_jar.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

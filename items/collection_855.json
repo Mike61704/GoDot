@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_855.png",
+  "id": 855,
+  "name": "Wattle Panel",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

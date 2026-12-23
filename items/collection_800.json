@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_800.png",
+  "id": 800,
+  "name": "Pegged Elm Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

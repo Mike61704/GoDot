@@ -1,0 +1,10 @@
+{
+  "id": 581,
+  "name": "Moon Grimoire",
+  "category": "gear",
+  "stack": 1,
+  "icon": "res://assets/icons/moon_grimoire.png",
+  "props": {
+    "display_mesh": true
+  }
+}

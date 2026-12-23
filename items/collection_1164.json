@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1164.png",
+  "id": 1164,
+  "name": "Provision Tripod",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

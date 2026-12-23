@@ -1,0 +1,8 @@
+{
+  "id": 520,
+  "name": "Bookshelf",
+  "category": "fitting",
+  "icon": "res://assets/icons/bookshelf.png",
+  "stack": 64,
+  "props": {}
+}

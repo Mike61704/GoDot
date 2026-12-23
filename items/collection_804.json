@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_804.png",
+  "id": 804,
+  "name": "Kiln Brick Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

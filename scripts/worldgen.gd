@@ -10,24 +10,28 @@ extends RefCounted
 ##
 ## Constants (all regions identical):
 ##   size   = 256 columns per side (16x16 chunks of 16)
-##   height = 64 blocks
-##   sea    = 20
+##   height = 256 blocks
+##   sea    = 88
 ##
 ## Dictionary keys:
 ##   "seed"      : int            world seed used
 ##   "rx","rz"   : int            region coords; region covers world columns
 ##                                x in [rx*256, rx*256+255], z likewise (may be negative)
 ##   "size"      : int            256
-##   "height"    : int            64
-##   "sea"       : int            20
-##   "blocks"    : PackedByteArray, len 256*256*64 (4 MiB), values = Blocks.Id
+##   "height"    : int            256
+##   "sea"       : int            88
+##   "blocks"    : PackedByteArray, len 256*256*256 (16 MiB), values = Blocks.Id
 ##                 FLAT COLUMN-MAJOR indexing (y is fastest):
-##                     idx = y + (x << 6) + (z << 14)
-##                 i.e. each (x,z) column is 64 contiguous bytes.
+##                     idx = y + (x << 8) + (z << 16)
+##                 i.e. each (x,z) column is 256 contiguous bytes.
+##   "biomes"     : PackedByteArray indexed by x + z*256.
+##   "king_roads" : 0–4 PackedVector3Array branches, gate/junction to seam.
+##                  North, south, west, east with missing directions omitted.
+##                  One world feet center per column. Absent on legacy saves.
 ##   "heightmap" : PackedByteArray, len 256*256, idx = x + z*256
 ##                 value = y of topmost NON-AIR block in the column, water and
 ##                 tree leaves included. Every column has a solid y=0 floor
-##                 (caves never carve it) so values are 0..63, never empty.
+##                 (caves never carve it) so values are 0..255, never empty.
 ##
 ## Static helpers (no instance needed):
 ##   WorldGen.generate_region(seed: int, rx: int, rz: int) -> Dictionary
@@ -35,27 +39,23 @@ extends RefCounted
 ##   WorldGen.set_block(rd, x, y, z, id: int)       (asserts in-bounds)
 ##   WorldGen.top_solid(rd, x, z) -> int            (topmost non-air NON-water,
 ##                                                   -1 if column has none; scans
-##                                                   down from heightmap, <=64 iters)
+##                                                   down from heightmap, <=256 iters)
 ##   WorldGen.column_height(rd, x, z) -> int        (-1 outside; heightmap read)
 ##   WorldGen.chunk_bytes(rd, cx, cy, cz) -> PackedByteArray
 ##         16x16x16 copy for the mesher, local idx = y + (lx << 4) + (lz << 8),
-##         cx/cy/cz are chunk coords (0..15 / 0..3 / 0..15).
+##         cx/cy/cz are chunk coords (0..15 / 0..15 / 0..15).
 ## Determinism: same (seed, rx, rz) => byte-identical RegionData, always.
-## All noise is sampled in GLOBAL world coords, so heightmaps are seamless
-## across region borders. Trees are planted only where their blob (r<=2) fits
-## inside the region (3-block border margin) => no duplicates/holes between
-## neighbouring regions, at the cost of a sparse treeline exactly on borders.
-## ============================================================================
+## Columns and cross-border vegetation sample global coordinates.
 
 const REGION_SIZE := 256
-const REGION_HEIGHT := 64
-const SEA_LEVEL := 20
+const REGION_HEIGHT := 256
+const SEA_LEVEL := 88
 const CHUNK := 16
 
 const _IDX_MASK := REGION_HEIGHT - 1  # y bits
 
 static func _idx(x: int, y: int, z: int) -> int:
-	return y + (x << 6) + (z << 14)
+	return y + (x << 8) + (z << 16)
 
 
 # ---- static public API ------------------------------------------------------
@@ -85,8 +85,8 @@ static func set_block(rd: Dictionary, x: int, y: int, z: int, id: int) -> void:
 	if not rd.has("heightmap"):
 		return
 	var hm: PackedByteArray = rd["heightmap"]
-	var colbase := (x << 6) + (z << 14)
-	var yy := 63
+	var colbase := (x << 8) + (z << 16)
+	var yy := 255
 	while yy > 0 and blocks[colbase + yy] == Blocks.Id.AIR:
 		yy -= 1
 	hm[x + z * REGION_SIZE] = yy
@@ -112,7 +112,7 @@ static func chunk_bytes(rd: Dictionary, cx: int, cy: int, cz: int) -> PackedByte
 	var blocks: PackedByteArray = rd["blocks"]
 	for lz in CHUNK:
 		for lx in CHUNK:
-			var src_col := ((cz * CHUNK + lz) << 14) + ((cx * CHUNK + lx) << 6)
+			var src_col := ((cz * CHUNK + lz) << 16) + ((cx * CHUNK + lx) << 8)
 			var dst_col := (lz << 8) + (lx << 4)
 			for ly in CHUNK:
 				out[dst_col + ly] = blocks[src_col + cy * CHUNK + ly]
@@ -162,215 +162,265 @@ static func _hash2(seed: int, gx: int, gz: int) -> int:
 
 # ---- internals ---------------------------------------------------------------
 
+enum Biome { SEA, COAST, RIVER, MEADOW, WOODS, TAIGA, MARSH, DUNES, MESA, FOOTHILLS, ALPINE }
+const BIOME_NAMES := ["Sea","Coast","River","Meadow","Woodland","Pine forest","Marsh","Dunes","Mesa","Foothills","Alpine"]
+# Attempts per thousand columns, before local gaps.
+const TREES := [0,0,0,3,27,23,7,0,0,9,0]
+const FOLIAGE := ["ffffff","ffffff","90ba87","ffffff","b6eab6","99ccd7","bfda89","ffffff","ffffff","d9ddb7","ffffff"]
+
 var _seed := 0
-var _base: FastNoiseLite    # rolling continent/hills
-var _mount: FastNoiseLite   # ridged mountain mask
-var _detail: FastNoiseLite  # small bumps
-var _caves: FastNoiseLite   # 3D swiss-cheese
+var _land: FastNoiseLite
+var _uplift: FastNoiseLite
+var _ridges: FastNoiseLite
+var _rain: FastNoiseLite
+var _heat: FastNoiseLite
+var _stream: FastNoiseLite
+var _detail: FastNoiseLite
+var _caves: FastNoiseLite
+var _passage: FastNoiseLite
+
+
+func _field(offset: int, frequency: float, octaves: int) -> FastNoiseLite:
+	var field := FastNoiseLite.new()
+	field.seed = _seed + offset
+	field.noise_type = FastNoiseLite.TYPE_SIMPLEX_SMOOTH
+	field.fractal_type = FastNoiseLite.FRACTAL_FBM
+	field.fractal_octaves = octaves
+	field.fractal_gain = .42
+	field.frequency = frequency
+	return field
 
 
 func _setup(seed: int) -> void:
 	_seed = seed
-	_base = FastNoiseLite.new()
-	_base.seed = seed
-	_base.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	_base.fractal_type = FastNoiseLite.FRACTAL_FBM
-	_base.fractal_octaves = 3   # M13e: 4->3, drop the choppiest octave for plains
-	_base.fractal_lacunarity = 2.0
-	_base.fractal_gain = 0.5
-	_base.frequency = 0.0035
-
-	_mount = FastNoiseLite.new()
-	_mount.seed = seed + 1
-	_mount.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	_mount.frequency = 0.0045
-
-	_detail = FastNoiseLite.new()
-	_detail.seed = seed + 2
-	_detail.noise_type = FastNoiseLite.TYPE_PERLIN
-	_detail.frequency = 0.02
-
-	_caves = FastNoiseLite.new()
-	_caves.seed = seed + 3
-	_caves.noise_type = FastNoiseLite.TYPE_SIMPLEX
-	_caves.fractal_type = FastNoiseLite.FRACTAL_FBM
-	_caves.fractal_octaves = 2
-	_caves.frequency = 0.035
+	_land = _field(11,.00085,3)
+	_uplift = _field(23,.00115,2)
+	_ridges = _field(37,.0032,3)
+	_rain = _field(47,.0017,2)
+	_heat = _field(59,.00115,2)
+	_stream = _field(71,.00138,2)
+	_detail = _field(83,.008,3)
+	_caves = _field(97,.022,2)
+	_passage = _field(109,.016,1)
 
 
-## Terrain surface height (before water/trees) at global column (gx, gz).
-## Kept as an instance method so gameplay/dev tools can re-query it cheaply.
+# x = terrain elevation before water, y = biome. All fields use world coordinates.
+func landscape(x: int, z: int) -> Vector2i:
+	var land := _land.get_noise_2d(x,z)
+	var rain := _rain.get_noise_2d(x,z)
+	var heat := _heat.get_noise_2d(x,z)
+	var d := _detail.get_noise_2d(x,z)
+	var range_mask := smoothstep(.08,.63,_uplift.get_noise_2d(x,z))
+	var ridge := 1.0-absf(_ridges.get_noise_2d(x,z))
+	var valley := absf(_stream.get_noise_2d(x,z))
+	var inland := smoothstep(-.32,.08,land)
+	var dry := smoothstep(-.15,.32,heat)*smoothstep(.06,.46,-rain)
+	var wet := smoothstep(.22,.58,rain)*(1.0-smoothstep(-.04,.22,land))
+	var h := -34.0 + inland*42 + maxf(0,land)*15 + d*3
+	h = lerpf(h,1.5+d*5,wet*inland)
+	var hills := range_mask*smoothstep(-.29,.21,land)
+	# Broad shoulders carry smaller, weathered ridges instead of vertical contour walls.
+	var relief := hills*(51+smoothstep(.12,1.04,ridge)*62+d*16)
+	# Warm dry highlands erode into shelves. Blend towards steps only within the mesa.
+	var shelf := floorf(relief/9.0)*9.0+smoothstep(.55,1.0,fposmod(relief,9.0)/9.0)*9.0
+	h += lerpf(relief,shelf,dry*.87)+dry*(5*d+ridge*6)
+	# Wide floodplains grade down to channels, fading out in high mountain catchments.
+	var channel := (1.0-smoothstep(.012,.15,valley))*(1.0-smoothstep(.08,.55,hills))
+	h = lerpf(h,minf(h,-5.0+valley*105),channel)
+	# A sheltered starting valley blends into the surrounding continent. No hard spawn pad.
+	var distance := Vector2((x-128)*.86,z-128).length() + d*29 + rain*24
+	var shelter := 1.0-smoothstep(45,202,distance)
+	h = lerpf(h,7.0+d*3+land*3,shelter)
+	hills *= 1.0-shelter
+	# Preserve tower headroom without cutting the peaks flat.
+	if h>105:
+		h = 105+34*(1.0-exp(-(h-105)/34.0))
+	var height := clampi(roundi(h)+SEA_LEVEL,2,REGION_HEIGHT-28)
+	var biome := Biome.MEADOW
+	if height < SEA_LEVEL:
+		biome = Biome.RIVER if channel > .55 and inland > .71 else Biome.SEA
+	elif height <= SEA_LEVEL+1:
+		biome = Biome.MARSH if wet>.38 else Biome.COAST
+	elif shelter < .82:
+		if dry+d*.13>.42:
+			biome = Biome.MESA if hills>.15 else Biome.DUNES
+		elif h+d*14 >= 60:
+			biome = Biome.ALPINE
+		elif hills>.18:
+			biome = Biome.FOOTHILLS
+		elif heat < -.19:
+			biome = Biome.TAIGA
+		elif wet>.4:
+			biome = Biome.MARSH
+		elif rain>.06:
+			biome = Biome.WOODS
+	return Vector2i(height,biome)
+
+
 func surface_height(gx: int, gz: int) -> int:
-	var b := _base.get_noise_2d(gx, gz)            # ~[-1,1] rolling terrain
-	# M13e (Mike 11-23: "can't find a decent flat ground anywhere ... balance
-	# hills/water/flat"): compress the base toward 0 with a square law so the
-	# lowlands flatten into broad buildable plains while peaks stay sharp.
-	# Amplitude 40->26 and one fewer base octave (set in _setup) smooth the
-	# rolling; detail 3->1.5 kills the chop. The ridged t^2 term keeps the
-	# mountains dramatic, so we get plains AND peaks, not just hills everywhere.
-	var bc := b * absf(b)   # = sign(b)*b^2: compress toward 0 (plains), keep peaks
-	var mv := _mount.get_noise_2d(gx, gz)
-	var ridge := 1.0 - absf(mv)                    # ridged peaks
-	var t := clampf((ridge - 0.72) / 0.28, 0.0, 1.0)  # M13e: rarer, sharper peaks
-	var d := _detail.get_noise_2d(gx, gz)
-	var hf := 20.0 + bc * 22.0 + d * 1.5 + t * t * 42.0
-	return clampi(int(hf + 0.5), 1, REGION_HEIGHT - 4)  # 1..60
+	return landscape(gx,gz).x
+
+
+# Scout unedited terrain for future villages and keeps without loading whole regions.
+# This is a coarse suitability check. Placement must still validate every footprint cell.
+func settlement_candidate(x: int, z: int, radius := 32, tolerance := 3) -> bool:
+	var center := landscape(x,z)
+	if center.y not in [Biome.MEADOW,Biome.WOODS,Biome.TAIGA,Biome.DUNES]:
+		return false
+	if radius<1 or tolerance<0:
+		return false
+	var steps := ceili(radius/8.0)
+	for j in range(-steps,steps+1):
+		for i in range(-steps,steps+1):
+			var h := surface_height(x+clampi(i*8,-radius,radius),z+clampi(j*8,-radius,radius))
+			if h<=SEA_LEVEL+1 or absi(h-center.x)>tolerance:
+				return false
+	return true
+
+
+static func pine(hv: int) -> Dictionary:
+	var tree := {}
+	var height := 8 + (hv>>14)%5
+	for y in range(2,height+1):
+		var radius := 0 if y==height else (1 if y%2 or y>=height-3 else 2)
+		for x in range(-radius,radius+1):
+			for z in range(-radius,radius+1):
+				if x*x+z*z<=radius*radius+1:
+					tree[Vector3i(x,y,z)] = Blocks.Id.LEAF
+	for y in height-1:
+		tree[Vector3i(0,y,0)] = Blocks.Id.LOG
+	return tree
+
+
+func _outcrops(blocks: PackedByteArray, heights: PackedByteArray, hm: PackedByteArray, biomes: PackedByteArray, origin: Vector2i) -> void:
+	var falls := 0
+	for z in range(6,250,5):
+		for x in range(6,250,5):
+			var roll := _hash2(_seed+918,origin.x+x,origin.y+z)
+			var i := x+z*256
+			var h := heights[i]
+			if h<93: continue
+			if falls<3 and h>112 and roll%7==0:
+				for step in [1,-1,256,-256]:
+					var end: int = i+4*step
+					if heights[end]>h-5: continue
+					# Cut a spring into the uphill side, then spill into a plunge pool.
+					for n in 5:
+						var j: int = i+n*step
+						var level := h if n<4 else heights[end]
+						for y in range(mini(heights[j],heights[end] if n==3 else level),maxi(h,heights[j])+2):
+							blocks[(j<<8)+y] = Blocks.Id.WATER if y<=h else Blocks.Id.AIR
+						hm[j] = h
+					for delta in [1,-1,256,-256]:
+						var j: int = end+delta
+						if heights[j]==heights[end]:
+							blocks[(j<<8)+heights[j]] = Blocks.Id.WATER
+					falls += 1
+					break
+			if roll%100 >= (6 if biomes[i] in [Biome.FOOTHILLS,Biome.TAIGA,Biome.MESA] else 1): continue
+			for d in [0,1,-1,256,-256]:
+				var j: int = i+d
+				if hm[j]!=heights[j] or abs(heights[j]-h)>1: continue
+				for y in range(heights[j]+1,h+(3 if d==0 else 2)):
+					blocks[(j<<8)+y] = Blocks.Id.SANDSTONE if biomes[i]==Biome.MESA else Blocks.Id.STONE
+					hm[j] = y
 
 
 func _generate(rx: int, rz: int) -> Dictionary:
-	var n := REGION_SIZE * REGION_SIZE * REGION_HEIGHT
 	var blocks := PackedByteArray()
-	blocks.resize(n)  # implicitly all AIR
 	var hm := PackedByteArray()
-	hm.resize(REGION_SIZE * REGION_SIZE)
 	var heights := PackedByteArray()
-	heights.resize(REGION_SIZE * REGION_SIZE)  # raw terrain h per column (pre-water)
-
-	# M13e perf probe (env VG_GEN_PROFILE=1): per-pass timing, silent otherwise.
-	var _gp := OS.get_environment("VG_GEN_PROFILE") != ""
-	var _t0 := Time.get_ticks_msec()
-	# Pass 1: columns — stone/dirt, grass or sand cap, water fill, heightmap.
+	var biomes := PackedByteArray()
+	for data in [hm,heights,biomes]:
+		data.resize(65536)
+	var origin := Vector2i(rx,rz)*REGION_SIZE
+	# Copy repeated strata as whole columns, avoiding millions of interpreted stone writes.
+	var columns := {}
 	for z in REGION_SIZE:
-		var gz := rz * REGION_SIZE + z
 		for x in REGION_SIZE:
-			var gx := rx * REGION_SIZE + x
-			var h := surface_height(gx, gz)
-			var base := (x << 6) + (z << 14)
-			var stone_top := maxi(h - 3, 0)  # y in [0, stone_top) is stone
-			for y in stone_top:
-				blocks[base + y] = Blocks.Id.STONE
-			for y in range(stone_top, h):
-				blocks[base + y] = Blocks.Id.DIRT
-			# Surface cap: grass on land, sand on the submerged sea floor. The
-			# shoreline sand fringe is applied in pass 1b (it needs neighbour
-			# heights, which only exist once every column is measured).
-			blocks[base + h] = Blocks.Id.SAND if h < SEA_LEVEL else Blocks.Id.GRASS
-			for y in range(h + 1, SEA_LEVEL + 1):
-				blocks[base + y] = Blocks.Id.WATER
-			var i := x + z * REGION_SIZE
+			var sample := landscape(origin.x+x,origin.y+z)
+			var h := sample.x
+			var biome := sample.y
+			var i := x+z*256
 			heights[i] = h
-			hm[i] = maxi(h, SEA_LEVEL)  # water surface is the topmost non-air block
+			biomes[i] = biome
+			hm[i] = maxi(h,SEA_LEVEL)
+			if not columns.has(sample):
+				var column := PackedByteArray()
+				column.resize(h+1)
+				column.fill(Blocks.Id.STONE)
+				var top := Blocks.Id.GRASS
+				var soil := Blocks.Id.DIRT
+				match biome:
+					Biome.SEA,Biome.COAST,Biome.DUNES:
+						top = Blocks.Id.SAND
+						soil = Blocks.Id.SANDSTONE if biome==Biome.DUNES else Blocks.Id.SAND
+					Biome.RIVER:
+						top = Blocks.Id.GRAVEL
+					Biome.MESA:
+						top = Blocks.Id.SANDSTONE
+						soil = Blocks.Id.SANDSTONE
+					Biome.ALPINE:
+						top = Blocks.Id.STONE
+						soil = Blocks.Id.STONE
+				for y in range(maxi(1,h-4),h):
+					column[y] = soil
+				column[h] = top
+				column.resize(REGION_HEIGHT)
+				for y in range(h+1,SEA_LEVEL+1):
+					column[y] = Blocks.Id.WATER
+				columns[sample] = column
+			blocks.append_array(columns[sample])
 
-	var _t1 := Time.get_ticks_msec()
-	# Pass 1b (M13e, Mike 11-23: "only have sand go maybe 2 blocks around
-	# water, the rest of the flat areas should be grass"): land tops flip to
-	# SAND only within a 2-block fringe of water. The naive "test every column's
-	# 5x5" version cost ~400 ms of interpreted GDScript loop in a WATER-POOR
-	# region (region (1,0) seed 4242 blew the 500 ms stream budget at 733 ms),
-	# because it paid the full 25-cell probe on every low column regardless of
-	# how far it was from water. Instead DILATE outward from the sea-floor mask:
-	# cost scales with water area, so a flat grass region pays almost nothing.
-	# In-region marks hit the cached heights[]/beach[] arrays; only region-edge
-	# land cells (~4%) consult the pure cross-region surface_height().
-	var beach := PackedByteArray()
-	beach.resize(REGION_SIZE * REGION_SIZE)
+	# Intersect two 3D fields to form tunnels below the three-block crust.
 	for z in REGION_SIZE:
 		for x in REGION_SIZE:
-			if heights[x + z * REGION_SIZE] < SEA_LEVEL:
-				beach[x + z * REGION_SIZE] = 1  # submerged sea floor
-	# dilate the sea-floor mask 2 blocks outward -> the beach fringe. Read the
-	# source from the immutable heights[] (NOT beach[], which we are writing):
-	# reading the live array would let freshly-marked cells dilate again as the
-	# sweep passes them and flood-fill the whole region into sand.
-	for z in REGION_SIZE:
-		for x in REGION_SIZE:
-			if heights[x + z * REGION_SIZE] >= SEA_LEVEL:
-				continue
-			for dz in range(-2, 3):
-				var lz := z + dz
-				if lz < 0 or lz >= REGION_SIZE:
+			var base := _idx(x,0,z)
+			var ceiling := heights[x+z*256]-3
+			for y in range(2,ceiling,4):
+				var a := _caves.get_noise_3d(origin.x+x,y,origin.y+z)
+				if absf(a) > .13:
 					continue
-				for dx in range(-2, 3):
-					var lx := x + dx
-					if lx >= 0 and lx < REGION_SIZE:
-						beach[lx + lz * REGION_SIZE] = 1
-	# cross-region fringe: land cells hugging a region edge whose NEIGHBOUR
-	# region has water within 2 blocks (the dilation only sees in-region water).
-	for z in REGION_SIZE:
-		for x in REGION_SIZE:
-			if x >= 2 and x <= REGION_SIZE - 3 and z >= 2 and z <= REGION_SIZE - 3:
+				var b := _passage.get_noise_3d(origin.x+x,y,origin.y+z)
+				if a*a+b*b < .016:
+					# Leave broken shelves only on the floor of a new deep
+					# opening, never across vertically connected passages.
+					var floor_y := y
+					if y<=14 and blocks[base+y-1]==Blocks.Id.STONE:
+						var fault := _hash2(_seed+y,origin.x+x,origin.y+z)
+						if fault%7==0: floor_y+=1+int((fault>>8)%5==0)
+					for yy in range(floor_y,mini(y+4,ceiling)):
+						blocks[base+yy] = Blocks.Id.AIR
+	_place_ores(blocks,rx,rz)
+	_outcrops(blocks,heights,hm,biomes,origin)
+	# Also evaluate trunks outside this region so canopies cross boundaries.
+	for z in range(-3,259):
+		for x in range(-3,259):
+			var gx := origin.x+x
+			var gz := origin.y+z
+			var hv := _hash2(_seed,gx,gz)
+			if hv%1000 >= 27:
 				continue
-			var ie := x + z * REGION_SIZE
-			if heights[ie] < SEA_LEVEL:
-				continue  # already sea floor
-			var gxe := rx * REGION_SIZE + x
-			var gze := rz * REGION_SIZE + z
-			for dz in range(-2, 3):
-				for dx in range(-2, 3):
-					if surface_height(gxe + dx, gze + dz) < SEA_LEVEL:
-						beach[ie] = 1
-						break
-				if beach[ie] == 1:
-					break
-	# apply: beach land tops become sand (sea floor was already capped in pass 1)
-	for z in REGION_SIZE:
-		for x in REGION_SIZE:
-			var ia := x + z * REGION_SIZE
-			if beach[ia] == 1 and heights[ia] >= SEA_LEVEL:
-				blocks[(x << 6) + (z << 14) + heights[ia]] = Blocks.Id.SAND
-
-	var _t2 := Time.get_ticks_msec()
-	# Pass 2: caves — 3D noise, carve only underground (keep y=0 bedrock and a
-	# 2-block crust under the surface so caves rarely break the grass/sea floor).
-	# Sampled every 2nd y (cave wavelength >> 2 blocks; halves noise cost).
-	for z in REGION_SIZE:
-		var gz := rz * REGION_SIZE + z
-		for x in REGION_SIZE:
-			var gx := rx * REGION_SIZE + x
-			var h := heights[x + z * REGION_SIZE]
-			if h < 4:
+			var here := x>=0 and x<256 and z>=0 and z<256
+			var sample := Vector2i(heights[x+z*256],biomes[x+z*256]) if here else landscape(gx,gz)
+			if hv%1000 >= TREES[sample.y] or sample.x<=SEA_LEVEL+1:
 				continue
-			var base := (x << 6) + (z << 14)
-			var y := 1
-			while y < h - 1:  # crust stays at h-1 and h
-				var c := _caves.get_noise_3d(gx, y, gz)
-				if absf(c) < 0.055:
-					for yy in range(y, mini(y + 2, h - 1)):
-						var id := blocks[base + yy]
-						if id == Blocks.Id.STONE or id == Blocks.Id.DIRT or id == Blocks.Id.SAND:
-							blocks[base + yy] = Blocks.Id.AIR
-				y += 2
-
-	_place_ores(blocks, rx, rz)
-	var _t3 := Time.get_ticks_msec()
-	# Pass 3: sparse trees on grass only, fully inside the region (3-block
-	# margin so the leaf blob never crosses a region border).
-	for z in range(3, REGION_SIZE - 3):
-		for x in range(3, REGION_SIZE - 3):
-			var h := heights[x + z * REGION_SIZE]
-			if h <= SEA_LEVEL + 1 or h > REGION_HEIGHT - 11:
-				continue
-			var base := (x << 6) + (z << 14)
-			if blocks[base + h] != Blocks.Id.GRASS:
-				continue
-			var hv := _hash2(_seed, rx * REGION_SIZE + x, rz * REGION_SIZE + z)
-			# M13e (Mike 11-23: "we really pack a ton of trees on every seed"):
-			# the sand->grass fringe roughly DOUBLED the tree-eligible area (trees
-			# only spawn on grass, and lowland that used to be sand is now grass),
-			# so the old 3% rate produced a far denser forest than before. Halve
-			# the rate to 1.5% -> back to the density Mike was happy with, plus
-			# less leaf geometry (gen, mesh, and the canopy overdraw he feels).
-			if hv % 200 >= 3:  # ~1.5% of eligible columns (was 3%)
-				continue
-			var shape := tree_shape(hv)
+			if sample.y==Biome.TAIGA:
+				hv += (4-(hv>>12)%5)<<12
+			var shape := pine(hv) if sample.y==Biome.TAIGA else tree_shape(hv)
 			for off: Vector3i in shape:
-				var px := x + off.x
-				var pz := z + off.z
-				var ly := h + 1 + off.y
+				var px := x+off.x
+				var pz := z+off.z
+				if px<0 or px>=256 or pz<0 or pz>=256:
+					continue
+				var ly := sample.x+1+off.y
 				var idx := _idx(px,ly,pz)
 				if blocks[idx] == Blocks.Id.AIR or blocks[idx] == Blocks.Id.LEAF:
 					blocks[idx] = shape[off]
-					var col := px + pz*REGION_SIZE
+					var col := px + pz*256
 					hm[col] = maxi(hm[col],ly)
 
-	var _t4 := Time.get_ticks_msec()
-	# ---- M11 MEADOW pass (Mike: "grass and flowers of a few different
-	# colors"): deterministic per-column scatter ON TOP of the finished
-	# terrain, same splitmix family as every other seeded decision. Runs
-	# AFTER terrain+trees so heights are final; one hash per column, pure
-	# integer buckets => region bytes are a function of (seed, rx, rz)
-	# alone, cross-process identical (battery proves it; masters REBASE
-	# because the world genuinely changed — announced in commit + README).
+
 	for z in REGION_SIZE:
 		for x in REGION_SIZE:
 			var gi := x + z * REGION_SIZE
@@ -390,38 +440,52 @@ func _generate(rx: int, rz: int) -> Dictionary:
 			# Jitter patch boundaries so flower stands fade into shorter grass.
 			var patch := _hash2(_seed+123,(gx+int(roll%4))>>3,(gz+int((roll>>5)%4))>>3)
 			var pid := -1
+			if biomes[gi] in [Biome.TAIGA,Biome.FOOTHILLS] and roll%3 != 0:
+				continue
 			if (roll>>12)%100 < (17 if patch%5 == 0 else 2):
 				pid = Blocks.Id.FLOWER_RED + int(((patch if roll%5 else roll)>>9)%5)
 			elif (roll>>24)%100 < 25+(patch>>18)%48:
 				pid = Blocks.Id.GRASS_TUFT
+			if pid>=Blocks.Id.FLOWER_RED:
+				if biomes[gi]==Biome.TAIGA: pid = Blocks.Id.FLOWER_PINK
+				if biomes[gi]==Biome.WOODS: pid = Blocks.Id.FLOWER_BLUE
 			if pid >= 0:
 				blocks[_idx(x, ty + 1, z)] = pid
 				# heightmap NOT bumped: plants ride on top of grass and the
 				# surface consumers (spawn/trees/raycast law) read the last
 				# SOLID cell; hm already points at the grass block itself.
 
+	var sites = preload("res://scripts/realm_sites.gd")
+	var town := sites.plan(self,rx,rz)
+	sites.new().build(town,blocks,hm)
+	var vault=preload("res://scripts/deep_vault.gd")
+	var wing := vault.plan(self,rx,rz)
+	vault.build(wing,blocks,hm)
+	var mines = preload("res://scripts/old_mines_plan.gd")
+	var mine := mines.plan(self,rx,rz,town,wing)
+	mines.build(mine,blocks)
 	# M13: skylight is computed ON-THE-FLY by the mesher from the heightmap
 	# (Lighting.column_light), so no light array is stored here — zero gen cost,
 	# and dig/place need no re-propagation because the heightmap is the only
 	# state and it is already maintained by apply_edit_static.
-	if _gp:
-		print("GENPROF rx=%d rz=%d | p1=%d p1b=%d caves=%d trees=%d meadow=%d total=%d" % [
-			rx, rz, _t1 - _t0, _t2 - _t1, _t3 - _t2, _t4 - _t3,
-			Time.get_ticks_msec() - _t4, Time.get_ticks_msec() - _t0])
-	return {
+	var rd := {
 		"seed": _seed, "rx": rx, "rz": rz,
+		"sites53": true, "old_mine": mine, "mine_generated": not mine.is_empty(),
+		"vault_version": 3,
 		"size": REGION_SIZE, "height": REGION_HEIGHT, "sea": SEA_LEVEL,
-		"blocks": blocks, "heightmap": hm,
+		"blocks": blocks, "heightmap": hm, "biomes": biomes,
 	}
+	rd.king_roads = preload("res://scripts/king_roads.gd").new().build(self,rd,heights,town,wing)
+	return rd
 
 # Per 16x16 world column: attempts, chance %, min/max Y, min/max vein length.
 # Small rare veins run first. Only existing stone is replaced, never cave air,
 # the protected floor, trees, construction or blocks in an already saved region.
 const DEPOSITS := [
-	[Blocks.Id.DIAMOND_ORE, 1, 38, 1, 8, 2, 5],
-	[Blocks.Id.GOLD_ORE, 2, 65, 2, 14, 3, 7],
-	[Blocks.Id.IRON_ORE, 8, 100, 3, 25, 5, 10],
-	[Blocks.Id.COAL_ORE, 12, 100, 4, 34, 7, 13],
+	[Blocks.Id.DIAMOND_ORE, 2, 35, 2, 30, 2, 5],
+	[Blocks.Id.GOLD_ORE, 4, 65, 8, 56, 3, 7],
+	[Blocks.Id.IRON_ORE, 17, 100, 12, 98, 5, 10],
+	[Blocks.Id.COAL_ORE, 27, 100, 26, 142, 7, 13],
 ]
 const STEPS := [Vector3i.RIGHT,Vector3i.LEFT,Vector3i.UP,Vector3i.DOWN,Vector3i.BACK,Vector3i.FORWARD]
 
@@ -438,6 +502,11 @@ func _place_ores(blocks: PackedByteArray, rx: int, rz: int) -> void:
 					if rng.randi_range(1,100) > spec[2]:
 						continue
 					var p := Vector3i(cx*16+rng.randi_range(0,15),rng.randi_range(spec[3],spec[4]),cz*16+rng.randi_range(0,15))
+					# Bias vein starts downward without changing the rare
+					# upper limit or subsequent random walk draw order.
+					if spec[0] in [Blocks.Id.DIAMOND_ORE,Blocks.Id.GOLD_ORE]:
+						var t := inverse_lerp(float(spec[3]),float(spec[4]),float(p.y))
+						p.y = roundi(lerpf(spec[3],spec[4],t*t*t))
 					var direction := rng.randi_range(0,5)
 					for step in rng.randi_range(spec[5],spec[6]):
 						if p.x >= 0 and p.z >= 0 and p.x < 256 and p.z < 256:

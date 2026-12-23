@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1128.png",
+  "id": 1128,
+  "name": "Split Runestone",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

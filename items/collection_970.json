@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_970.png",
+  "id": 970,
+  "name": "Distillation Alembic",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

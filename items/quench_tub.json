@@ -1,0 +1,10 @@
+{
+  "id": 629,
+  "name": "Quench Tub",
+  "category": "village",
+  "stack": 64,
+  "icon": "res://assets/icons/quench_tub.png",
+  "props": {
+    "display_mesh": true
+  }
+}

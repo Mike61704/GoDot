@@ -1,0 +1,16 @@
+{
+  "recipe": "sandstone",
+  "station": "hand",
+  "output": {
+    "id": 20,
+    "label": "sandstone",
+    "count": 1
+  },
+  "inputs": [
+    {
+      "id": 4,
+      "label": "sand",
+      "count": 4
+    }
+  ]
+}

@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1013.png",
+  "id": 1013,
+  "name": "Prickly Pear",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

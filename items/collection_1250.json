@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1250.png",
+  "id": 1250,
+  "name": "Ashlar Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

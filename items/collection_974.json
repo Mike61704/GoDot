@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_974.png",
+  "id": 974,
+  "name": "Rushlight Maker",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

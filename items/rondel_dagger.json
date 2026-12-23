@@ -1,0 +1,17 @@
+{
+  "id": 566,
+  "name": "Rondel Dagger",
+  "category": "gear",
+  "stack": 1,
+  "icon": "res://assets/icons/rondel_dagger.png",
+  "props": {
+    "display_mesh": true,
+    "grip_units": [
+      0,
+      4,
+      0
+    ],
+    "held_height": 0.32,
+    "swing_pose": true
+  }
+}

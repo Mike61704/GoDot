@@ -1,0 +1,8 @@
+{
+  "id": 514,
+  "name": "Oak Ladder",
+  "category": "fitting",
+  "icon": "res://assets/icons/oak_ladder.png",
+  "stack": 64,
+  "props": {}
+}

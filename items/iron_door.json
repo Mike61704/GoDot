@@ -1,0 +1,8 @@
+{
+  "id": 501,
+  "name": "Iron Door",
+  "category": "building",
+  "icon": "res://assets/icons/iron_door.png",
+  "stack": 64,
+  "props": {}
+}

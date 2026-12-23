@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_805.png",
+  "id": 805,
+  "name": "Desert Sandstone Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

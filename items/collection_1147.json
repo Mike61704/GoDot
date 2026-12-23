@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1147.png",
+  "id": 1147,
+  "name": "Stalagmite Cluster",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_946.png",
+  "id": 946,
+  "name": "Peg Rail Coat Tree",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

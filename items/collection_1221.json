@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1221.png",
+  "id": 1221,
+  "name": "Cobblestone Lower Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

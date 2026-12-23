@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_853.png",
+  "id": 853,
+  "name": "Sunwheel Timber",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,21 @@
+{
+  "recipe": "ashlar",
+  "station": "hand",
+  "output": {
+    "id": 36,
+    "label": "ashlar",
+    "count": 4
+  },
+  "inputs": [
+    {
+      "id": 3,
+      "label": "stone",
+      "count": 4
+    },
+    {
+      "id": 4,
+      "label": "sand",
+      "count": 1
+    }
+  ]
+}

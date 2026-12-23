@@ -1,0 +1,10 @@
+{
+  "id": 547,
+  "name": "Linen Bolt",
+  "category": "trade",
+  "icon": "res://assets/icons/linen_bolt.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

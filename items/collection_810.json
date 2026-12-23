@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_810.png",
+  "id": 810,
+  "name": "Kiln Brick Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_951.png",
+  "id": 951,
+  "name": "Birch Broom and Pan",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

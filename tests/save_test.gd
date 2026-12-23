@@ -7,7 +7,7 @@ const SEED := 4242
 const RX := 3
 const RZ := -2
 const CACHE_DIR := "res://cache"
-const RAW := 256 * 256 * 64
+const RAW := 256 * 256 * WorldGen.REGION_HEIGHT
 const HMLEN := 256 * 256
 
 var _fails := 0
@@ -71,9 +71,10 @@ func _initialize() -> void:
 	check(not got.is_empty(), "load_region returned null")
 	if not got.is_empty():
 		check(int(got["seed"]) == SEED and int(got["rx"]) == RX and int(got["rz"]) == RZ, "meta mismatch")
-		check(int(got["size"]) == 256 and int(got["height"]) == 64 and int(got["sea"]) == 20, "consts mismatch")
+		check(int(got["size"]) == 256 and int(got["height"]) == WorldGen.REGION_HEIGHT and int(got["sea"]) == WorldGen.SEA_LEVEL, "consts mismatch")
 		var vh2 := _sha(got["blocks"])
 		check(vh2 == vh, "voxel hash mismatch after roundtrip")
+		check(got.biomes == rd.biomes, "biome mismatch")
 		check(_sha(got["heightmap"]) == _sha(rd["heightmap"]), "heightmap hash mismatch")
 		check(got["blocks"] == rd["blocks"] and got["heightmap"] == rd["heightmap"], "byte compare mismatch")
 		# block-for-block spot check via WorldGen API (independent of hash)
@@ -81,7 +82,7 @@ func _initialize() -> void:
 		for i in 4096:
 			var x := (i * 37) & 255
 			var z := (i * 911) & 255
-			var y := (i * 13) & 63
+			var y := (i * 13) & 255
 			if WorldGen.block_at(got, x, y, z) != WorldGen.block_at(rd, x, y, z):
 				diffs += 1
 		check(diffs == 0, "spot-check diffs=%d" % diffs)

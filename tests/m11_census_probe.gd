@@ -9,10 +9,10 @@ func _initialize() -> void:
 	var total := {}
 	var win := 0
 	var near := []
-	for y in 64:
+	for y in WorldGen.REGION_HEIGHT:
 		for z in 256:
 			for x in 256:
-				var id: int = blocks[y + (x << 6) + (z << 14)]
+				var id: int = blocks[y + (x << 8) + (z << 16)]
 				if Blocks.is_plant(id):
 					var n: String = Blocks.NAMES[id]
 					total[n] = int(total.get(n, 0)) + 1
@@ -38,4 +38,4 @@ func _initialize() -> void:
 	quit(0)
 
 static func _i(x: int, y: int, z: int) -> int:
-	return y + (x << 6) + (z << 14)
+	return y + (x << 8) + (z << 16)

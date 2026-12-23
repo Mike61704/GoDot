@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_829.png",
+  "id": 829,
+  "name": "Cedar Shake Roof",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

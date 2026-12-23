@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1181.png",
+  "id": 1181,
+  "name": "Striped Sailboat",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

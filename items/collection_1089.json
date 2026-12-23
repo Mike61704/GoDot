@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1089.png",
+  "id": 1089,
+  "name": "Stone Field Roller",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

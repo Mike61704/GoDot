@@ -1,4 +1,99 @@
 id,phase,type,target_seconds,trigger,prompt,status
+highway.traders,5.16,voice,2.0,Open and leave travelling merchant stall,Reuse voice.merchant.greet and voice.merchant.farewell with positional cooldowns. Never on proximity alone.,integrated; listening pending
+highway.sale,5.16,effect,0.3,Sell dungeon drops and crafted wares,Use trade.sell or trade.buy on successful deals and ui.error on rejected deals. Never while scrolling.,integrated; listening pending
+highway.travellers,5.16,effect,0.4,Passing cart and road parties,Reuse rpg.hoof for horse gait and steps.gravel or steps.timber for the walkers. Avoid stacked family footfalls.,integrated; listening pending
+highway.paths,5.16,effect,0.3,Stairs and crossings,Existing walking surface and horse cues follow actual motion. Signs and lanterns and supply stops stay silent.,integrated; listening pending
+highway.lodge,5.16,effect,0.2,Discover a roadside hut,Use ui.select once with the map notice. No repeating ambient or compass sounds.,integrated; listening pending
+highway.formation,5.16,effect,0.2,Companions wander then follow,Keep the existing wolf and spell cues. No UI event or cast cue when picking a new target.,integrated; listening pending
+wayfarers.map,5.15,effect,0.2,Discoveries and map pins,Reuse ui.select on discovery and selection; ui.confirm / ui.drop / ui.error on marker edits. Compass and redraws stay quiet.,integrated; listening pending
+wayfarers.travel,5.15,effect,0.3,Passing travelers on roads and bridges,Reuse steps.gravel and steps.timber for walkers and rpg.hoof for riders; combat.blade / combat.flesh on attacks and damage.,integrated; listening pending
+wayfarers.horse,5.15,effect,0.2,Horse follow and wait,Reuse ui.select / ui.error for orders and positional rpg.hoof for following.,integrated; listening pending
+wayfarers.party,5.15,effect,0.3,Companion hunt and spacing,Keep existing bites and loot cues; do not repeat orders during formation changes.,integrated; listening pending
+arcana.wolf,5.14,effect,0.2,Companions panel orders and wolf loot,Reuse ui.select or ui.error on command; trade.pickup once per successful collection.,integrated; listening pending
+arcana.grimoire,5.14,effect,0.2,Spellbook navigation and training,Reuse ui.open / ui.close / ui.select / ui.error; magic.grove for learning or refund.,integrated; listening pending
+arcana.binding,5.14,effect,0.5,Bound weapon and armor,Reuse magic.cast_start and combat.blade or combat.bow at release; magic.grove for armor.,integrated; listening pending
+arcana.rune,5.14,effect,0.6,Trap placed and triggered,Reuse magic.cast_start then combat.warning and magic.ember at the rune.,integrated; listening pending
+arcana.restoration,5.14,effect,0.6,Healing Light or Sanctuary,Reuse magic.grove once on successful cast. No pulse spam.,integrated; listening pending
+arcana.elements,5.14,effect,0.6,Flame Fan or Frost Nova,Reuse magic.ember or magic.frost once per cast.,integrated; listening pending
+arcana.intercept,5.14,effect,0.5,Spirits intercept enemy strikes,Reuse combat.plate or combat.flesh; ghost.death when slain.,integrated; listening pending
+rpg.hoof,5.13,effect,0.233,Hoof impact on ground contact,One-shot; no loop.,integrated; listening pending
+rpg.hoof2,5.13,effect,0.233,Second hoof variation,One-shot; no loop.,integrated; listening pending
+rpg.hoof3,5.13,effect,0.233,Third hoof variation,One-shot; no loop.,integrated; listening pending
+rpg.neigh,5.13,effect,2.195,Horse whinny,One-shot; no loop.,integrated; listening pending
+rpg.snort,5.13,effect,0.597,Short nasal breath,One-shot; no loop.,integrated; listening pending
+rpg.crunch,5.13,effect,0.704,Fruit or carrot at lips,One-shot; no loop.,integrated; listening pending
+rpg.bread,5.13,effect,0.692,Bread or pie at lips,One-shot; no loop.,integrated; listening pending
+rpg.meal,5.13,effect,0.68,Other meal bite,One-shot; no loop.,integrated; listening pending
+rpg.drink,5.13,effect,0.424,Drink or potion swallow,One-shot; no loop.,integrated; listening pending
+rpg.rest,5.13,effect,0.951,Sleep transition,One-shot; no loop.,integrated; listening pending
+rpg.lesson1,5.13,voice,1.262,Guild lesson,What holds a spirit here?,integrated; listening pending
+rpg.lesson2,5.13,voice,0.921,Guild lesson,"The circle, Master?",integrated; listening pending
+rpg.lesson3,5.13,voice,2.975,Guild lesson,Your focus. The circle just keeps your boots safe.,integrated; listening pending
+rpg.lesson4,5.13,voice,1.59,Guild lesson,That explains the scorch marks.,integrated; listening pending
+oath.pack,5.13,effect,,Wolf bonding and companion defense,Reuse canine calls and combat cues; show bond and health on sheet.,reuse or silence
+oath.guild,5.13,effect,,Training and magical defense,Reuse spell sounds with visible bolts. No crowd loop.,reuse or silence
+oath.conjure,5.13,effect,,Spirit summoning,Cast feedback with visible summon and cooldown.,reuse or silence
+oath.trade,5.13,effect,,Guild and Paddock,Reuse shop feedback; no sound on aim.,reuse or silence
+oath.controls,5.13,effect,,Controller navigation and save names,Use existing menu cues. No stick or text-entry loop.,reuse or silence
+oath.skills,5.13,effect,,Ranks and training,Skill sheet feedback; no continuous XP sound.,reuse or silence
+oath.utility,5.13,effect,,Crafted prop use,Show action feedback; no passive room loop.,reuse or silence
+trail.lasso,5.12,effect,0.30,Lasso throw,Local design and synthesized rope swish.,implemented
+trail.saddle,5.12,effect,0.20,Horse tack,Short leather and buckle accent.,implemented
+trail.hooves,5.12,effect,0.27,Riding,Paired impacts with no persistent idle loop.,superseded by rpg.hoof
+trail.oar,5.12,effect,0.60,Rowboat stroke,Filtered splash on the moving oar.,implemented
+trail.vent,5.12,effect,0.80,Lava vent,Bubbling low surge for an eruption. Cave formations remain silent.,implemented
+trail.summon,5.12,effect,1.20,Forest witch summons,Shimmering rising call. No ambient cottage loop.,implemented
+trail.coyote,5.12,effect,0.15,Coyote,Short bent yip.,implemented
+trail.bear,5.12,effect,0.40,Bear,Low rough growl.,implemented
+travel512,5.12,effect,,Stable horse purchases and supplies,Reuse trade and inventory feedback. No extra sound for experience or tying progress.,reuse
+home512,5.12,effect,,Storage home and furnace,Reuse panel and interaction sounds. Do not stack an extra tone for home changes.,reuse
+wild512,5.12,effect,,Wolves alligators cave enemies and human opponents,Reuse combat feedback. No extra loops or dodge cues.,reuse
+staff512,5.12,effect,,Fire and ice staff,Use existing cast and hit cues without repeating per particle.,reuse
+rock512,5.12,effect,,Depth and light changes,Retain mining impacts. No cue on automatic belt lighting or enemy placement.,reuse
+potion512,5.12,effect,,Drinking,Use consumption feedback only on success.,reuse
+pickup511,5.11,effect,,Successful ground pickup,Original short synthesized bleep. No sound on refused collection.,implemented
+xp511,5.11,effect,,XP orb arrival,Original rising note once per burst. Cosmetic orbs do not grant additional XP.,implemented
+mite511,5.11,effect,,Silex Mite,Reuse hostile combat cues for the bite and damage.,reuse
+chimejaw511,5.11,effect,,Chimejaw,Reuse melee combat feedback on the slam. No ambient loop.,reuse
+belt511,5.11,effect,,Equip a brass lantern,Use gear feedback. Automatic light changes are silent to avoid chatter at cave mouths.,reuse
+gallery511,5.11,effect,,Mineshaft and minecart,Keep tracks and cobwebs silent. Use pickup feedback for ore and storage interactions for player carts.,reuse
+talents511,5.11,effect,,Spend points or jump again,Use character selection and movement cues. Passive mining upgrades add no extra impacts.,reuse
+reopen511,5.11,effect,,Cleared vault and weekly refresh,Keep map updates silent. Existing vault completion audio plays at victory only.,reuse
+stairs511,5.11,effect,,Town staircase travel,Keep regular movement feedback without extra sounds for half steps.,reuse
+tools510,5.10,effect,,Tiered mining and weapon hits,Reuse existing contact and block break cues once per event. Recipe descriptions are silent; keep selection and craft feedback.,reuse
+touch59,5.9,ui,,Touchscreen actions,Reuse existing action and menu feedback once; auto jump and rim sprint use normal movement sounds; stick input and rotation stay silent,reuse
+shingles581,5.8.1,effect,,Roof course extension,Reuse successful placement once; snapping and automatic end boards are silent,reuse
+ore581,5.8.1,effect,,Identify ore in torchlight,Keep mining impact and break cues; visual mineral contrast and ore name are silent,reuse
+bloomery58,5.8,effect,,Batch smelting,Reuse furnace ignition once per paid batch and trade pickup once per successful claim; progress and quantity changes silent; flame shows active heat,reuse
+seams58,5.8,effect,,Mixed copper seam,Reuse iron break and pickup sounds; no second strike for a byproduct,reuse
+graphics572,5.7.2,ui,,Graphics controls,Reuse menu clicks; automatic backend selection and ray strength are silent,reuse
+vault.candles571,5.7.1,ambience,,Dungeon candles and candelabras,Flickering wax flames stay quiet so footsteps and enemy warnings carry,intentional silence
+rain.shelter571,5.7.1,ambience,,Rain above shelter,Keep outdoor rain audible while sheltered without extra impact layers,reuse
+guard.defense571,5.7.1,effect,,Guards engage a hostile,Reuse weapon cues with readable strike motion,reuse
+street571,5.7.1,dialogue,,Distinct nearby conversational pairs,Reuse lane57 takes with priority for direct player speech and alarms; caption the foreground exchange,reuse
+shop571,5.7.1,effect,,Staff at work,Retain role-specific work cues; shelf and service gestures do not play an inventory transaction,reuse
+stag571,5.7.1,effect,,Red Stag service,Reuse inn dining sounds and real conversation beats; no repeating crowd bed,reuse
+reaction571,5.7.1,gesture,,Brief amused response or idle gesture,Keep gestures silent under dialogue so punchlines remain audible,intentional silence
+voice.court.lane57,5.7,dialogue,,Nearby conversation or direct talk,208 personal responses and 150 street turns keyed by subtitle; yield to alarms and direct speech,listening pending
+voice.court.young,5.7,dialogue,,Child greeting,Two processed existing performances instead of adult villager cues,listening pending
+bard57,5.7,music,,Lute performance,Positional changing melody with fretted chords and plucked accompaniment,listening pending
+meal57,5.7,effect,,NPC eating gestures,Silent gestures to avoid a distracting chorus of chewing,intentional silence
+magic57,5.7,effect,,Larger spell projectiles,Reuse spell warnings and impacts; avoid multiplying launch sounds,reuse
+vault57,5.7,ambience,,Dungeon haze and grime,Retain existing ambience without an extra looping layer,reuse
+creature56,5.6,effect,0.6,Encounter calls and attacks,"Nonverbal spider clicks and hiss; slime, dragon, troll, orc and goblin reactions routed to Effects",listening pending
+combat.warning,5.6,effect,0.7,Secondary windup,Positional warning paired with visible strike zone and impact,integrated
+combat.bow,5.6,effect,0.5,Arrow release,Only on committed shot; silent nock and draw with visual charge,integrated
+magic.player,5.6,effect,0.7,Spell cast,Reuse ember frost grove and cast_start; fizzle on obstruction or insufficient mana,integrated
+agenda56,5.6,effect,0.7,Foraging,Use species feed cues at destination; contextual errands use text only,integrated
+workshop56,5.6,effect,0.4,Station crafting,Reuse success and refusal cues; no autonomous workstation loop,integrated
+city.court,5.5,voice,3,Regional city interaction,Reuse court dialogue and existing guard response with subtitles,integrated
+region.grade,5.5,effect,0.4,Walk graded approaches,Existing step sounds only; no construction sounds on stream,integrated
+region.vault,5.5,effect,1,Variable tier traps and sentries,Reuse rune warnings and species cues; silent map labels,integrated
+vault.cache,5.4,effect,1,Guarded crossing cache,Reuse reliquary coin jingle on successful claim,integrated
+vault.bridge,5.4,effect,1,Lower drawbridge once,Reuse village.door with visible deck movement,integrated
+warden.return,5.4,music,6,Warden defeated once,Original rising plucked cadence over ducked score with gold exit beacon,integrated
+warden.mark,5.4,effect,1.4,Floor sigil warning and impact,Reuse magic.cast_start and magic.ember with bright warning ring,integrated
+warden.travel,5.4,effect,1,Opt in return to vault entrance,Reuse magic.grove with onscreen arrival,integrated
 mine.stone.contact,1,effect,0.55,Valid pickaxe contact with stone,"One hand forged iron pick striking solid granite. Immediate sharp clink with a gritty low knock and tiny chips falling away. Close dry isolated hit. No swing or music.",planned
 music.frontier,1,music,45,Quiet daytime travel excerpt,"Original instrumental medieval countryside exploration. Fingerpicked gut string lute and soft bowed fiddle. A rising fourth then a descending step with long rests. Warm curious restrained mood around 74 BPM. Leave room for footsteps. Quiet open ending. No vocals drums or cinematic swell.",planned
 mine.wood.contact,1,effect,0.5,Valid axe contact with log,"Single iron axe bite into fresh oak. Tight woody crack with a low hollow thunk and short splinter tail. Dry close perspective. No tree falling.",planned
@@ -9,3 +104,10 @@ furnace.ignite,1,effect,1.2,Cold furnace begins burning,"Small charcoal hearth c
 furnace.burn,1,loop,12,Loaded burning furnace,"Steady enclosed charcoal fire behind a stone opening. Gentle low air draw and tiny irregular coal ticks. Stable seamless bed with no ignition ending voices or large pops.",planned
 storage.chest.open,1,effect,0.9,Chest opens successfully,"One small oak chest lid lifting. Iron latch releases then a short worn hinge creak and a soft wooden stop. Close dry recording.",planned
 ambience.meadow,1,loop,20,Open grassland daytime,"Soft light breeze moving through long meadow grass. Even gentle rustle with sparse distant insects. Seamless outdoor bed without gust peaks birds footsteps or music.",planned
+craft.wood.success,1,effect,0.6,Any wooden item crafted successfully,"Workbench acknowledgment: one firm planing stroke ending in a clean stop, small brass tick at the tail. Close dry perspective. No saw running.",planned
+craft.stone.success,1,effect,0.6,Any stone item crafted successfully,"Two cobbler's stones meeting once with a gritty knick, dust puff underneath, brief settle. Close dry and weighty. No chisel carving.",planned
+craft.metal.success,1,effect,0.8,Metal tool crafted successfully,"One anvil ring under a cloth-damped hammer blow, fast metallic bloom cut short, faint brass button click at the end. Close dry. No forge hiss or sword fanfare.",planned
+town.guard.alarm,4,voice,1.5,Assault on resident,"One frightened village trader calling Guards! Help! Urgent natural voice outdoors. No crowd or music.",planned
+town.guard.strike,4,effect,0.6,Guard lands melee hit,"Short iron blade impact on padded leather with a faint chainmail rattle. Reuse existing melee hit when possible.",planned
+animal.hurt,7,effect,0.6,Nonfatal hit per species,"Brief startled animal call matching the species. Reuse existing alarm variants before generating.",planned
+animal.fall,7,effect,0.8,Lethal hit per size class,"Soft body landing in grass with a short rustle. Reuse existing ground impact by weight.",planned

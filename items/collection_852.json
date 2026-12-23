@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_852.png",
+  "id": 852,
+  "name": "Hourglass Timber",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

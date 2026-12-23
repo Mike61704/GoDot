@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1169.png",
+  "id": 1169,
+  "name": "Fishing Net Frame",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

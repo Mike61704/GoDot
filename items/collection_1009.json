@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1009.png",
+  "id": 1009,
+  "name": "Cotton Grass",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

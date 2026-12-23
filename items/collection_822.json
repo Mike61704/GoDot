@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_822.png",
+  "id": 822,
+  "name": "Kiln Brick Pier",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

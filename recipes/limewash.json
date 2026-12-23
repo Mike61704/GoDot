@@ -1,0 +1,21 @@
+{
+  "recipe": "limewash",
+  "station": "hand",
+  "output": {
+    "id": 33,
+    "label": "limewash",
+    "count": 4
+  },
+  "inputs": [
+    {
+      "id": 4,
+      "label": "sand",
+      "count": 2
+    },
+    {
+      "id": 3,
+      "label": "stone",
+      "count": 2
+    }
+  ]
+}

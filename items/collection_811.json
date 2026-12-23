@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_811.png",
+  "id": 811,
+  "name": "Desert Sandstone Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

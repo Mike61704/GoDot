@@ -1,0 +1,10 @@
+{
+  "id": 601,
+  "name": "Timber Gable",
+  "category": "castle",
+  "stack": 64,
+  "icon": "res://assets/icons/timber_gable.png",
+  "props": {
+    "display_mesh": true
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1260.png",
+  "id": 1260,
+  "name": "Fired Brick Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

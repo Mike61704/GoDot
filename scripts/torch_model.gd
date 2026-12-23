@@ -30,6 +30,7 @@ func _init(held := false, phase := 0.0) -> void:
 	light.omni_range = 12.0 if held else 14.0
 	light.position.y = .60
 	add_child(light)
+	if not held: preload('res://scripts/fire_sound.gd').attach(self,light.position,4.0)
 	animate(0.0, Basis.IDENTITY)
 
 

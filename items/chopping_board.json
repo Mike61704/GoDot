@@ -1,0 +1,10 @@
+{
+  "id": 553,
+  "name": "Chopping Board",
+  "category": "trade",
+  "icon": "res://assets/icons/chopping_board.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

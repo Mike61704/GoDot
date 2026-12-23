@@ -1,0 +1,10 @@
+{
+  "id": 555,
+  "name": "Hay Fork",
+  "category": "trade",
+  "icon": "res://assets/icons/hay_fork.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

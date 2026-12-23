@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_814.png",
+  "id": 814,
+  "name": "Abbey Limestone Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

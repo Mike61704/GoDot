@@ -1,0 +1,16 @@
+{
+ "recipe": "oak_stairs",
+ "station": "hand",
+ "output": {
+  "id": 508,
+  "label": "Oak Stairs",
+  "count": 4
+ },
+ "inputs": [
+  {
+   "id": 15,
+   "label": "planks",
+   "count": 3
+  }
+ ]
+}

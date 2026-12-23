@@ -1,0 +1,10 @@
+{
+  "id": 610,
+  "name": "Market Stall",
+  "category": "village",
+  "stack": 64,
+  "icon": "res://assets/icons/market_stall.png",
+  "props": {
+    "display_mesh": true
+  }
+}

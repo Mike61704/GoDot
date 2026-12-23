@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_812.png",
+  "id": 812,
+  "name": "Pegged Elm Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1120.png",
+  "id": 1120,
+  "name": "Fractured Colonnade",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

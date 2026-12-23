@@ -1,0 +1,21 @@
+{
+  "recipe": "clay",
+  "station": "hand",
+  "output": {
+    "id": 313,
+    "label": "Clay",
+    "count": 2
+  },
+  "inputs": [
+    {
+      "id": 2,
+      "label": "dirt",
+      "count": 1
+    },
+    {
+      "id": 4,
+      "label": "sand",
+      "count": 1
+    }
+  ]
+}

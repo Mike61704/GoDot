@@ -1,0 +1,10 @@
+{
+  "id": 537,
+  "name": "Waterwheel",
+  "category": "trade",
+  "icon": "res://assets/icons/waterwheel.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

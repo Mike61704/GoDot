@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1171.png",
+  "id": 1171,
+  "name": "Pearl Oyster",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

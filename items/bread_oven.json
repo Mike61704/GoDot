@@ -1,0 +1,10 @@
+{
+  "id": 549,
+  "name": "Bread Oven",
+  "category": "trade",
+  "icon": "res://assets/icons/bread_oven.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

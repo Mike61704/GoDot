@@ -1,0 +1,8 @@
+{
+  "id": 642,
+  "name": "Horse Feed",
+  "category": "gear",
+  "icon": "res://assets/icons/horse_feed.res",
+  "stack": 64,
+  "props": {}
+}

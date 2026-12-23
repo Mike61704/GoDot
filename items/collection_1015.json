@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1015.png",
+  "id": 1015,
+  "name": "Wood Sorrel",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

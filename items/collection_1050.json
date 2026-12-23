@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1050.png",
+  "id": 1050,
+  "name": "Amethyst Geode",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

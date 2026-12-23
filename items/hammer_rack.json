@@ -1,0 +1,10 @@
+{
+  "id": 630,
+  "name": "Hammer Rack",
+  "category": "village",
+  "stack": 64,
+  "icon": "res://assets/icons/hammer_rack.png",
+  "props": {
+    "display_mesh": true
+  }
+}

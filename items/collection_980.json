@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_980.png",
+  "id": 980,
+  "name": "Scribe Writing Desk",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

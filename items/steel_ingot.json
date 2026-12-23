@@ -1,0 +1,8 @@
+{
+  "id": 310,
+  "name": "Steel Ingot",
+  "category": "material",
+  "icon": "res://assets/icons/steel_ingot.png",
+  "stack": 64,
+  "props": {}
+}

@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1116.png",
+  "id": 1116,
+  "name": "Winged Reliquary",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

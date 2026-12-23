@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1261.png",
+  "id": 1261,
+  "name": "Fired Brick Lower Slab",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

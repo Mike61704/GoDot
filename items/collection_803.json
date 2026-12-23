@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_803.png",
+  "id": 803,
+  "name": "Highland Basalt Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

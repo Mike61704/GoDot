@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1172.png",
+  "id": 1172,
+  "name": "Coral Garden",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

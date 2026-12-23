@@ -1,0 +1,10 @@
+{
+  "id": 614,
+  "name": "Merchant Scales",
+  "category": "village",
+  "stack": 64,
+  "icon": "res://assets/icons/merchant_scales.png",
+  "props": {
+    "display_mesh": true
+  }
+}

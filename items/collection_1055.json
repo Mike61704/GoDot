@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1055.png",
+  "id": 1055,
+  "name": "Barley Plot",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

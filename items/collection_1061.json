@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1061.png",
+  "id": 1061,
+  "name": "Butter Lettuce",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

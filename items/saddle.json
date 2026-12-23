@@ -1,0 +1,8 @@
+{
+  "id": 640,
+  "name": "Saddle",
+  "category": "gear",
+  "icon": "res://assets/icons/saddle.res",
+  "stack": 64,
+  "props": {}
+}

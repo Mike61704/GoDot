@@ -25,7 +25,8 @@ func run() -> void:
 		for i in 35:
 			arm.tick_swing(1.0/60,0,i<21)
 			var pose := arm._arm_root.transform
-			if mount.transform != local or arm._held.transform != Transform3D.IDENTITY:
+			var expected := Transform3D.IDENTITY.scaled(Vector3.ONE * (1.10 if id in range(200,205) else 1.0))
+			if mount.transform != local or arm._held.transform != expected:
 				fail("grip drift")
 				return
 			if id == ids[0]:

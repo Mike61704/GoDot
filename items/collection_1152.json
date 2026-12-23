@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1152.png",
+  "id": 1152,
+  "name": "Scout Bedroll",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

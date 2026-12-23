@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1279.png",
+  "id": 1279,
+  "name": "Smooth Stone Trim",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

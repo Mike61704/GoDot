@@ -120,11 +120,11 @@ static func _plant_bucket(pb: Dictionary, id: int) -> Dictionary:
 static func _at(blocks: PackedByteArray, x: int, y: int, z: int) -> int:
 	if y < 0:
 		return -1  # below floor -> solid, culls bottom faces
-	if y >= 64:
+	if y >= WorldGen.REGION_HEIGHT:
 		return Blocks.Id.AIR
 	if x < 0 or x >= 256 or z < 0 or z >= 256:
 		return Blocks.Id.AIR  # foreign region: draw boundary wall
-	return blocks[y + (x << 6) + (z << 14)]
+	return blocks[y + (x << 8) + (z << 16)]
 
 
 ## M3b: flatten the {west,north,east,south} -> RegionData neighbor dict into a
@@ -151,30 +151,30 @@ static func _neigh_blocks(nbrs: Dictionary) -> Array:
 static func _sample(blocks: PackedByteArray, nbars: Array, x: int, y: int, z: int) -> int:
 	if y < 0:
 		return -1
-	if y >= 64:
+	if y >= WorldGen.REGION_HEIGHT:
 		return Blocks.Id.AIR
 	if x >= 0 and x < 256 and z >= 0 and z < 256:
-		return blocks[y + (x << 6) + (z << 14)]
+		return blocks[y + (x << 8) + (z << 16)]
 	var bs: PackedByteArray
 	if x < 0:
 		bs = nbars[0]
 		if bs.is_empty():
 			return Blocks.Id.AIR
-		return bs[y + (255 << 6) + (z << 14)]  # west neighbor's x=255 column
+		return bs[y + (255 << 8) + (z << 16)]  # west neighbor's x=255 column
 	if x >= 256:
 		bs = nbars[2]
 		if bs.is_empty():
 			return Blocks.Id.AIR
-		return bs[y + ((x - 256) << 6) + (z << 14)]  # east neighbor's x=0.. column
+		return bs[y + ((x - 256) << 8) + (z << 16)]  # east neighbor's x=0.. column
 	if z < 0:
 		bs = nbars[1]
 		if bs.is_empty():
 			return Blocks.Id.AIR
-		return bs[y + (x << 6) + (255 << 14)]  # north neighbor's z=255 row
+		return bs[y + (x << 8) + (255 << 16)]  # north neighbor's z=255 row
 	bs = nbars[3]
 	if bs.is_empty():
 		return Blocks.Id.AIR
-	return bs[y + (x << 6) + ((z - 256) << 14)]  # south neighbor's z=0.. row
+	return bs[y + (x << 8) + ((z - 256) << 16)]  # south neighbor's z=0.. row
 
 
 ## M13: skylight of the cell a face points INTO (that air cell's light is what
@@ -186,7 +186,7 @@ static func _sample(blocks: PackedByteArray, nbars: Array, x: int, y: int, z: in
 ## by <1 block of depth at the edge (adjacent columns share seamless global
 ## noise), which is invisible and keeps regen==loaded unconditional.
 static func _sample_light(hm: PackedByteArray, x: int, y: int, z: int) -> int:
-	if y >= 64:
+	if y >= WorldGen.REGION_HEIGHT:
 		return 15
 	if y < 0:
 		return 0
@@ -194,7 +194,7 @@ static func _sample_light(hm: PackedByteArray, x: int, y: int, z: int) -> int:
 
 
 static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
-		nbrs: Dictionary = {}) -> Array:
+		nbrs: Dictionary = {}, column_flags: Dictionary = {}) -> Array:
 	# M5a: PURE data entry — returns [opaque_arrays, water_arrays] (an
 	# _surface_arrays-shaped Array each, [] when that surface is empty).
 	# No ArrayMesh / material / server touch, so WorkerThreadPool column tasks
@@ -213,6 +213,7 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 	# (legacy/test callers) => every face samples 15 => factor 1.0 => byte-
 	# identical to pre-M13.
 	var hm: PackedByteArray = rd.get("heightmap", PackedByteArray())
+	var climate: PackedByteArray = rd.get("biomes",PackedByteArray())
 	var lcurve := PackedFloat32Array()
 	lcurve.resize(16)
 	for _lv in 16:
@@ -277,16 +278,26 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 
 	for lz in CHUNK:
 		var z := oz + lz
-		var col_z: int = z << 14
+		var col_z: int = z << 16
 		for lx in CHUNK:
 			var x := ox + lx
-			var col: int = col_z + (x << 6)
+			var col: int = col_z + (x << 8)
+			var biome := -1
+			var foliage := Color.WHITE
+			if not climate.is_empty():
+				biome = climate[x+256*z]
+				foliage = Color(WorldGen.FOLIAGE[biome])
 			for ly in CHUNK:
 				var y := oy + ly
-				var p0 := Vector3(lx, ly, lz)  # chunk-local origin of this voxel
 				var id: int = blocks[col + y]
 				if id == Blocks.Id.AIR:
 					continue
+				# Interior rock dominates tall columns. Skip the per-face pipeline when buried.
+				if id == Blocks.Id.STONE and x>0 and x<255 and z>0 and z<255 and y>0 and y<255:
+					var at := col+y
+					if blocks[at-1]==id and blocks[at+1]==id and blocks[at-256]==id and blocks[at+256]==id and blocks[at-65536]==id and blocks[at+65536]==id:
+						continue
+				var p0 := Vector3(lx,ly,lz)
 				# Offset and rotate each pair of intersecting planes within its cell.
 				if Blocks.is_plant(id):
 					var pbkt: Dictionary = _plant_bucket(pbs, id)
@@ -310,6 +321,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					p0 += Vector3(.5+float((roll>>24)%25-12)*.01,0,.5+float((roll>>32)%25-12)*.01)
 					if gray_col:
 						pcol = Color.WHITE.darkened(float((roll>>40)%21)*.01)
+					if id == Blocks.Id.GRASS_TUFT:
+						pcol *= foliage
 					if not hm.is_empty():
 						var light: float = lcurve[_sample_light(hm,x,y,z)]
 						pcol *= Color(light,light,light)
@@ -344,7 +357,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 				# stay on the 16px atlas untouched. UV VALUES change only —
 				# v/n/c/i arrays are byte-identical, so region bytes and the
 				# persist/stream masters never move (M11 render-only law).
-				var pbr := not (is_water or is_leaf)
+				var cutout := is_leaf or id==Blocks.Id.GLASS
+				var pbr := not (is_water or cutout)
 				var base_color := Blocks.PALETTE[id]
 				# Per-voxel atlas origin: tile column == block id (single source
 				# of truth, see TexturesAtlas header). Inlined uv_of math.
@@ -356,6 +370,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					if is_water:
 						if nb != Blocks.Id.AIR:
 							continue  # water↔water and water↔solid culled
+					elif id==Blocks.Id.GLASS and nb==id:
+						continue
 					elif is_leaf and nb == Blocks.Id.LEAF:
 						# M11g-PERF single-wall law: a leaf↔leaf shared wall is
 						# emitted by exactly ONE cell, the one on the negative
@@ -377,7 +393,7 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						continue     # neighbor fully hides this face
 					if is_water:
 						wi.resize(wi.size() + 6)
-					elif is_leaf:
+					elif cutout:
 						li.resize(li.size() + 6)
 					else:
 						oi.resize(oi.size() + 6)
@@ -389,6 +405,8 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					if not hm.is_empty():
 						fl = _sample_light(hm, x + int(n.x), y + int(n.y), z + int(n.z))
 					var lf: float = lcurve[fl]
+					if id >= Blocks.Id.COAL_ORE and id <= Blocks.Id.DIAMOND_ORE and fl < 15:
+						column_flags["mineral"] = true
 					var tint_v: Color = face[1]
 					# 12-18 (Mike: "mining was as bright as above ground"): the
 					# PBR verdict (v13-v15) killed vertex-color-as-albedo to
@@ -413,6 +431,13 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 							base_color.r * tint_v.r * lf,
 							base_color.g * tint_v.g * lf,
 							base_color.b * tint_v.b * lf, 1.0)
+					if is_leaf or id == Blocks.Id.GRASS:
+						tint *= foliage
+					elif biome == WorldGen.Biome.MESA and id == Blocks.Id.SANDSTONE:
+						# Iron-rich bands run horizontally across the eroded shelves.
+						tint *= Color("cf7854") if y%11<4 else Color("ecaa77")
+					elif biome == WorldGen.Biome.ALPINE and id == Blocks.Id.STONE:
+						tint *= Color("c8d5ea")
 					# 4 unique verts + (c0,c1,c2)+(c0,c2,c3) indices — dedup is
 					# irrelevant to correctness; SurfaceTool's vertex welding is
 					# what dragged in tangents in the first place.
@@ -430,12 +455,16 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 					# orientation pins stay valid).
 					var pr: Rect2
 					if pbr:
-						pr = TexturesPBR.uv_rect(TexturesPBR.tile_for(id, fi))
+						var tile_id := id
+						if biome==WorldGen.Biome.ALPINE and id==Blocks.Id.STONE and y>=166+roundi(3*sin(x*.24)*sin(z*.24)) and not hm.is_empty() and y==hm[x+z*256]:
+							tile_id = Blocks.Id.LIMEWASH
+							tint *= Color("eef6ff")
+						pr = TexturesPBR.face_rect(tile_id, fi)
 					if is_water:
 						b = wv.size()
 						wv.resize(b + 4); wn.resize(b + 4); wc.resize(b + 4); wu.resize(b + 4)
 						vv = wv; nn = wn; cc = wc; uu = wu; ii = wi
-					elif is_leaf:
+					elif cutout:
 						b = lv.size()
 						lv.resize(b + 4); ln.resize(b + 4); lc.resize(b + 4); lu.resize(b + 4)
 						vv = lv; nn = ln; cc = lc; uu = lu; ii = li
@@ -448,8 +477,9 @@ static func build_chunk_arrays(rd: Dictionary, cx: int, cy: int, cz: int,
 						nn[b + k] = n
 						cc[b + k] = tint
 						var r2: Vector2 = ring[k]
-						if is_leaf:
-							uu[b + k] = Vector2(1.0-r2.x,r2.y) if (x+y+z)%2 else r2
+						if cutout:
+							var u := 1.0-r2.x if is_leaf and (x+y+z)%2 else r2.x
+							uu[b+k] = Vector2((u*127+.5+(0 if is_leaf else 128))/256.0,r2.y)
 						elif pbr:
 							uu[b + k] = Vector2(
 								pr.position.x + r2.x * pr.size.x,

@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1049.png",
+  "id": 1049,
+  "name": "Stone Fairy Ring",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

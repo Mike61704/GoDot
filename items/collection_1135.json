@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1135.png",
+  "id": 1135,
+  "name": "Skull Cairn",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

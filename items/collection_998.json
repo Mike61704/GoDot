@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_998.png",
+  "id": 998,
+  "name": "Pilgrim Staff Stand",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1158.png",
+  "id": 1158,
+  "name": "Watch Horn",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

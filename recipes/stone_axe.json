@@ -1,0 +1,29 @@
+{
+ "recipe": "stone_axe",
+ "station": "hand",
+ "output": {
+  "id": 107,
+  "label": "Stone Axe",
+  "count": 1
+ },
+ "inputs": [
+  {
+   "any_of": [
+    {
+     "id": 3,
+     "label": "stone"
+    },
+    {
+     "id": 16,
+     "label": "cobblestone"
+    }
+   ],
+   "count": 3
+  },
+  {
+   "id": 100,
+   "label": "Stick",
+   "count": 2
+  }
+ ]
+}

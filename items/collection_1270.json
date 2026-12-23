@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1270.png",
+  "id": 1270,
+  "name": "Smooth Stone Stairs",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

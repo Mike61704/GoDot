@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_897.png",
+  "id": 897,
+  "name": "Beacon Cresset",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

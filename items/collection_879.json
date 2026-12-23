@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_879.png",
+  "id": 879,
+  "name": "Scissor Truss",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

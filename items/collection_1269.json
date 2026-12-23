@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1269.png",
+  "id": 1269,
+  "name": "Fired Brick Trim",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

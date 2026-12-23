@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_815.png",
+  "id": 815,
+  "name": "Highland Basalt Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "id": 559,
+  "name": "Butter",
+  "category": "food",
+  "icon": "res://assets/icons/butter.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

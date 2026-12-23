@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1247.png",
+  "id": 1247,
+  "name": "Sandstone Arch Header",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

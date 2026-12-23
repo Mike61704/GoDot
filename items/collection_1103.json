@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1103.png",
+  "id": 1103,
+  "name": "Sorcerer Mirror",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

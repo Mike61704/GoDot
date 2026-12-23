@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1058.png",
+  "id": 1058,
+  "name": "Rice Paddy",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1170.png",
+  "id": 1170,
+  "name": "Sea Buoy",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

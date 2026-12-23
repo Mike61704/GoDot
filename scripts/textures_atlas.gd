@@ -42,6 +42,14 @@ const SOURCES := {
 	Blocks.Id.GOLD_ORE: "res://assets/textures/raw16/gold_ore.png",
 	Blocks.Id.DIAMOND_ORE: "res://assets/textures/raw16/diamond_ore.png",
 	Blocks.Id.DIAMOND_BLOCK: "res://assets/textures/raw16/diamond_block.png",
+	Blocks.Id.LOG_WALL: "res://assets/textures/raw16/log_wall.png",
+	Blocks.Id.HEWN_OAK: "res://assets/textures/raw16/hewn_oak.png",
+	Blocks.Id.TIMBER_FRAME: "res://assets/textures/raw16/timber_frame.png",
+	Blocks.Id.LIMEWASH: "res://assets/textures/raw16/limewash.png",
+	Blocks.Id.THATCH: "res://assets/textures/raw16/thatch.png",
+	Blocks.Id.OAK_SHINGLES: "res://assets/textures/raw16/oak_shingles.png",
+	Blocks.Id.SMOOTH_STONE: "res://assets/textures/raw16/smooth_stone.png",
+	Blocks.Id.ASHLAR: "res://assets/textures/raw16/ashlar.png",
 }
 static var _tex: ImageTexture = null
 
@@ -60,10 +68,16 @@ static func build_image() -> Image:
 	var img := Image.create(W, H, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
 	for id in range(1, Blocks.COUNT):
-		# Decode source PNG directly: independent of importer compression/filters.
+		# Exports remap PNGs to imported textures; source runs can decode the original.
 		var tile := Image.new()
-		var err := tile.load_png_from_buffer(FileAccess.get_file_as_bytes(SOURCES[id]))
-		assert(err == OK, "Cannot decode atlas source: %s" % SOURCES[id])
+		if FileAccess.file_exists(SOURCES[id]):
+			var err := tile.load_png_from_buffer(FileAccess.get_file_as_bytes(SOURCES[id]))
+			assert(err == OK, "Cannot decode atlas source: %s" % SOURCES[id])
+		else:
+			var texture := load(SOURCES[id]) as Texture2D
+			tile = texture.get_image()
+			if tile.is_compressed():
+				tile.decompress()
 		assert(tile.get_size() == Vector2i(TILE, TILE), "Atlas source must be 16x16")
 		tile.convert(Image.FORMAT_RGBA8)
 		img.blit_rect(tile, Rect2i(0, 0, TILE, TILE), Vector2i(id * TILE, 0))

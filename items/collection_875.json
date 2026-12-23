@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_875.png",
+  "id": 875,
+  "name": "Crosslet Loop",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

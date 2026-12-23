@@ -1,0 +1,8 @@
+{
+  "id": 523,
+  "name": "Wall Shelf",
+  "category": "fitting",
+  "icon": "res://assets/icons/wall_shelf.png",
+  "stack": 64,
+  "props": {}
+}

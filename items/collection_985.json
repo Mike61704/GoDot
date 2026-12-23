@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_985.png",
+  "id": 985,
+  "name": "Brass Star Dial",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

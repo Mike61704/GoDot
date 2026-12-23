@@ -1,0 +1,10 @@
+{
+  "id": 550,
+  "name": "Butter Churn",
+  "category": "trade",
+  "icon": "res://assets/icons/butter_churn.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

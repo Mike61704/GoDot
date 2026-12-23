@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1165.png",
+  "id": 1165,
+  "name": "Harbor Anchor",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

@@ -1,0 +1,10 @@
+{
+  "category": "adventure",
+  "icon": "res://items/collection_1145.png",
+  "id": 1145,
+  "name": "Treasure Hoard",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

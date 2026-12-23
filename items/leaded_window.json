@@ -1,0 +1,8 @@
+{
+  "id": 502,
+  "name": "Leaded Window",
+  "category": "building",
+  "icon": "res://assets/icons/leaded_window.png",
+  "stack": 64,
+  "props": {}
+}

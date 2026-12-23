@@ -1,0 +1,10 @@
+{
+  "id": 624,
+  "name": "Hitching Post",
+  "category": "village",
+  "stack": 64,
+  "icon": "res://assets/icons/hitching_post.png",
+  "props": {
+    "display_mesh": true
+  }
+}

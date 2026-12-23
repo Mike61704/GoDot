@@ -1,0 +1,8 @@
+{
+  "id": 644,
+  "name": "Wolf Armor",
+  "category": "armor",
+  "icon": "res://assets/icons/wolf_armor.res",
+  "stack": 64,
+  "props": {}
+}

@@ -13,9 +13,9 @@ func _initialize() -> void:
 			var total := 0
 			var linked := 0
 			while i >= 0:
-				var y := i & 63
-				var x := (i >> 6) & 255
-				var z := i >> 14
+				var y := i & 255
+				var x := (i >> 8) & 255
+				var z := i >> 16
 				if y < spec[3] or y > spec[4]:
 					ok = false
 				total += 1

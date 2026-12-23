@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_996.png",
+  "id": 996,
+  "name": "Songbird Cage",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

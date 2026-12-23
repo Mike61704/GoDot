@@ -1,0 +1,10 @@
+{
+  "category": "interiors",
+  "icon": "res://items/collection_935.png",
+  "id": 935,
+  "name": "Three Arm Candlestick",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

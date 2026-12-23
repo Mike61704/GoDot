@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_825.png",
+  "id": 825,
+  "name": "Reed Thatch Hip",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

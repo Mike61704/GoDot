@@ -1,0 +1,17 @@
+{
+  "id": 575,
+  "name": "Frost Staff",
+  "category": "gear",
+  "stack": 1,
+  "icon": "res://assets/icons/frost_staff.png",
+  "props": {
+    "display_mesh": true,
+    "grip_units": [
+      0,
+      21,
+      0
+    ],
+    "held_height": 0.56,
+    "swing_pose": true
+  }
+}

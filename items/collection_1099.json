@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1099.png",
+  "id": 1099,
+  "name": "Rush Bundle Raft",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

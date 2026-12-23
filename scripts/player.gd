@@ -24,6 +24,13 @@ const LOOK_KEY_RATE := 1.6  # rad/s camera steer for the RDP key cluster (12-18)
 @export var jump_velocity := 8.0
 @export var gravity := 22.0
 @export var step_height := 0.55  # auto-step assist, clears 0.5 m risers
+const Skills = preload('res://scripts/skill_paths.gd')
+var _jump_held := false
+var _air_jump_ready := false
+var touch_mode := false
+var touch_auto_jump := false
+var touch_move := Vector2.ZERO
+
 @export var mouse_sensitivity := 0.0025
 @export var external_drive := false
 
@@ -49,6 +56,7 @@ var _want_captured := true
 var _pointer_last := Vector2.INF
 var _software_look := false
 var _warp_pending := false
+var _warp_frames := 0
 var _ignore_until_frame := 0
 
 @onready var _camera: Camera3D = $Camera3D
@@ -81,8 +89,8 @@ func _ready() -> void:
 		var window := get_window()
 		window.size_changed.connect(_reset_pointer)
 		window.focus_exited.connect(_reset_pointer)
-		window.focus_entered.connect(_reset_pointer)
-		_capture_pointer(_remote_session())
+		window.focus_entered.connect(_restore_look)
+		_capture_pointer(false if touch_mode else _remote_session())
 	# M6 (t_ee253a23): user://settings.cfg lookups - NO file => block skipped,
 	# @export defaults stay exactly as pinned (0.0025 sensitivity, 75 fov).
 	if SettingsStore.file_loaded():
@@ -90,6 +98,18 @@ func _ready() -> void:
 		mouse_sensitivity = float(s.get("player/mouse_sensitivity", mouse_sensitivity))
 		if _camera != null:
 			_camera.fov = float(s.get("player/fov", _camera.fov))
+
+
+func _restore_look() -> void:
+	if captured() and not inventory_open and not external_drive:
+		_capture_pointer(_software_look)
+
+
+func _input(event: InputEvent) -> void:
+	# Read captured deltas before a HUD control can consume them.
+	if event is InputEventMouseMotion and not external_drive and not _software_look and _look_active():
+		_unhandled_input(event)
+		get_viewport().set_input_as_handled()
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -123,7 +143,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif event is InputEventMouseMotion and not _software_look and _look_active():
 		var motion: Vector2 = event.screen_relative
 		# Some input drivers only populate viewport-relative movement.
-		_look_by(event.relative if motion == Vector2.ZERO else motion)
+		if motion == Vector2.ZERO: motion = event.relative
+		# A fast horizontal flick can exceed a half turn in a single frame.
+		if absf(motion.x)*mouse_sensitivity > PI and not motion.is_equal_approx(event.relative): return
+		_look_by(motion)
 
 
 func _reset_pointer() -> void:
@@ -134,7 +157,7 @@ func _reset_pointer() -> void:
 
 
 func _look_active() -> bool:
-	if not captured() or inventory_open or Engine.get_process_frames() < _ignore_until_frame:
+	if touch_mode or not captured() or inventory_open or Engine.get_process_frames() < _ignore_until_frame:
 		return false
 	if not is_inside_tree() or DisplayServer.get_name() == "headless":
 		return true
@@ -142,9 +165,15 @@ func _look_active() -> bool:
 	return get_window().has_focus() and Input.mouse_mode == mode
 
 
+func touch_look(delta: Vector2) -> void:
+	if touch_mode and captured() and not inventory_open and delta.is_finite():
+		view_yaw -= delta.x
+		view_pitch = clampf(view_pitch - delta.y, -LOOK_CLAMP, LOOK_CLAMP)
+
+
 func _look_by(motion: Vector2) -> void:
 	# Reject discontinuities in a single report without limiting total yaw.
-	if not motion.is_finite() or maxf(absf(motion.x),absf(motion.y)) * mouse_sensitivity > PI:
+	if not motion.is_finite() or absf(motion.y) * mouse_sensitivity > PI:
 		return
 	view_yaw -= motion.x * mouse_sensitivity
 	view_pitch = clampf(view_pitch - motion.y * mouse_sensitivity, -LOOK_CLAMP, LOOK_CLAMP)
@@ -153,6 +182,8 @@ func _look_by(motion: Vector2) -> void:
 func _capture_pointer(software := false) -> void:
 	_reset_pointer()
 	_want_captured = true
+	if touch_mode:
+		return
 	_software_look = software
 	Input.mouse_mode = Input.MOUSE_MODE_CONFINED_HIDDEN if software else Input.MOUSE_MODE_CAPTURED
 	if is_inside_tree():
@@ -161,6 +192,10 @@ func _capture_pointer(software := false) -> void:
 
 func _pointer_step(point: Vector2, size: Vector2) -> Vector2:
 	# Remote mode only. A blocked warp must never generate motion.
+	if _warp_pending:
+		_warp_frames += 1
+		if _warp_frames >= 8 and point == _pointer_last:
+			_warp_pending = false # retry a lost warp without inventing rotation
 	var last := _pointer_last
 	_pointer_last = point
 	if last == Vector2.INF or last == point:
@@ -193,6 +228,7 @@ func _poll_pointer() -> void:
 	_look_by(_pointer_step(point,size))
 	if not _warp_pending and not Rect2(size*.13, size*.74).has_point(point):
 		_warp_pending = true
+		_warp_frames = 0
 		DisplayServer.warp_mouse((size*.5).floor())
 
 
@@ -292,18 +328,25 @@ func captured_engine() -> bool:
 func _physics_process(delta: float) -> void:
 	if external_drive:
 		return
+	var scene := get_parent()
+	if scene is WorldRoot and is_instance_valid(scene._living):
+		var live = scene._living
+		if live.rowboat.mounted or live.horse_ride.mounted:
+			if inventory_open: return
+			var transport = live.rowboat if live.rowboat.mounted else live.horse_ride
+			if transport.drive(self,delta): return
 	if inventory_open:
 		move_and_turn(delta, Vector2.ZERO, view_yaw, view_pitch)
 		return
 	# M4: named actions (move_forward/back/left/right + jump; WASD, arrows,
 	# space — mapped in project.godot [input]) instead of raw keycodes, so
 	# tests/play_test.gd can drive the real game loop with Input.action_press.
-	var f := 0.0
+	var f := -touch_move.y
 	if Input.is_action_pressed("move_forward"):
 		f += 1.0
 	if Input.is_action_pressed("move_back"):
 		f -= 1.0
-	var s := 0.0
+	var s := touch_move.x
 	if Input.is_action_pressed("move_right"):
 		s += 1.0
 	if Input.is_action_pressed("move_left"):
@@ -326,7 +369,11 @@ func _physics_process(delta: float) -> void:
 		view_yaw -= lx * LOOK_KEY_RATE * delta
 		view_pitch = clampf(view_pitch + ly * LOOK_KEY_RATE * delta, -LOOK_CLAMP, LOOK_CLAMP)
 	_poll_pointer()
-	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), Input.is_action_pressed("sprint"), Input.is_key_pressed(Bindings.key("dive")))
+	var running := Input.is_action_pressed("sprint") and (s!=0 or f!=0)
+	var host := get_parent()
+	if host is WorldRoot and is_instance_valid(host._living):
+		running = host._living.can_sprint(running,delta)
+	move_and_turn(delta, Vector2(s, f), view_yaw, view_pitch, Input.is_action_pressed("jump"), running, Input.is_key_pressed(Bindings.key("dive")))
 
 
 func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump: bool = false, sprint: bool = false, dive: bool = false) -> void:
@@ -336,6 +383,11 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 	if _camera:
 		_camera.rotation.x = pitch
 	var grounded := is_on_floor()
+	# Sample the manual action before the obstacle probe can synthesize a jump.
+	var fresh := jump and not _jump_held
+	_jump_held = jump or (inventory_open and Input.is_action_pressed('jump'))
+	var host := get_parent()
+	var live = host._living if host is WorldRoot else null
 	var dir := Basis(Vector3.UP, yaw) * Vector3(move_vec.x, 0.0, -move_vec.y)
 	if dir.length_squared() > 1.0:
 		dir = dir.normalized()
@@ -346,6 +398,7 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 		_climbing_out = false
 	var swimming := depth > .65 and not _climbing_out
 	if swimming:
+		_air_jump_ready = false
 		# Only forward input follows the view. Preserve lateral strafing and
 		# let explicit ascent/descent override pitch near banks.
 		var forward := Basis(Vector3.UP, yaw) * Vector3.FORWARD
@@ -358,10 +411,18 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 		# Shin-deep water slows walking without disabling ordinary jumps.
 		if not _climbing_out:
 			speed *= 1.0 - .38 * clampf(depth / .65, 0, 1)
+		if sprint and live and not live.world._inventory.is_creative():
+			speed *= 1.0 + .10 * Skills.rank(live,'stride')
 		velocity.x = dir.x * speed
 		velocity.z = dir.z * speed
 		if grounded:
+			_air_jump_ready = jump and live != null and not live.world._inventory.is_creative() and Skills.rank(live,'double_jump') > 0
+			if not jump and touch_mode and touch_auto_jump and depth == 0.0 and not touch_move.is_zero_approx() and not dir.is_zero_approx():
+				jump = _can_touch_jump(dir.normalized())
 			velocity.y = jump_velocity if jump else -1.0
+		elif fresh and _air_jump_ready and depth == 0.0 and not _climbing_out:
+			_air_jump_ready = false
+			velocity.y = jump_velocity
 		else:
 			velocity.y -= gravity * dt
 	var start := global_position
@@ -375,6 +436,18 @@ func move_and_turn(dt: float, move_vec: Vector2, yaw: float, pitch: float, jump:
 			_autostep(dt, start, want)
 	if block_at.is_valid() and _camera:
 		_update_water_view(_water_at(_camera.global_position))
+
+
+func _can_touch_jump(direction: Vector3) -> bool:
+	# Probe with the actual capsule. Leave half-block risers to autostep.
+	var ahead := direction * .35
+	if not test_move(global_transform.translated(Vector3.UP * step_height), ahead):
+		return false
+	var rise := Vector3.UP * 1.03
+	var apex := Vector3.UP * (jump_velocity * jump_velocity / (2.0 * gravity))
+	return not test_move(global_transform, apex) \
+		and not test_move(global_transform.translated(rise), direction * .8) \
+		and not test_move(global_transform.translated(apex), direction * .8)
 
 
 func _water_at(point: Vector3) -> bool:

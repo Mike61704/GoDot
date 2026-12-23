@@ -1,0 +1,10 @@
+{
+  "category": "nature",
+  "icon": "res://items/collection_1062.png",
+  "id": 1062,
+  "name": "Beetroot Row",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

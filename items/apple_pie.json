@@ -1,0 +1,10 @@
+{
+  "id": 558,
+  "name": "Apple Pie",
+  "category": "food",
+  "icon": "res://assets/icons/apple_pie.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

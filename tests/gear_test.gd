@@ -1,0 +1,63 @@
+extends SceneTree
+func _initialize(): run.call_deferred()
+func run():
+	var inv = PlayerInventory.new()
+	root.add_child(inv)
+	if not inv.has_method('wear'):
+		print('FAIL missing gear transfer')
+		quit(1)
+		return
+	inv.set_creative(false)
+	inv.add(255)
+	assert(not inv.wear('head',255))
+	assert(inv.wear('chest',255) and not inv.has(255))
+	assert(not inv.wear('chest',255))
+	for id in [634,635,636,585,202,568,254,256,257]:
+		inv.add(id)
+		assert(inv.wear(inv.gear_slot(id),id))
+	assert(inv.equipped.size()==10)
+	var copy = PlayerInventory.new()
+	root.add_child(copy)
+	copy.load_data(JSON.parse_string(JSON.stringify(inv.save_data())))
+	assert(copy.equipped==inv.equipped and copy.equipped.chest==255)
+	copy.add(263,2560)
+	assert(not copy.wear('chest',0) and copy.equipped.chest==255)
+	assert(not copy.wear('chest',263) and copy.count_of(263)==2560)
+	copy.remove(263,64)
+	assert(copy.wear('chest',263) and copy.count_of(255)==1)
+	assert(copy.wear('chest',0) and copy.count_of(263)==2496)
+	var w = preload('res://tests/realms_test.gd').Fixture.new()
+	root.add_child(w)
+	w._inventory.free()
+	w.add_child(w.player)
+	w._inventory = inv
+	var live = preload('res://scripts/living_world.gd').new()
+	w.add_child(live)
+	if not live.has_method('allocate'):
+		print('FAIL no attribute spending')
+		quit(1)
+		return
+	assert(not live.allocate('Vitality'))
+	live.gain_xp(live.threshold)
+	assert(live.points()==3)
+	assert(live.allocate('Vitality') and live.max_health==25)
+	var cap = live.max_mana
+	assert(live.allocate('Intelligence') and live.max_mana==cap+10)
+	assert(live.allocate('Strength') and not live.allocate('Dexterity'))
+	assert(live.armor_rating()>0 and live.resist()>0)
+	live.damage(10,'Trap')
+	assert(live.health>10 and live.health<20)
+	live.free()
+	live = preload('res://scripts/living_world.gd').new()
+	w.add_child(live)
+	assert(live.points()==0 and live.max_health==25 and live.max_mana==cap+10)
+	if not live.has_method('can_sprint'):
+		print('FAIL sprint has no endurance cost')
+		quit(1)
+		return
+	assert(not live.can_sprint(true,10.0))
+	assert(not live.can_sprint(true,0.1))
+	live.can_sprint(false,5.0)
+	assert(live.can_sprint(true,0.1))
+	print('GEAR_OK')
+	quit()

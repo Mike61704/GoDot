@@ -1,0 +1,10 @@
+{
+  "id": 543,
+  "name": "Wheat Seeds",
+  "category": "trade",
+  "icon": "res://assets/icons/wheat_seeds.png",
+  "stack": 64,
+  "props": {
+    "display_mesh": true
+  }
+}

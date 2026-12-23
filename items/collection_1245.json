@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/collection_1245.png",
+  "id": 1245,
+  "name": "Sandstone Wall",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

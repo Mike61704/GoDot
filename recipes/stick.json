@@ -1,0 +1,16 @@
+{
+ "recipe": "stick",
+ "station": "hand",
+ "output": {
+  "id": 100,
+  "label": "Stick",
+  "count": 4
+ },
+ "inputs": [
+  {
+   "id": 15,
+   "label": "planks",
+   "count": 2
+  }
+ ]
+}

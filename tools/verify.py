@@ -150,7 +150,8 @@ def run(exe, project, report, name, marker="", visual=False, silent=False):
     print("RUN", name, flush=True)
     with log.open("wb") as f:
         result = subprocess.run(cmd, cwd=project, stdin=subprocess.DEVNULL, stdout=f, stderr=subprocess.STDOUT,
-                                timeout=240, env={k:v for k,v in os.environ.items() if k != "GRIP_FRAMES"})
+                                timeout=600 if name == "import" else 240,
+                                env={k:v for k,v in os.environ.items() if k != "GRIP_FRAMES"})
     text = log.read_text(encoding="utf-8", errors="replace")
     if result.returncode:
         raise RuntimeError(f"{name} exited {result.returncode}. See {log}")

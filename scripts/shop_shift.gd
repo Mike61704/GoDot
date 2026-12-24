@@ -14,7 +14,8 @@ static func duty(t:float) -> bool:
 
 static func keeper(a:Dictionary) -> bool:
 	if a.group == 'town': return a.kind in ['merchant','blacksmith','healer','farmer','hunter']
-	return a.group == 'citizen' and a.kind in ['merchant','blacksmith'] and a.key.begins_with(a.village+'city/')
+	if a.group != 'citizen' or a.kind not in ['merchant','blacksmith']: return false
+	return a.has('quartermaster_yaw') or a.key == a.village+'court/smith' or a.key.begins_with(a.village+'city/')
 
 static func station(live,a:Dictionary) -> Vector3:
 	if a.group == 'citizen': return a.home
@@ -23,7 +24,8 @@ static func station(live,a:Dictionary) -> Vector3:
 
 static func available(live,a:Dictionary) -> bool:
 	var now := minute(live.world._time)
-	if now < OPEN or now >= CLOSE or live.alarms.get(a.village,0) > live.clock: return false
+	if live.alarms.get(a.village,0) > live.clock: return false
+	if not a.has('quartermaster_yaw') and (now < OPEN or now >= CLOSE): return false
 	return a.node.position.distance_to(station(live,a)) < 2.6 and live.Agendas._loaded(live,a.node.position)
 
 static func stop(a:Dictionary) -> void:
@@ -75,6 +77,20 @@ static func work(live,a:Dictionary,dt:float) -> void:
 
 static func city_tick(live,a:Dictionary,dt:float) -> void:
 	var t:float = live.world._time
+	if a.key == a.village+'court/smith':
+		# Keep the original anvil work and writ contact, not the capital commute.
+		live.Life.tick(live,a,dt)
+		return
+	if a.has('quartermaster_yaw'):
+		# The gate watch has no commute. Keep the lane clear even when serving.
+		var customer:Vector3 = live.world.player.global_position
+		var delta:Vector3 = customer-a.node.position
+		var serving:bool = delta.length()<3.3 and live.unobstructed(a.node.position+Vector3.UP,customer+Vector3.UP*.5)
+		var facing:float = atan2(delta.x,delta.z) if serving else a.quartermaster_yaw
+		a.node.rotation.y = lerp_angle(a.node.rotation.y,facing,minf(1,dt*6))
+		a.node.task = a.job
+		a.shop_label = a.title
+		return
 	if duty(t):
 		work(live,a,dt)
 		return

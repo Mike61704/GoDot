@@ -36,7 +36,7 @@ func run():
 	ok=mounted_audio('rowboat') and ok
 	if ok: print('MOUNT_AUDIO_TRANSITIONS_OK')
 	var wavs := {}
-	for name in ['lasso','saddle','hooves','oar','vent','summon','coyote','bear']:
+	for name in ['whistle','lasso','saddle','hooves','oar','vent','summon','coyote','bear']:
 		var cue:String='trail.'+name
 		var player=Audio.emit(root,cue,Vector3(1,2,3))
 		if not player:

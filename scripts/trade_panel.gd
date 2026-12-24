@@ -2,6 +2,7 @@ extends CanvasLayer
 
 
 const PanelScale = preload("res://scripts/panel_scale.gd")
+const Issuers = preload('res://scripts/charter_issuers.gd')
 const GOLD := Color("f4ce80")
 const PAPER := Color("f1e9d7")
 const MUTED := Color("aac2cc")
@@ -19,6 +20,8 @@ var pad_nav := preload("res://scripts/pad_input.gd").PanelNavigation.new()
 var max_lots := 64
 var road_check:Callable
 var keeper:Dictionary
+var order_source:Dictionary
+var viewing_orders := false
 var active := false
 var rows:ItemList
 var finger := -1
@@ -72,6 +75,7 @@ func show_shop(host,a:Dictionary) -> void:
 	key = a.key
 	road_check = a.get("road_check",Callable())
 	keeper = a
+	order_source = Issuers.shop(a.get('issuer',a))
 	layer = 85
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	var veil := ColorRect.new()
@@ -155,15 +159,14 @@ func _trade_sound() -> void:
 	preload("res://scripts/play_audio.gd").emit(self, cue if feedback.is_empty() else "ui.error")
 
 func _near(a:Dictionary) -> bool:
-	var node = a.get("node")
-	if not is_instance_valid(node) or not node.is_visible_in_tree() or node.is_queued_for_deletion(): return false
-	if a.kind!=role or a.get("sleeping",false) or live.alarms.get(a.village,0)>live.clock: return false
-	var p:Vector3 = live.world.player.global_position-Vector3.UP*.85
-	if p.distance_to(node.position)>=3.3: return false
-	if live.ShopShift.keeper(a) and not live.ShopShift.available(live,a): return false
-	if a.get("stag")=="tap" and live.Life.Stag.at_bar(a,p):
-		return live.unobstructed(p+Vector3.UP*1.55,node.position+Vector3.UP*1.5)
-	return live.unobstructed(p+Vector3.UP*.55,node.position+Vector3.UP*1.35)
+	return a.kind==role and Issuers.near_actor(live,a)
+
+func _orders() -> void:
+	if not active: return
+	viewing_orders = get_tree().paused and live.world.player.inventory_open and Issuers.in_reach(live,order_source)
+	close()
+	if viewing_orders: live.open_character(order_source)
+	else: live.say('Return to the keeper during shop hours.')
 
 func _reachable() -> bool:
 	if not road_check.is_null(): return road_check.is_valid() and road_check.call()
@@ -224,12 +227,21 @@ func draw_shop() -> void:
 	wear = econ.merchant(inv,key,role,live.world._day)
 	box(Vector2.ZERO,card.size,Color("102332"))
 	box(Vector2.ZERO,Vector2(940,4),GOLD)
-	title(role.capitalize(),30,17,33)
+	if keeper.has('quartermaster_yaw'):
+		title('Royal Quartermaster',30,26,21)
+	else:
+		title(role.capitalize(),30,17,33)
 	title("Trust %d    /    %d%% discount" % [wear.trust,mini(10,int(wear.trust)/3*5)],300,30,17,MUTED)
 	title("%d gold" % inv.gold,670,22,24,GOLD)
 	if not live.world.player.touch_mode: button("Esc   Close",797,17,117,close)
-	var buy_tab := button("Buy",28,82,218,choose.bind(-1,true),buy)
-	var sell_tab := button("Sell",255,82,217,choose.bind(-1,false),not buy)
+	var width := 218 if order_source.is_empty() else 142
+	var buy_tab := button("Buy",28,82,width,choose.bind(-1,true),buy)
+	var sell_tab := button("Sell",37+width,82,width,choose.bind(-1,false),not buy)
+	if not order_source.is_empty():
+		var orders := button('Orders',330,82,width,_orders)
+		orders.name = 'Orders'
+		sell_tab.focus_neighbor_right = sell_tab.get_path_to(orders)
+		orders.focus_neighbor_left = orders.get_path_to(sell_tab)
 	finger = -1
 	rows = ItemList.new()
 	rows.position = Vector2(28,142)
@@ -283,10 +295,11 @@ func draw_shop() -> void:
 		title("Equipped and custom items stay with you.",520,314,16,MUTED)
 		return
 	var preview := TextureRect.new()
-	preview.texture = live.world.hud._tile_tex(selected if selected else 577)
-	preview.position = Vector2(641,104)
 	preview.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	preview.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	preview.position = Vector2(641,104)
 	preview.size = Vector2(124,124)
+	preview.texture = live.world.hud._tile_tex(selected if selected else 577)
 	preview.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
 	card.add_child(preview)
 	var item := item_name(selected)

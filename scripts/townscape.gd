@@ -50,16 +50,69 @@ func build(world):
 	if get_parent().get('modern')==true:
 		streets()
 		return
-	for i in Homes.LOTS.size():
-		var c:Vector3=Homes.LOTS[i]
-		var material_id:int=world.get_block_world(origin.x+int(c.x),origin.y+7,origin.z+int(c.z))
-		if material_id in [B.BRICK,B.THATCH,B.OAK_SHINGLES]: roof('Cottage'+str(i),c,4,8,1,material_id)
+	var district=get_parent().get('district')
+	if district:
+		for i in district.lots.size(): frontage(district.lots[i],i)
+	else:
+		for i in Homes.LOTS.size():
+			var c:Vector3=Homes.LOTS[i]
+			var material_id:int=world.get_block_world(origin.x+int(c.x),origin.y+7,origin.z+int(c.z))
+			if material_id in [B.BRICK,B.THATCH,B.OAK_SHINGLES]: roof('Cottage'+str(i),c,4,8,1,material_id)
 	for i in [0,1,3,4,5]:
 		roof('Guild'+str(i),Guild.center(i),5,[7,9,0,7,12,7][i],1 if i==4 else 2,[B.OAK_SHINGLES,B.BRICK,0,B.THATCH,B.OAK_SHINGLES,B.THATCH][i])
 	for x in [4,17]:
 		for z in [5,14]: turret(x,z)
 	gate()
 	streets()
+
+# Mount each assembly at the real door, not the old roof ridge. Hide it
+# if the owner cuts out a window, corner or lintel or fills the doorway.
+func frontage(lot:Dictionary,i:int):
+	var at:=Vector3i(lot.entry.x,0,lot.entry.y)
+	var f:=-signi(at.z)
+	var w:int=lot.w
+	var h:int=lot.h
+	var checks:=[[at,B.AIR],[at+Vector3i.UP*2,lot.wall]]
+	var cloth:Color={B.BRICK:RED,B.THATCH:Color('227266'),B.OAK_SHINGLES:SLATE}[lot.tile]
+	block(0,2.18,f*.59,2.7,.26,.22,WOOD)
+	block(0,2.36,f*.63,2.96,.12,.3,TRIM)
+	block(0,h-.16,f*.58,w*2+1,.32,.26,WOOD)
+	for side in [-1,1]:
+		checks.append([at+Vector3i(w*side,h-1,0),B.HEWN_OAK])
+		checks.append([at+Vector3i((w-1)*side,1,0),B.GLASS])
+		block(side*.65,1.06,f*.57,.23,2.12,.18,WOOD)
+		block(side*.65,.23,f*.63,.31,.46,.25,Color('8a7966'))
+		block(side*.65,1.88,f*.64,.31,.29,.24,TRIM)
+		for j in 3: block(side*(w-.18),h-.67+.21*j,f*(.66+.19*j),.34,.24,.39,TRIM)
+		# The smith needs room for the fireback and tool rack.
+		if i==2: continue
+		var x:int=(w-1)*side
+		block(x,.91,f*.71,1.46,.28,.42,TRIM)
+		block(x,.81,f*.92,1.48,.07,.06,WOOD)
+		for j in 6:
+			var dx:=x-.54+j*.213
+			block(dx,1.12,f*.76,.23,.19,.32,Color('467139'))
+			block(dx,1.28+.07*(j%2),f*.78,.14,.15,.14,GOLD if j%2 else RED)
+	# A striped cloth hood on the near stalls; taller halls display their
+	# colours as two long hanging pennants between the corner beams.
+	if lot.gallery:
+		block(0,3.12,f*3.51,2*w+1,.29,.11,WOOD)
+		for x in range(-w,w+1):
+			block(x,2.99,f*3.59,.96,.18,.11,TRIM)
+			block(x,2.84,f*3.61,.84,.21,.09,cloth if x%2 else GOLD)
+	elif h<6 and i!=2:
+		for j in range(-4,5):
+			var dye:=cloth if j%2==0 else Color('f8dfaf')
+			for k in 5: block(.37*j,3.31-.107*k,f*(.64+.255*k),.371,.14,.28,dye)
+			block(.37*j,2.74,f*1.78,.371,.28,.08,dye)
+	else:
+		for side in [-1,1]:
+			var x:int=side*(w-1)
+			block(x,h-.55,f*.72,1.43,.12,.15,TRIM)
+			for k in 6: block(x,h-.77-.21*k,f*.75,1.11-maxi(0,k-3)*.29,.23,.09,cloth)
+			block(x,h-1.12,f*.81,.81,.14,.045,GOLD)
+			block(x,h-1.12,f*.81,.14,.81,.045,GOLD)
+	finish('Front'+str(i),Vector3(at),checks)
 
 func streets():
 	var n:=0
@@ -94,6 +147,7 @@ func streets():
 	for pair in [[-14,-34,3],[14,-34,3],[-23,0,2],[18,0,2]]:
 		var x:int=pair[0]
 		var z:int=pair[1]
+		if z==0 and get_parent().get('district'): continue
 		var span:int=pair[2]
 		var checks:=[]
 		for s in [-1,1]:

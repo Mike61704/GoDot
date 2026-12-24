@@ -149,60 +149,15 @@ func _trigger(id: int, value: float) -> void:
 
 
 var scroll_delay := 0.0
-var pause_panel: ColorRect
 var touch_source := -1
 
 func _pause() -> void:
-	world._cancel_world_input()
-	var controls := world.get_node_or_null("TouchControls")
-	if controls:
-		controls.back()
-		return
-	if not pause_panel:
-		pause_panel = ColorRect.new()
-		pause_panel.color = Color("0b131edb")
-		add_child(pause_panel)
-		pause_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-		var box := VBoxContainer.new()
-		pause_panel.add_child(box)
-		box.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
-		box.grow_horizontal = Control.GROW_DIRECTION_BOTH
-		box.grow_vertical = Control.GROW_DIRECTION_BOTH
-		box.add_theme_constant_override("separation",12)
-		var title := Label.new()
-		title.text = "Paused"
-		title.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		title.add_theme_font_size_override("font_size",28)
-		title.add_theme_color_override("font_color",Color("ffca73"))
-		box.add_child(title)
-		for label in ["Resume", "Save & Quit"]:
-			var button := Button.new()
-			button.text = label
-			PanelTheme.skin(button,label == "Resume")
-			button.custom_minimum_size = Vector2(248,52)
-			button.focus_mode = Control.FOCUS_NONE
-			button.pressed.connect(_resume.bind(label == "Save & Quit"))
-			box.add_child(button)
-		var hint := Label.new()
-		hint.text = "Hold View / Select for controls"
-		hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		hint.add_theme_color_override("font_color",PanelTheme.SOFT)
-		box.add_child(hint)
-		move_child(pointer,-1)
-		move_child(guide,-1)
-	pause_panel.show()
-	world.player.release_capture()
-	get_tree().paused = true
-
-func _resume(leave := false) -> void:
-	pause_panel.hide()
-	get_tree().paused = false
-	if leave: world.return_to_menu()
-	else: world.player.resume_capture()
+	world.pause_game()
 
 func _back() -> void:
-	if pause_panel and pause_panel.visible:
-		_resume()
+	var pause := world.get_node_or_null("PauseLayer/PauseMenu") if world else null
+	if pause and pause.visible:
+		pause.back()
 	elif world and world.get_node_or_null("TouchControls"):
 		world.get_node("TouchControls").back()
 	elif world and not world.player.inventory_open and not get_tree().paused:
@@ -215,14 +170,9 @@ func _click(down: bool) -> void:
 	if not pointer.visible: _move(Vector2.ZERO)
 	var controls := world.get_node_or_null("TouchControls") if world else null
 	# Touch-only overlay targets are painted, not Godot Buttons.
-	if controls and down:
+	if controls and down and not controls.pause_active():
 		if controls.zones.back.has_point(pointer.position):
 			controls.back()
-			return
-		if controls.pause_open:
-			if controls.zones.exit.has_point(pointer.position):
-				get_tree().paused = false
-				world.return_to_menu()
 			return
 	_mouse(MOUSE_BUTTON_LEFT,down)
 	# Mobile bag selects on press, not release. A stationary tap still
@@ -251,7 +201,8 @@ func _scroll(value: float, delta: float) -> void:
 var guide := Node2D.new()
 const COLUMNS := [
 	[["LS", "Move"], ["RS", "Look"], ["A", "Jump / swim up"], ["LS press", "Hold to sprint"],
-	["RT", "Attack / mine / rotate"], ["LT", "Use / place"], ["B", "Hold to guard"], ["LB / RB", "Cycle hotbar"]],
+	["RT", "Attack / mine / rotate"], ["LT", "Use / place"], ["B", "Hold to guard"], ["LB / RB", "Cycle hotbar"],
+	["View+Y", "Call Horse"]],
 	[["X", "Use · View+X pick up"], ["RS press", "Eat / drink / nock"], ["Y", "Inventory"], ["D-left", "Crafting"],
 	["D-right", "Character"], ["D-up", "Map"], ["D-down", "Tap to summon"], ["D-down", "Hold for Grimoire"], ["Menu", "Pause / back"]]
 ]
@@ -350,6 +301,8 @@ func prompt(text: String) -> String:
 		if text.begins_with(pair[0]+" "):
 			text = pair[1] + text.trim_prefix(pair[0])
 			break
+	if "Land & pack boat" in text and "Row faster" in text:
+		return "X Land & pack boat at shore • LS Row faster"
 	if "Dismount" in text and "Gallop" in text:
 		return "X Dismount • A Jump • LS Gallop"
 	return text.replace(OS.get_keycode_string(Bindings.key("rotate"))+"   Rotate", "RT   Rotate")
@@ -357,10 +310,6 @@ func prompt(text: String) -> String:
 func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch or (event is InputEventMouseButton and event.device != MOUSE_DEVICE): show_buttons = false
 	if event is InputEventKey and event.pressed and not event.has_meta("pad_key"): show_buttons = false
-	if pause_panel and pause_panel.visible and event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		_resume()
-		get_viewport().set_input_as_handled()
-		return
 	if event is InputEventScreenTouch or (event is InputEventMouse and event.device != MOUSE_DEVICE):
 		if pointer.visible and not click: pointer.hide()
 		return
@@ -399,6 +348,7 @@ func _button(id: int, down: bool) -> void:
 		return
 	if guide.visible:
 		if playing and down and id == JOY_BUTTON_X: Bindings.pickup(true)
+		if playing and down and id == JOY_BUTTON_Y: _key(Bindings.key("call_horse"))
 		return
 	if playing:
 		_play_button(id,down)

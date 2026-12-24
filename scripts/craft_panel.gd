@@ -56,8 +56,13 @@ var _detail_sw_rect: TextureRect
 var _detail_note_lbl: Label
 var _guide: Label
 var _benefit: Label
+var _description: Label
+var _batch_buttons: Array[Button] = []
+var _batch_index := -1
+var _batches := 1
 var _craft_btn: Button
 var _open := false
+var journal_button: Button
 var _touch := OS.has_feature("android") or "--touch" in OS.get_cmdline_user_args()
 const TOUCH_ROW := 62
 
@@ -79,6 +84,7 @@ func is_open() -> bool:
 
 
 func open() -> void:
+	_batches = 1
 	# GDScript has no try/finally: if a runtime error ever unwound
 	# _apply_filter mid-latch (Qwen-critic 12-19), reopening must not
 	# inherit a dead latch.
@@ -182,6 +188,8 @@ func _build() -> void:
 	PanelTheme.strip(_panel,463,196 if _touch else 150,1,310 if _touch else 374,PanelTheme.LINE)
 	_caption("Crafting",28,13,31,PanelTheme.IVORY)
 	if not _touch: _caption("%d RECIPES" % Recipes.menu_recipes().size(),225,23,16,GOLD)
+	journal_button = PanelTheme.nav(_panel,"Journal",_hud._to_character.bind(true),450,119,"JournalButton")
+	journal_button.focus_mode = Control.FOCUS_ALL
 	PanelTheme.nav(_panel,PanelTheme.shortcut("inventory","Inventory"),_inventory,578,146,"InventoryButton")
 	PanelTheme.nav(_panel,PanelTheme.shortcut("character","Character"),_hud._to_character,733,145,"CharacterButton")
 	PanelTheme.nav(_panel,"Esc   Close",_hud._close_craft,887,106,"CloseButton")
@@ -263,7 +271,7 @@ func _build() -> void:
 	_detail_slot = Panel.new()
 	_detail_slot.name = "DetailSlot"
 	_detail_slot.position = Vector2(DET_X, 150)
-	_detail_slot.size = Vector2(128, 128)
+	_detail_slot.size = Vector2(104, 104)
 	_detail_slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var dsb := StyleBoxFlat.new()
 	dsb.bg_color = SLOT_BG
@@ -280,6 +288,8 @@ func _build() -> void:
 	_guide.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_guide.size.y = 72
 
+	_description = _caption("DESCRIPTION", DET_X, 260, 15, BRASS, 140)
+	_description.name = "DescriptionCaption"
 	_benefit = _caption("", DET_X, 284, 17, PanelTheme.IVORY, DET_W)
 	_benefit.name = "RecipeBenefit"
 	_benefit.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -315,22 +325,59 @@ func _build() -> void:
 	_panel.add_child(_craft_btn)
 
 	if _touch: _touch_layout()
+	_build_batches()
 	for r in Groups.ordered():
 		_add_row(r)
 
 
+func _build_batches() -> void:
+	var x := DET_X
+	for spec in [["−", "BatchMinus", -1, 58], ["×1", "BatchReset", 0, 72],
+			["+", "BatchPlus", 1, 58], ["+10", "BatchTen", 10, 60], ["Max", "BatchMax", Crafting.CAPACITY, 68]]:
+		var button := PanelTheme.nav(_panel, spec[0], _change_batch.bind(spec[2]), x, spec[3], spec[1])
+		button.position.y = _craft_btn.position.y
+		button.size.y = _craft_btn.size.y
+		_batch_buttons.append(button)
+		x += int(spec[3]) + 5
+	_batch_buttons[1].tooltip_text = "Recipe batches • reset to one"
+
+
+func _change_batch(step: int) -> void:
+	if not _is_visible_sel() or _craft_btn.disabled: return
+	var limit := Crafting.max_batches(_inv, _cards[_sel].r, _target)
+	_batches = 1 if step == 0 else clampi(_batches + step, 1, maxi(1, limit))
+	preload("res://scripts/play_audio.gd").emit(self, "ui.select")
+	_refresh("")
+
+
+func _show_batches() -> void:
+	var active := _is_visible_sel() and not _craft_btn.disabled
+	if not active or _batch_index != _sel: _batches = 1
+	_batch_index = _sel
+	for button in _batch_buttons: button.visible = active
+	if not active: return
+	var r: Dictionary = _cards[_sel].r
+	var limit := Crafting.max_batches(_inv, r, _target)
+	_batch_buttons[1].text = "×%d" % _batches
+	_batch_buttons[0].disabled = _batches <= 1
+	_batch_buttons[1].disabled = _batches <= 1
+	for i in range(2, _batch_buttons.size()):
+		_batch_buttons[i].disabled = _batches >= limit
+	_craft_btn.text = "Craft %d" % (_batches * int(r.output.count))
+
+
 func _touch_layout() -> void:
 	# Leave the result and recipe controls fixed while paging the list.
-	var x := 578
-	for tag in ["InventoryButton","CharacterButton","CloseButton"]:
+	var x := 480
+	for tag in ["JournalButton","InventoryButton","CharacterButton","CloseButton"]:
 		var button := _panel.get_node(tag) as Button
 		button.position = Vector2(x,6)
-		button.size = Vector2(110,58)
-		x += 116
+		button.size = Vector2(96,58)
+		x += 102
 		button.text = tag.trim_suffix("Button")
-	_filter.position = Vector2(185,6)
-	_filter.size = Vector2(272,58)
-	_only_toggle.position = Vector2(460,6)
+	_filter.position = Vector2(170,6)
+	_filter.size = Vector2(188,58)
+	_only_toggle.position = Vector2(360,6)
 	_only_toggle.size = Vector2(115,58)
 	_tabs.size.y = 120
 	for tab in _tabs.get_children():
@@ -345,16 +392,17 @@ func _touch_layout() -> void:
 		button.position.y = 462
 		button.size.y = 58
 	_detail_slot.position.y = 196
-	_detail_slot.size = Vector2(104,104)
+	_detail_slot.size = Vector2(92,92)
 	_detail_sw_rect.position.y = 200
-	_detail_sw_rect.size = Vector2(96,96)
+	_detail_sw_rect.size = Vector2(84,84)
 	_sel_name.position.y = 189
 	_detail_note_lbl.position.y = 220
 	_guide.position.y = 244
+	_description.position.y = 292
 	_benefit.position.y = 316
 	_detail_props.position.y = 366
 	_panel.get_node("MaterialGuide").hide()
-	_hint.custom_minimum_size = Vector2(755,24)
+	_hint.custom_minimum_size = Vector2(LIST_W,24)
 	_hint.size = _hint.custom_minimum_size
 	_hint.position.y = 528
 	_craft_btn.position.y = 499
@@ -368,7 +416,7 @@ func _page_recipes(direction: int) -> void:
 func _detail_sw() -> void:
 	_detail_sw_rect = TextureRect.new()
 	_detail_sw_rect.position = Vector2(DET_X + 4, 154)
-	_detail_sw_rect.size = Vector2(120, 120)
+	_detail_sw_rect.size = Vector2(96, 96)
 	_detail_sw_rect.texture_filter = CanvasItem.TEXTURE_FILTER_NEAREST
 	_detail_sw_rect.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	_detail_sw_rect.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
@@ -538,14 +586,16 @@ func _do_craft() -> void:
 		return   # hidden recipes are uncraftable (QA 12-19)
 	var r: Dictionary = _cards[_sel]["r"]
 	var label := Groups.label(r.output)
-	match Crafting.craft(_inv, r, _hud.world):
+	var batches := _batches
+	_batches = 1
+	match Crafting.craft(_inv, r, _hud.world, batches):
 		"REFUSED_STATION":
 			preload("res://scripts/play_audio.gd").emit(self, "ui.error")
 			_apply_filter(_filter.text)
 		"CRAFTED":
 			preload("res://scripts/play_audio.gd").emit(self, _cue_for(r))
 			_flash_success()
-			_refresh("Crafted %s" % label)
+			_refresh("Crafted %d %s" % [batches * int(r.output.count), label])
 		"NO_SPACE":
 			preload("res://scripts/play_audio.gd").emit(self, "ui.error")
 			_refresh("Pack full - nothing was used", true)
@@ -609,7 +659,6 @@ func _refresh(msg: String, bad := false) -> void:
 			c["state"].add_theme_color_override("font_color", RED)
 		if c["row"].visible:
 			any_visible = true
-	_render_detail()
 	var r2: Dictionary = _cards[_sel]["r"]
 	var can := Crafting.ready(_inv, r2, _target) and any_visible and _is_visible_sel()
 	# "Dead brass but still clickable" when materials are short: the
@@ -620,6 +669,8 @@ func _refresh(msg: String, bad := false) -> void:
 	# get the real disabled flag, which swallows the click.
 	_craft_btn.disabled = not (any_visible and _is_visible_sel()) or _locked(r2) or r2.has("source")
 	_craft_btn.text = "Source only" if r2.has("source") else ("Locked" if _locked(r2) else "Craft")
+	_show_batches()
+	_render_detail()
 	_style_craft_btn(can)
 	if msg != "":
 		_hint.text = msg
@@ -628,10 +679,10 @@ func _refresh(msg: String, bad := false) -> void:
 		_hint.text = "Nothing matches the filter."
 		_hint.add_theme_color_override("font_color", RED)
 	elif _locked(r2):
-		_hint.text = "Locked: aim at a placed %s within four blocks, then open Crafting." % Items.item_name(r2.requires)
+		_hint.text = "Locked: aim at %s within 4 blocks." % Items.item_name(r2.requires)
 		_hint.add_theme_color_override("font_color", GOLD)
 	elif r2.has("source"):
-		_hint.text = "Source guide only. These items cannot be made in the crafting panel."
+		_hint.text = "Source only • not a crafting recipe."
 		_hint.add_theme_color_override("font_color", GOLD)
 	elif not can:
 		var short: Array[String] = []
@@ -642,8 +693,8 @@ func _refresh(msg: String, bad := false) -> void:
 		_hint.add_theme_color_override("font_color", RED)
 	else:
 		var craft_key := OS.get_keycode_string(Bindings.key("craft"))
-		_hint.text = "Pick a recipe. Craft takes materials from your pack. %s or Esc closes." % craft_key
-		if _touch: _hint.text = "Tap a recipe, then Craft to use materials from your pack."
+		_hint.text = "Set batches with − / + or Max. Click the quantity to reset. %s or Esc closes." % craft_key
+		if _touch: _hint.text = "Set batches, then Craft. Tap × to reset."
 		_hint.add_theme_color_override("font_color", TEXT_DIM)
 
 
@@ -674,7 +725,9 @@ func _style_craft_btn(can: bool) -> void:
 	dsb.corner_radius_bottom_left = 6
 	dsb.corner_radius_bottom_right = 6
 	_craft_btn.add_theme_stylebox_override("disabled", dsb)
-	_craft_btn.add_theme_color_override("font_color", PanelTheme.BASE if can else PanelTheme.SOFT)
+	var ink := PanelTheme.BASE if can else PanelTheme.SOFT
+	_craft_btn.add_theme_color_override("font_color", ink)
+	_craft_btn.add_theme_color_override("font_hover_color", ink)
 	_craft_btn.add_theme_color_override("font_disabled_color", PanelTheme.SOFT)
 
 
@@ -742,7 +795,7 @@ func _property_lines(id: int) -> Array[String]:
 func _render_detail() -> void:
 	var selected := _is_visible_sel()
 	for node in [_detail_slot, _detail_sw_rect, _detail_props, _detail_mats, _guide,
-			_benefit, _panel.get_node("MaterialsCaption")]:
+			_benefit, _description, _panel.get_node("MaterialsCaption")]:
 		node.visible = selected
 	if not selected:
 		_sel_name.text = "No recipes found"
@@ -754,7 +807,7 @@ func _render_detail() -> void:
 	# x-count only when it matters; "Wooden Pickaxe  x1" measured 234px
 	# against this 230px box in review — the _fits guard would (rightly)
 	# fail a capture for a word that adds no information.
-	var ocnt := int(o["count"])
+	var ocnt := int(o["count"]) * _batches
 	_sel_name.text = Groups.label(o) + ("  x%d" % ocnt if ocnt > 1 else "")
 	_detail_note_lbl.text = "%s recipe" % String(r.get("station", "hand")).capitalize()
 	if r.has("requires"):
@@ -764,7 +817,8 @@ func _render_detail() -> void:
 		_detail_note_lbl.text = "Source   •   " + String(r.station).capitalize()
 	match int(o.id):
 		Blocks.Id.PLANKS:
-			_guide.text = "Turn logs into building blocks. Place oak planks for walls and floors."
+			_guide.text = "%d %s → %d oak planks" % [
+				_batches, "log" if _batches == 1 else "logs", ocnt]
 		116:
 			_guide.text = "No coal? Make charcoal at a furnace with a log and a plank."
 		505:
@@ -791,6 +845,7 @@ func _render_detail() -> void:
 	var lines := _property_lines(int(o.id))
 	_benefit.text = lines.pop_front()
 	_benefit.visible = not _benefit.text.is_empty()
+	_description.visible = _benefit.visible
 	var compact: bool = r.inputs.size() > 2
 	# Four ingredient rows still fit below a two-line benefit on touch.
 	_detail_props.visible = not compact
@@ -817,7 +872,7 @@ func _render_detail() -> void:
 		var have := 0
 		for id in ids:
 			have += _inv.count_of(id)
-		var need := int(inp["count"])
+		var need := int(inp["count"]) * _batches
 		var ok := have >= need or _inv.is_creative()
 		# any_of inputs carry labels on their OPTIONS, not the input
 		# itself (schema since the 12-19 recipe generation) — join them
@@ -845,8 +900,8 @@ func _render_detail() -> void:
 		isw.texture = _hud.icon_for(int(ids[0]))
 		host.add_child(isw)
 		var lbl := _row_label(host, mat_label, 40, row_h - 25, 15,
-			TEXT_DIM if ok else RED, 298)
-		var cnt := _row_label(host, "need %d" % need, 344, row_h - 25, 16, TEXT_DIM, 66)
+			TEXT_DIM if ok else RED, 270)
+		var cnt := _row_label(host, "need %d" % need, 314, row_h - 25, 16, TEXT_DIM, 96)
 		# QA: availability must be VISIBLE, not just readable at
 		# close range — sufficient stock is green, missing is red.
 		var have_lbl := _row_label(host, "have %d" % have, 410, row_h - 25, 16,

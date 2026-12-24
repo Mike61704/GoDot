@@ -151,4 +151,6 @@ func cast(live, key:String) -> bool:
 		live.regen_delay = delay
 		return false
 	live.mana_dirty = true
+	if not free and live.world is WorldRoot:
+		live.writs.field.Trials.cast(live.writs.field,live,key)
 	return true

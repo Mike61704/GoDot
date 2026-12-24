@@ -1,6 +1,6 @@
 extends RefCounted
 const Builder=preload('res://scripts/bastion.gd')
-const IDS=[700,701,702,703,704,705,706,707,708,709,710,711,712,713,714,715,716,717,718,719,720]
+const IDS=[700,701,702,703,704,705,706,707,708,709,710,711,712,713,714,715,716,717,718,719,720,721]
 static var cache:={}
 
 static func model(id:int)->Mesh:
@@ -36,6 +36,12 @@ static func model(id:int)->Mesh:
 				if h>.125:
 					var depth:=h-.125 if id in [716,717] else .0625
 					m.box(Vector3(p.x,h-.125-depth*.5,p.z),Vector3(.125,depth,.125),'864d2c')
+	elif id==721:
+		preload('res://scripts/eave_mount.gd').slate(m,.5)
+		for x in [-.3,.3]:
+			for step in 4:
+				var h := (step+.5)*.109375
+				m.box(Vector3(x,h*.5,.375-step*.25),Vector3(.12,h,.25),'915633')
 	elif id==718:
 		for i in 8:
 			m.box(Vector3(0,.88,.125*i-.4375),Vector3(1,.24,.125),'935332' if i%2 else 'ae6735')

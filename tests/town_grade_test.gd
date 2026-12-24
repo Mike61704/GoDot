@@ -36,11 +36,14 @@ func _initialize():
 	run.call_deferred()
 
 func run():
-	for seed_value in [501337,1337]:
+	# Keep the uphill fixtures as well as walking the new level ward boulevard.
+	for sample in [[501337,false],[1337,false],[501337,true],[1337,true]]:
+		var seed_value:int=sample[0]
+		var joined:bool=sample[1]
 		var gen := WorldGen.new()
 		gen._setup(seed_value)
 		var center:Vector3i = Sites.plan(gen,0,0).center
-		var rd := WorldGen.generate_region(seed_value,0,0)
+		var rd := WorldGen.generate_region(seed_value,0,0) if joined else gen._generate(0,0,false)
 		print('seed=',seed_value,' town=',center)
 		check(rd.heightmap[128+128*256]==center.y,'saved plan height')
 		perimeter(rd,center)
@@ -80,7 +83,9 @@ func run():
 				last = h
 			print(d,' max step=',worst,' outward rises=',rises)
 			check(worst<=1,'road cliff')
-			if d==Vector2i.RIGHT: check(rises>0,'east approach must climb')
+			if d==Vector2i.RIGHT:
+				if joined: check(worst==0,'east boulevard is not level')
+				else: check(rises>0,'east approach must climb')
 		for exit in Grade.EXITS:
 			var d:Vector2i = exit[1]
 			var peak := 0

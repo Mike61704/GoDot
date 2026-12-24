@@ -16,7 +16,7 @@ func merchant(inv:PlayerInventory,key:String,role:String,day:int) -> Dictionary:
 	return shop
 
 func _accepts(role:String,id:int) -> bool:
-	if not data.shops.has(role) or not Items.exists(id): return false
+	if not data.shops.has(role) or not Items.exists(id) or Items.royal(id): return false
 	return data.shops[role].has(float(id)) or Buyers.accepts(role,id)
 
 func sale_ids(inv:PlayerInventory,role:String) -> Array:
@@ -51,6 +51,7 @@ func lot(id:int) -> int:
 	return Buyers.lot(id)
 
 func price(shop:Dictionary,id:int,buy:bool) -> int:
+	if Items.royal(id): return 0
 	if not data.goods.has(str(id)):
 		return Buyers.payout(id) if not buy and Items.exists(id) else 0
 	var row:Dictionary = data.goods[str(id)]
@@ -69,6 +70,13 @@ func trade(live,key:String,role:String,id:int,buy:bool,lots:int) -> String:
 	var shop:Dictionary = inv.shops.get(key,{"trust":0})
 	var cost := lots*price(shop,id,buy)
 	if cost<=0 or count<=0: return "Unavailable"
+	# Goods, gold and the seller's ledger share one player save. Don't
+	# confirm a deal if that write failed, even if Living saved separately.
+	var slots:=inv.snapshot_slots()
+	var gold:=inv.gold
+	var had_shop:=inv.shops.has(key)
+	var ledger:=shop.duplicate(true)
+	var health:int=live.health if id==0 else 0
 	if not buy and not _take_plain(inv,id,count):
 		return "Custom items are protected" if inv.has(id,count) else "Not enough items"
 	shop = merchant(inv,key,role,live.world._day)
@@ -86,6 +94,24 @@ func trade(live,key:String,role:String,id:int,buy:bool,lots:int) -> String:
 		if stocked: shop.stock[code] = int(shop.stock[code])+lots
 	shop.trust = int(shop.trust)+1
 	inv.mark_dirty()
+	if live.world is WorldRoot:
+		# Healing spans two saves. Suppress try_save's unchecked inventory
+		# flush so we can verify payment ourselves and undo the heal if needed.
+		if id==0: inv.take_dirty()
+		var living_ok:bool = id!=0 or live.try_save()
+		if not living_ok or not live.world._save_player():
+			inv.gold=gold
+			if not had_shop: inv.shops.erase(key)
+			elif id==0: shop.assign(ledger) # The open healer holds this dictionary.
+			else: inv.shops[key]=ledger
+			if id==0:
+				live.health=health
+				live.state.health=health
+				if living_ok and not live.try_save(): live.mana_dirty=true
+			inv.restore_slots(slots)
+			return 'Could not save. Trade cancelled.'
+		inv.take_dirty()
+		if id==0: return ""
 	live.save()
 	return ""
 

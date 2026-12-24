@@ -36,6 +36,7 @@ func build(village) -> void:
 			7: apothecary()
 		add(617,-3.8,6)
 		host.lamp(point(-3.8,2.15,6),2.3,6)
+		if i==2: continue # The sealed notices are the market sign.
 		var plaque := Label3D.new()
 		plaque.text = Street.TITLES[i]
 		plaque.font_size = 44
@@ -43,7 +44,7 @@ func build(village) -> void:
 		plaque.modulate = Color("ffe5ae")
 		plaque.outline_size = 12
 		host.add_child(plaque)
-		plaque.position = point(-2.4,1.56,4.8) if i==2 else point(0,3.47,4.56)
+		plaque.position = point(0,3.47,4.56)
 		plaque.rotation.y = yaw
 	host = null
 

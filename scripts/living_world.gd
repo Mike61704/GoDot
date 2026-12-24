@@ -16,6 +16,8 @@ var gen := WorldGen.new()
 var vaults=preload('res://scripts/vault_run.gd').new()
 var belt_lantern=preload('res://scripts/belt_lantern.gd').new()
 var wayfinder=preload('res://scripts/wayfinder.gd').new()
+var estates=preload('res://scripts/estates.gd').new()
+var writs=preload('res://scripts/writs.gd').new()
 var old_mines=preload('res://scripts/old_mines.gd').new()
 var cave_encounters=preload('res://scripts/cave_encounters.gd').new()
 var rowboat=preload('res://scripts/rowboat.gd').new()
@@ -40,12 +42,17 @@ var deep_caves=preload('res://scripts/deep_caves.gd').new()
 var horse_ride=preload('res://scripts/horse_ride.gd').new()
 var spells=preload('res://scripts/spell_duel.gd').new()
 var small_life=preload('res://scripts/small_life.gd').new()
+var sea_shark=preload('res://scripts/sea_shark.gd').new()
+var sea_reef=preload('res://scripts/sea_reef.gd').new()
+var ports=preload('res://scripts/port_towns.gd').new()
+var sea_fleet=preload('res://scripts/sea_fleet.gd').new()
 var actors := {}
 var sites := {}
 var state := {}
 var path := ""
 var clock := 0.0
 var street=preload('res://scripts/street_talk.gd').new()
+var speech=preload('res://scripts/writ_speech.gd').new()
 var next_scan := 0.0
 var hurt_until := 0.0
 var last_stab := -INF
@@ -85,6 +92,9 @@ var impact_until:=0.0
 var blocked:=false
 var focused_enemy:Dictionary={}
 var focus_until:=0.0
+var next_watch:=0.0
+var watch_leader:=''
+var next_advance:=0.0
 var stamina := 100.0
 var winded := false
 var max_stamina:int:
@@ -130,7 +140,11 @@ func armor_rating() -> int:
 
 const Skills56 = preload('res://scripts/skill_paths.gd')
 func resist(magic:=false) -> int:
-	if magic: return mini(75,Progression.effective(stats.Intelligence)*2+bonus(585)*12+bonus(583)*15)
+	if magic:
+		var ward:=Progression.effective(stats.Intelligence)*2+bonus(585)*12+bonus(583)*15
+		for slot in ['head','chest']:
+			ward+=int(Items.prop(world._inventory.equipped.get(slot,0),'ward',0))
+		return mini(75,ward)
 	return mini(75,armor_rating()*3+Progression.effective(stats.Endurance)*3+Skills56.physical_resist(self))
 
 const WeaponStats = preload("res://scripts/weapon_stats.gd")
@@ -150,6 +164,10 @@ func _weapon_power(id:int) -> int:
 
 func gain_xp(amount:int) -> void:
 	if amount <= 0 or world._inventory.is_creative(): return
+	apply_earned_xp(amount)
+
+# A saved Survival receipt can finish settling after a mode change.
+func apply_earned_xp(amount:int) -> void:
 	var before := level
 	xp += amount
 	while xp >= threshold:
@@ -256,8 +274,33 @@ func ground(x:int,z:int) -> int:
 
 const Tactics = preload("res://scripts/enemy_tactics.gd")
 const Threat=preload("res://scripts/threat.gd")
+const Difficulty=preload('res://scripts/difficulty.gd')
+var difficulty:=Difficulty.current()
+
+func _sync_difficulty() -> void:
+	var selected:=Difficulty.current()
+	if difficulty==selected: return
+	difficulty=selected
+	if difficulty==Difficulty.PEACEFUL:
+		# Unload, never kill: keep writ slots, vault seals and bounties intact.
+		sea_shark.cancel()
+		for a in actors.values():
+			if a.group not in ['enemy','boss']: continue
+			if is_same(focused_enemy,a): focused_enemy={}
+			remove_actor(a.key)
+	else:
+		for a in actors.values():
+			if a.group in ['enemy','boss']: Difficulty.apply(a,difficulty)
+		next_scan=0
+		vaults.ready=0
+		writs.field.next_scan=0
+
+const Orders=preload('res://scripts/warden_orders.gd')
 func add_actor(key:String,group:String,kind:String,p:Vector3,minimum:=1) -> void:
-	if actors.has(key) or actors.size()>=80 or state.get("dead/"+key,-1)==world._day: return
+	if group in ['enemy','boss'] and Difficulty.current()==Difficulty.PEACEFUL: return
+	# A full city must not starve an accepted nest or rescue encounter.
+	var cap:=84 if key.begins_with('field/') else 80
+	if actors.has(key) or actors.size()>=cap or state.get("dead/"+key,-1)==world._day: return
 	if group=="boss" and state.has("dead/"+key): return
 	var body:Node3D
 	match group:
@@ -273,6 +316,9 @@ func add_actor(key:String,group:String,kind:String,p:Vector3,minimum:=1) -> void
 		"goal":p,"phase":float(key.hash()%17),"timer":0.0,"attack":0.0,
 		"hp":9,"max_hp":9,"hit":0.0}
 	Threat.setup(actors[key],level,gen._seed,minimum,stats.Strength)
+	if group in ['enemy','boss']:
+		Orders.setup(actors[key])
+		Difficulty.apply(actors[key],Difficulty.current())
 	# The watch can intercept hostile spells on the way to civilians.
 	if group in ['town','citizen'] and kind in ['guard','knight','hunter']:
 		var endurance:int = {'guard':36,'knight':48,'hunter':24}[kind]
@@ -280,6 +326,8 @@ func add_actor(key:String,group:String,kind:String,p:Vector3,minimum:=1) -> void
 		actors[key].hp=endurance
 
 func remove_actor(key:String) -> void:
+	if speech.owner==key: speech.stop(self)
+	Tactics.cancel(actors[key])
 	actors[key].node.queue_free()
 	actors.erase(key)
 
@@ -503,12 +551,16 @@ func collect(p:Vector3) -> void:
 			piles.erase(id)
 			inv.mark_dirty()
 			Audio.pickup(self)
-			say("+%d gold" % data[3])
+			# The HUD always shows the new balance. Don't interrupt a warning
+			# or the route out of a vault when a nearby pile becomes collectible.
+			if until<=clock: say("+%d gold" % data[3])
 			save()
 
 const HeadGlance = preload("res://scripts/head_glance.gd")
 const StreetDetails = preload("res://scripts/street_details.gd")
 const Life=preload('res://scripts/town_life.gd')
+const CityMarket = preload('res://scripts/city_market518.gd')
+const CrownWards = preload('res://scripts/crown_wards.gd')
 
 const Royal=preload('res://scripts/royal_keep.gd')
 const Beds=preload('res://scripts/royal_beds.gd')
@@ -525,18 +577,24 @@ func dress_square(key:String,base:Vector3,prototype:=false,layout:Dictionary={})
 		if prototype and world.get_block_world(floori(base.x)+post.x,floori(base.y)+5,floori(base.z)+post.y)==B.PLANKS:
 			village.modern=true
 			break
-	village.build()
+	village.build_square(layout)
 	Border.dress_town(village,layout)
+	if layout.get('keep',false):
+		var cell:=Vector2i(floori(base.x)>>8,floori(base.z)>>8)
+		preload('res://scripts/charter_keep.gd').standards(village,gen._hash2(gen._seed+517,cell.x,cell.y)%3,prototype)
+		village.refresh(world)
 	LocalGrade.dress(village,world,layout)
 	if village.modern:
-		Border.furnish(village,Border.COTTAGES)
+		if layout.has('district_seed'): Border.Crofts.fringe(null,village,layout)
+		else: Border.furnish(village,Border.COTTAGES)
 		Border.dress_towers(village)
 		preload('res://scripts/town_grade.gd').dress(village,world)
 		Royal.dress(village)
 		village.set_meta('stations',Royal.stations())
 	homes[key] = village
+	CrownWards.mount(self,key,village,layout)
 	StreetDetails.sync(village,world)
-	for spec in [[506,7,-3],[538,-8,-2],[521,-18,4]]:
+	for spec in ([] if village.district else [[506,7,-3],[538,-8,-2],[521,-18,4]]):
 		var prop := MeshInstance3D.new()
 		prop.mesh = Gear.model(spec[0])
 		group.add_child(prop)
@@ -560,8 +618,11 @@ func _city(key:String,base:Vector3,site:Dictionary,p:Vector3) -> void:
 		district.set_meta('posts',City.stations(site))
 		cities[key]=district
 		homes[key]=district
+		CrownWards.mount(self,key,district,site)
 	cities[key].refresh(world)
+	if base.distance_to(p)<82: CityMarket.populate(self,key,base,site)
 	var posts:Dictionary=cities[key].get_meta('posts')
+	estates.staff(self,key,base,p,'city')
 	for role:String in posts:
 		var kind:String={'archer':'hunter','smith':'blacksmith','king':'villager','squire':'villager','servant':'villager'}.get(role,role)
 		for i in posts[role].size():
@@ -574,10 +635,18 @@ func _city(key:String,base:Vector3,site:Dictionary,p:Vector3) -> void:
 				{'blacksmith':0,'knight':6,'guard':6,'hunter':6,'farmer':3,'merchant':2}.get(kind,-1))
 
 	Life.Social.populate(self,key,base,false)
+	if site.has('district_seed'):
+		for trade in cities[key].get_meta('city_trades',[]):
+			if actors.has(key+trade.id) or actors.size()>=64: continue
+			var post:Vector3=base+trade.route[0]
+			if post.distance_to(p)>=90 or not clear_body(post,.3): continue
+			if floor_at(floori(post.x),roundi(post.y),floori(post.z),false)==roundi(post.y):
+				Life.recruit(self,key,base,trade.id,'villager',trade.title,trade.route,2)
 
 func populate(p:Vector3) -> void:
 	for key in cities.keys():
-		if cities[key].position.distance_to(p)>138:
+		if cities[key].position.distance_to(p)>138 or not CrownWards.loaded(self,cities[key]):
+			CrownWards.unload(self,key)
 			cities[key].queue_free()
 			homes.erase(key)
 			cities.erase(key)
@@ -589,7 +658,8 @@ func populate(p:Vector3) -> void:
 	decor.stream(p)
 	for key in farms.keys():
 		var farm:Node3D = farms[key]
-		if farm.position.distance_to(p)>96:
+		if farm.position.distance_to(p)>96 or not CrownWards.loaded(self,homes[key]):
+			CrownWards.unload(self,key)
 			Life.Stag.unload(self,key)
 			homes[key].queue_free()
 			homes.erase(key)
@@ -605,7 +675,8 @@ func populate(p:Vector3) -> void:
 		if not sites.has(cell):
 			var loaded:Variant=world.regions[cell]
 			if not loaded is Dictionary: continue
-			var layout:=Sites.plan(gen,cell.x,cell.y,loaded.get('vault_version',1))
+			var revision:int=Sites.revision(loaded)
+			var layout:=Sites.plan(gen,cell.x,cell.y,revision)
 			if layout.has('variety') and not world.regions[cell].get('sites53',false):
 				layout.erase('variety')
 			sites[cell]=layout
@@ -614,7 +685,9 @@ func populate(p:Vector3) -> void:
 		var base := Vector3(site.center)+Vector3(cell.x*256+.5,1,cell.y*256+.5)
 		var key := str(cell)+"/"
 		if site.get('city',false):
-			if base.distance_to(p)<125: _city(key,base,site,p)
+			if base.distance_to(p)<125:
+				_city(key,base,site,p)
+				CrownWards.populate(self,key,p)
 			continue
 		if site.get('hamlet',false):
 			if base.distance_to(p)<60 and world.get_block_world(floori(base.x),floori(base.y)-1,floori(base.z))==B.GRAVEL:
@@ -623,11 +696,15 @@ func populate(p:Vector3) -> void:
 					add_child(hamlets[key])
 					hamlets[key].position=base
 					Border.dress_hamlet(hamlets[key],site)
+					hamlets[key].prop(619,Vector3(2,0,-2),0,true)
 					LocalGrade.dress(hamlets[key],world,site)
 				Life.populate(self,key,base,true)
 			continue
 		if site.town and base.distance_to(p)<82:
 			dress_square(key,base,site.get('prototype',false) and site.keep,site)
+			if site.keep:
+				CityMarket.populate(self,key,base,site)
+				estates.staff(self,key,base,p,'hall' if homes[key].modern else 'keep')
 			for i in JOBS.size():
 				var id:String = key+JOBS[i]
 				if actors.has(id): continue
@@ -642,7 +719,10 @@ func populate(p:Vector3) -> void:
 			add_actor(key+"chicken","animal","chicken",base+Vector3(-12,0,4))
 			Life.inn(self,key,base)
 			if homes[key].modern: Life.populate(self,key,base,false)
-			else: Life.Social.populate(self,key,base,false)
+			else:
+				if site.keep: writs.courtyard(self,key,base)
+				Life.Social.populate(self,key,base,false)
+			CrownWards.populate(self,key,p)
 		var chest := base+Vector3(54,-9,0)
 		if chest.distance_to(p)<60:
 			if not state.has(key+"loot"): add_actor(key+"loot","loot","treasure",chest)
@@ -713,7 +793,7 @@ func unobstructed(start:Vector3,end:Vector3) -> bool:
 	for i in range(1,steps+1):
 		var c := Vector3i(start.lerp(end,float(i)/steps).floor())
 		if Blocks.is_solid(world.get_block_world(c.x,c.y,c.z)): return false
-	if not homes.is_empty() or not decor.pieces.is_empty() or not vaults.active.is_empty() or not wood_witch.active.is_empty() or not wayside_huts.active.is_empty() or not highway_stops.active.is_empty():
+	if not homes.is_empty() or not ports.active.is_empty() or not decor.pieces.is_empty() or not vaults.active.is_empty() or not wood_witch.active.is_empty() or not wayside_huts.active.is_empty() or not highway_stops.active.is_empty():
 		var ray := PhysicsRayQueryParameters3D.create(start,end)
 		ray.exclude=[world.player.get_rid()]
 		return get_world_3d().direct_space_state.intersect_ray(ray).is_empty()
@@ -841,6 +921,9 @@ func sync_packs(p:Vector3) -> void:
 
 func gear_action(p:Vector3, use:bool) -> String:
 	if guarding or horse_ride.mounted or rowboat.mounted: return ''
+	if world._inventory.selected_id() == rowboat.ITEM:
+		rowboat.tick(self,p)
+		if not rowboat.hull: return rowboat.hint(self,p,use,true)
 	var hint:String = horse_ride.gear_hint(self,p,use)
 	if hint.is_empty(): hint = wolf_friend.gear_hint(self,p,use)
 	return hint
@@ -883,6 +966,9 @@ func interact(p:Vector3,use:bool) -> String:
 				sync_packs(p)
 				save()
 		return hint
+	if world is WorldRoot:
+		var objective:String=writs.field.hint(self,p,use)
+		if objective!='': return objective
 	if not decor.pieces.is_empty():
 		if world is WorldRoot:
 			var job := preload("res://scripts/prop_use.gd").hint(self,p,use)
@@ -906,6 +992,9 @@ func interact(p:Vector3,use:bool) -> String:
 					say("Picked up "+title)
 				else: say("Inventory full")
 			return OS.get_keycode_string(Bindings.key("interact"))+"   Pick up "+title
+	if world is WorldRoot:
+		var house_bed:String=estates.bed_hint(self,use)
+		if house_bed!='': return house_bed
 	for village in homes.values():
 		var door:Dictionary = village.nearby(p)
 		if not door.is_empty():
@@ -915,13 +1004,22 @@ func interact(p:Vector3,use:bool) -> String:
 			return OS.get_keycode_string(Bindings.key("interact"))+"   "+("Close" if door.manual else "Open")+" oak door"
 	var bed_hint:=Beds.hint(self,use)
 	if bed_hint!='': return bed_hint
-	var offer:=_road_offer(use)
+	if world is WorldRoot:
+		var post:Dictionary=writs.nearby(self,p)
+		if not post.is_empty():
+			if alarms.get(post.town,0)>clock: return 'Guards alerted — board closed'
+			if world.player_held_by_stream or not world._inv_loaded: return 'Notice board • Loading…'
+			if use: open_character(post)
+			return ('Interact' if world.player.touch_mode else OS.get_keycode_string(Bindings.key('interact')))+'   Read notice board'
+	var offer:=ports.hint(self,use)
+	if offer=='': offer=_road_offer(use)
 	if offer!='': return offer
 	var best := 3.3
 	var chosen := {}
 	for a in actors.values():
 		if a.group not in ["town","loot","citizen"] or a.get("sleeping",false) or not a.node.visible: continue
 		var d:float = p.distance_to(a.node.position)
+		if a.get('steward',false) and (d>=best or not estates.facing(self,a)): continue
 		if d<3.3 and a.get('stag')=='tap' and Life.Stag.at_bar(a,p) and unobstructed(p+Vector3.UP*1.55,a.node.position+Vector3.UP*1.5):
 			chosen = a
 			break
@@ -935,7 +1033,8 @@ func interact(p:Vector3,use:bool) -> String:
 	var bind := "Interact" if touch else OS.get_keycode_string(Bindings.key("interact"))
 	var inv:PlayerInventory = world._inventory
 	if chosen.group=="loot":
-		if actors.has(key.trim_suffix("loot")+"warden"): return "Defeat the crypt warden"
+		var warden:=String(key).trim_suffix('loot')+'warden'
+		if actors.has(warden) or not state.has('dead/'+warden): return "Defeat the crypt warden"
 		if use:
 			if inv.add(B.DIAMOND_ORE)==1:
 				state[key] = true
@@ -948,36 +1047,54 @@ func interact(p:Vector3,use:bool) -> String:
 			else: say("Inventory full")
 		return bind+"   Open the reliquary"
 	if alarms.get(chosen.village,0)>clock: return "Guards alerted — trading suspended"
-	if use and not street.pair.is_empty(): street.stop(clock)
+	if use and speech.owner!=chosen.key: speech.interrupt(self)
+	if chosen.get('steward',false): return estates.hint(self,chosen,use,bind)
+	var question:String=writs.consult(self,chosen,use,bind)
+	if not question.is_empty(): return question
 	var staff:bool = chosen.has('stag') and chosen.kind=='innkeeper'
 	var keeper := ShopShift.keeper(chosen)
 	if keeper and not ShopShift.available(self,chosen):
-		if use: preload('res://scripts/court_dialogue.gd').talk(self,chosen)
-		return bind+'   Talk to '+chosen.kind.capitalize()+' · Shop hours 8 am–4 pm'
+		if use and not speech.ask(self,chosen): preload('res://scripts/court_dialogue.gd').talk(self,chosen)
+		var speaker := preload('res://scripts/court_dialogue.gd').display_role(chosen)
+		return bind+'   Talk to '+speaker+(' · Open all hours' if chosen.has('quartermaster_yaw') else ' · Shop hours 8 am–4 pm')
 	if chosen.group=='citizen' and not staff and not keeper:
-		if use and not Agendas.talk(self,chosen):
-			preload('res://scripts/court_dialogue.gd').talk(self,chosen)
+		if chosen.title=='King' and world is WorldRoot:
+			if use:
+				open_character({royal=true,town=chosen.village,node=chosen.node,key=key})
+			return bind+'   Talk to King   ·   Royal writ'
 		var role := preload('res://scripts/court_dialogue.gd').display_role(chosen)
 		var activity:String = '' if chosen.activity==chosen.title else ' · '+chosen.activity
+		const Issuers = preload('res://scripts/charter_issuers.gd')
+		if Issuers.available(self,chosen):
+			var follow := Issuers.follow_up(self,chosen,bind,role,use)
+			if follow!='': return follow
+			activity = ' · Has work'
+		if use and not speech.ask(self,chosen) and not Agendas.talk(self,chosen):
+			preload('res://scripts/court_dialogue.gd').talk(self,chosen)
 		return bind+'   Talk to '+role+activity
 	var title:String = chosen.title if staff else chosen.kind.capitalize()
 	if chosen.has('shop_label'): title += ' · '+chosen.shop_label
 	elif chosen.has('agenda'): title += ' · '+chosen.activity
 	elif chosen.node.task>=0: title += " · "+TASKS[chosen.node.task]
 	if use and Input.is_key_pressed(KEY_SHIFT):
-		preload('res://scripts/court_dialogue.gd').talk(self,chosen)
+		if not speech.ask(self,chosen): preload('res://scripts/court_dialogue.gd').talk(self,chosen)
 	elif chosen.kind=='hunter' and chosen.group=='town':
 		return castle_stable.livestock(self,chosen,use)
 	elif use:
 		var panel := Market.new()
 		add_child(panel)
 		# The Red Stag trades from one stock ledger, even across shifts.
-		panel.show_shop(self,{"kind":"innkeeper","key":chosen.village+"innkeeper"} if staff else chosen)
-		var voice_pos:Vector3=chosen.node.position+Vector3.UP
-		Audio.emit(field,'voice.'+chosen.kind+'.greet',voice_pos,10)
-		panel.tree_exiting.connect(func():
-			if field.is_inside_tree():Audio.emit(field,'voice.'+chosen.kind+'.farewell',voice_pos,14))
+		panel.show_shop(self,{"kind":"innkeeper","key":chosen.village+"innkeeper","issuer":chosen} if staff else chosen)
+		_shop_voice(panel,chosen.kind,chosen.key,chosen.node)
 	return bind+"   Trade with "+title+("" if touch else "    Shift+"+bind+"   Talk")
+
+func _shop_voice(panel:Market,kind:String,key:String,node:Node3D) -> void:
+	if not panel.active: return
+	var line:String=speech.greet(self,kind,node)
+	# First draw only: selecting an item or trading replaces the caption.
+	if line!='': panel.title(line,514,568,17,panel.GOLD)
+	panel.tree_exiting.connect(func():
+		if not panel.viewing_orders: speech.farewell(self,kind,key,node))
 
 # Revalidate the actual traveler, not just the common caravan ledger.
 func _road_reachable(node) -> bool:
@@ -1004,19 +1121,26 @@ func _road_offer(use:bool) -> String:
 		var panel:=Market.new()
 		add_child(panel)
 		panel.show_shop(self,{kind='merchant',key='road_market',road_check=_road_reachable.bind(choice)})
-		var at:=choice.global_position+Vector3.UP
-		Audio.emit(field,'voice.merchant.greet',at,10)
-		panel.tree_exiting.connect(func():
-			if field.is_inside_tree(): Audio.emit(field,'voice.merchant.farewell',at,14))
+		_shop_voice(panel,'merchant','road_market',choice)
 	var action:='Interact' if world.player.touch_mode else OS.get_keycode_string(Bindings.key('interact'))
 	return action+'   Trade with travelling merchant'
 
-func open_character() -> void:
+func open_character(source:Dictionary={}) -> void:
 	if has_node("CharacterSheet") or get_tree().paused: return
+	if not source.is_empty(): speech.interrupt(self)
 	var panel = preload("res://scripts/character_sheet.gd").new()
 	panel.name = "CharacterSheet"
 	add_child(panel)
-	panel.open(self)
+	# Party is rebuilt on each visit. Keep its last explicit choice per world.
+	var preferred:String=horse_ride.selection(self)
+	panel.selected_horse=preferred
+	panel.tree_exiting.connect(func():
+		var key:String=panel.selected_horse
+		if not key.is_empty() and key!=preferred and is_inside_tree():
+			state.selected_horse=key
+			save()
+	)
+	panel.open(self,source)
 
 func open_grimoire() -> void:
 	if get_tree().paused or world.player_held_by_stream: return
@@ -1025,6 +1149,10 @@ func open_grimoire() -> void:
 func _unhandled_key_input(event:InputEvent) -> void:
 	if not is_instance_valid(world) or not is_instance_valid(world.player): return
 	if event is InputEventKey and event.pressed and not event.echo and world.player.captured() and not world.player.inventory_open:
+		if event.keycode==Bindings.key('call_horse') and Bindings.conflict('call_horse',event.keycode).is_empty():
+			get_viewport().set_input_as_handled()
+			if health>0 and not world.player_held_by_stream: horse_ride.call_horse(self)
+			return
 		var action:String = arcana.shortcut(event.keycode)
 		if not action.is_empty():
 			get_viewport().set_input_as_handled()
@@ -1097,10 +1225,12 @@ func damage(amount:int,source:String,attacker_pos:=Vector3.INF,magic:=false) -> 
 		alarms.clear()
 		hurt_until = clock+6
 		say("Respawned   •   Fell at %d, %d, %d" % [lost_at.x,lost_at.y,lost_at.z])
+		if world is WorldRoot and writs.field.hollows.fallen(self): message+='   •   Die returned to press'
 		Audio.emit(field,'combat.respawn')
 	save()
 
 func player_hit(a:Dictionary,power:int,weapon:=0) -> void:
+	if not is_same(actors.get(a.key),a): return
 	# Held jabs still land, but only a deliberate opening can break a cast.
 	var rapid := weapon == 566 and clock - last_stab < .5
 	if weapon == 566: last_stab = clock
@@ -1110,6 +1240,12 @@ func player_hit(a:Dictionary,power:int,weapon:=0) -> void:
 	focused_enemy=a
 	focus_until=clock+4
 	Tactics.pressure(self,a,weapon)
+	if clock<a.get('open_until',0) and not a.get('punished',false) \
+			and weapon not in [205,571] and not WeaponStats.Magic.SPELLS.has(weapon) and WeaponStats.base_damage(weapon)>0:
+		a.punished=true
+		say('Opening   •   Critical ×2')
+		hit(a,power*2,true,false)
+		return
 	# Committed specials hold their ground; hits still deal full damage.
 	if a.has("tell") or rapid or clock < a.get("braced_until",0):
 		hit(a,power,true,false)
@@ -1125,7 +1261,8 @@ func player_hit(a:Dictionary,power:int,weapon:=0) -> void:
 		say('Counterstrike   •   Critical ×2')
 	hit(a,power,true)
 	if a.hp<=0: return
-	a.stagger_until=clock+(.42 if critical else .12)
+	# A hit must not shorten a warning, or release a sentry before the camp cue.
+	a.stagger_until=maxf(a.get('stagger_until',0.0),clock+(.42 if critical else .12))
 	if a.group=='boss': return
 	var away:Vector3=a.node.position-world.player.global_position
 	away.y=0
@@ -1137,10 +1274,16 @@ func player_hit(a:Dictionary,power:int,weapon:=0) -> void:
 
 func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 	if a.hp <= 0 or amount <= 0: return
+	# A late hit must not claim a replacement actor with the same site key.
+	if not is_same(actors.get(a.key),a): return
+	if a.has('writ'):
+		if world._inventory.is_creative(): return
+		if not by_player and not a.get('guard_assist',false):
+			amount=mini(amount,a.hp-1)
+			if amount<=0: return
 	if by_player and a.group in ['town','citizen']:
 		alarms[a.village]=clock+30.0
-		if a.get('title')!='Child': Audio.emit(field,'voice.'+a.kind+'.alarm',a.node.position+Vector3.UP,8)
-		say(('Child' if a.get('title')=='Child' else a.kind.capitalize())+": Guards! Help!")
+		speech.alarm(self,a)
 		# Keep quest and trade roles available; assaults still trigger pursuit.
 		amount=mini(amount,a.hp-1)
 	if by_player and a.group=="animal":
@@ -1152,8 +1295,8 @@ func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 	elif a.group in ['enemy','boss']:
 		if by_player: a.guard_assist=true
 		if amount>=a.hp:Audio.emit(field,a.sound+'.death',at)
-		elif by_player and Audio.random.randf()<.35:Audio.emit(field,'voice.'+a.sound+'.hurt',at,9)
-		else:Audio.emit(field,a.sound+'.hurt',at,.55)
+		elif not (by_player and Audio.random.randf()<.35 and speech.hurt(self,a,at)):
+			Audio.emit(field,a.sound+'.hurt',at,.55)
 	a.hp -= amount
 	if flinch: a.hit = clock+.17
 	if a.hp>0 and not a.get("sleeping",false):
@@ -1176,11 +1319,13 @@ func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 	if a.hp<=0:
 		Tactics.cancel(a)
 		if a.get('no_reward',false): by_player=false
+		var signet:bool=a.group=='boss' and world is WorldRoot and writs.field.Vault.killed(self,a,by_player)
 		if by_player and a.group in ['enemy','boss','animal']: scatter(a)
 		if by_player and a.group in ["enemy","boss"]:
 			var bonus := economy.reward(world._inventory,"first_hunt","world")
 			if bonus: say("First hunt   +%d gold" % bonus)
-		state["dead/"+a.key] = world._day
+		if a.has('writ'): writs.field.defeated(self,a)
+		else: state["dead/"+a.key] = world._day
 		actors.erase(a.key)
 		var body:Node3D = a.node
 		body.set_process(false)
@@ -1202,7 +1347,7 @@ func hit(a:Dictionary,amount:int,by_player:=false,flinch:=true) -> void:
 			if a.key.begins_with('vault/') and a.key.ends_with('/warden'):
 				state[a.key.trim_suffix('warden')+'hour'] = world._time
 			var bounty := economy.reward(world._inventory,"crypt_bounty",a.key) if by_player else 0
-			say("Reliquary unlocked    Bounty +%d gold" % bounty)
+			say(("King’s signet secured" if signet else "Reliquary unlocked")+"    Bounty +%d gold" % bounty)
 		if by_player and a.group in ["enemy","boss","animal"] and not world._inventory.is_creative():
 			var reward := Progression.reward(a)
 			gain_xp(reward)
@@ -1218,19 +1363,25 @@ func foe_turn(a:Dictionary, player_feet:Vector3, dt:float) -> void:
 	var active:bool = d<radius and absf(p.y-a.node.position.y)<4
 	if active and not a.get('engaged',false) and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP):
 		a.engaged=true
+		if a.has('writ') and not world._inventory.is_creative():
+			var job:Dictionary=writs.active(self).get(a.writ,{})
+			if job.has('channel') and job.get('tier')==3:
+				writs.Sound.play(self,'legendary')
 		if clock>=focus_until:
 			focused_enemy=a
 			focus_until=clock+3
-		var alert:String='voice.'+a.sound+'.detect' if Audio.random.randf()<.55 else a.sound+'.detect'
-		Audio.emit(field,alert,a.node.position+Vector3.UP,12)
+		speech.challenge(self,a,player_feet)
 	elif not active and a.get('engaged',false):
 		a.engaged=false
-		if d<25:Audio.emit(field,'voice.'+a.sound+'.retreat',a.node.position+Vector3.UP,35)
+		if d<25 and a.sound in Audio.NONVERBAL: Audio.emit(field,a.sound+'.retreat',a.node.position+Vector3.UP,35)
+	if active and a.get('drilled',false) and not a.has('tell') and not world._inventory.is_creative() and Orders.rally(self,a,player_feet): return
 	var enraged:bool=boss and a.hp*2<=a.max_hp
 	a.goal = p if active else a.home
 	if not active and a.has("patrol") and int(clock/9)%2==0: a.goal=a.patrol
 	var can_reach:bool=d<(1.95 if a.heavy else 1.65) and p.y-a.node.position.y<.85 and unobstructed(a.node.position+Vector3.UP,p+Vector3.UP)
-	if Tactics.tick(self,a,p,active,enraged): return
+	if a.has('order_phase'):
+		if Orders.tick(self,a,player_feet,p,active,dt): return
+	elif Tactics.tick(self,a,p,active,enraged): return
 	if active and spells.cast(self,a,defender if defender else "player",dt): return
 	if active and not defender and not can_reach and door_siege.press(self,a,p): return
 	if active and Tactics.maneuver(self,a,p,dt): return
@@ -1238,8 +1389,9 @@ func foe_turn(a:Dictionary, player_feet:Vector3, dt:float) -> void:
 		a.erase("aim")
 		walk(a,dt,a.pursuit * (1.25 if enraged else 1.0) if active else 2.25)
 	elif clock>=a.attack and contact(a,"@ally:"+str(defender.get_instance_id()) if defender else "player"):
-		Audio.emit(field,a.sound+'.attack',a.node.position+Vector3.UP,.85)
-		if Audio.random.randf()<.20:Audio.emit(field,'voice.'+a.sound+'.taunt',a.node.position+Vector3.UP,16)
+		if a.kind=='silex_mite':
+			preload('res://scripts/writ_audio.gd').effect(self,'snap',a.kind,a.node.position+Vector3.UP,a.sound+'.attack',.85)
+		else: Audio.emit(field,a.sound+'.attack',a.node.position+Vector3.UP,.85)
 		if defender: aggro.harm(self,defender,a.power+int(enraged))
 		else: damage(a.power+int(enraged),a.title,a.node.position,a.kind in ['ghost','necromancer','witch','sorcerer','dragon'])
 		a.attack = clock + (maxf(1.1,a.recovery*.72) if enraged else a.recovery)
@@ -1303,6 +1455,8 @@ func strike(cam:Camera3D,reach:float,struck:bool,placement_probe:bool=false) -> 
 		if point!=null and eye.distance_to(point)<best and unobstructed(eye,point) and unobstructed(point,box.get_center()):
 			best = eye.distance_to(point)
 			picked = a
+	if not placement_probe and id not in [205,571] and not WeaponStats.Magic.SPELLS.has(id):
+		if sea_shark.strike(self,cam,best,struck): return true
 	if picked.is_empty(): return false
 	if struck:
 		var power := attack_power(id)
@@ -1333,12 +1487,16 @@ func tick_furnaces(dt:float) -> void:
 		piece.set_meta('lit_kiln',burning)
 
 func _physics_process(dt:float) -> void:
-	if not world.player or world.player_held_by_stream or world.regions.is_empty(): return
+	_sync_difficulty()
+	if not world.player or world.player_held_by_stream or world.regions.is_empty():
+		sea_shark.cancel()
+		return
 	var p:Vector3 = world.player.global_position-Vector3.UP*.84
 	if not initialized:
 		origin = world.player.global_position
 		initialized = true
 	clock += dt
+	if world is WorldRoot: writs.resume(self)
 	guarding=world.player.captured() and not world._inventory.is_creative() and world._inventory.equipped.has('shield') and Input.is_key_pressed(Bindings.key('guard')) and stamina>=18
 	recover_mana(dt)
 	tick_furnaces(dt)
@@ -1358,6 +1516,7 @@ func _physics_process(dt:float) -> void:
 		wilderness(p,night)
 
 	vaults.tick(self,p)
+	if world is WorldRoot: writs.field.tick(self,p,dt)
 	old_mines.tick(self,p)
 	belt_lantern.tick(self,p,dt)
 	horse_ride.tick(self,p)
@@ -1379,9 +1538,14 @@ func _physics_process(dt:float) -> void:
 	conjure.tick(self,p)
 	wayfinder.tick(self,p)
 	rowboat.tick(self,p)
-	cave_encounters.tick(self,p)
+	if difficulty!=Difficulty.PEACEFUL: cave_encounters.tick(self,p)
 	spells.tick(self,dt)
 	small_life.tick(self,p,dt)
+	if world is WorldRoot:
+		sea_shark.tick(self,p,dt)
+		sea_reef.tick(self,p,dt)
+		ports.tick(self,p,dt)
+		sea_fleet.tick(self,p,dt)
 	var musician:Node3D=null
 	var threat:=false
 	for a in actors.values():
@@ -1414,7 +1578,13 @@ func _physics_process(dt:float) -> void:
 			"enemy","boss": foe_turn(a,p,dt)
 
 	door_siege.finish_tick(self)
-	street.tick(self,p,threat or not world.player.captured())
+	# A distant foe can already own the central bar without starting battle music.
+	var occupied:bool=threat or (clock<focus_until and not focused_enemy.is_empty() and focused_enemy.hp>0 and actors.has(focused_enemy.key))
+	speech.tick(self,p,occupied)
+	if world is WorldRoot and not occupied and world.player.captured():
+		writs.hail(self,p)
+		speech.nearby(self,p)
+	street.tick(self,p,occupied or not world.player.captured() or speech.owner!='')
 	if score.road:
 		score.mix(dt,threat,night,musician)
 		if world is WorldRoot:field.listen(self,p,night)
@@ -1432,4 +1602,5 @@ func _physics_process(dt:float) -> void:
 	var controller := get_node_or_null("/root/GraphicsBoot/PadInput")
 	if controller: prompt = controller.prompt(prompt)
 	hud.refresh(self)
-	label.text = "    %d gold    " % world._inventory.gold+(message if until>clock else prompt)
+	var speaking:bool=speech.owner!='' and not speech.danger and message==speech.words
+	label.text = "    %d gold    " % world._inventory.gold+(message if until>clock and not speaking else prompt)

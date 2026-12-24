@@ -2,6 +2,7 @@ extends CanvasLayer
 ## Browsing never commits an exchange. The counter owns its reach test; the
 ## transaction rechecks it even while the world is paused.
 const Style = preload('res://scripts/panel_style.gd')
+const Issuers = preload('res://scripts/charter_issuers.gd')
 const Scale = preload('res://scripts/panel_scale.gd')
 const Notes = preload('res://scripts/craft_notes_core.gd')
 const Audio = preload('res://scripts/play_audio.gd')
@@ -11,7 +12,9 @@ var pad_nav := preload('res://scripts/pad_input.gd').PanelNavigation.new()
 var join_button: Button
 var reset_button: Button
 var refund_button: Button
-var hunter_at := Vector3.INF
+var orders: Button
+var order_source: Dictionary
+
 var live
 var inv: PlayerInventory
 var reachable: Callable
@@ -70,8 +73,8 @@ func _open(host,title:String,check:Callable,first:int,merchant:String,profession
 	get_viewport().size_changed.connect(_fit)
 	_fit()
 	Style.frame(card)
-	_label(title,28,12,484,44,28,Style.IVORY)
-	balance = _label('',532,14,248,40,24,Style.GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
+	_label(title,28,12,280 if role=='mage' else 460,44,28,Style.IVORY)
+	balance = _label('',640,14,152,40,24,Style.GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 	_button('Close','Close',800,512,132,50,close)
 	Style.strip(card,488,76,444,424,Style.BAND)
 	Style.strip(card,488,76,444,3,Style.TRIM)
@@ -88,14 +91,10 @@ func _open(host,title:String,check:Callable,first:int,merchant:String,profession
 		_tab('Spells','Books & staves',28,182)
 		_tab('Armory','Gear',220,120)
 		_tab('Sell','Sell',350,120)
-		# Automatic focus can jump diagonally to the wide first row.
-		tabs.Spells.focus_neighbor_right = ^'../Armory'
-		tabs.Armory.focus_neighbor_left = ^'../Spells'
-		tabs.Armory.focus_neighbor_right = ^'../Sell'
-		tabs.Sell.focus_neighbor_left = ^'../Armory'
+
 		join_button = _button('Join','Join guild',544,512,242,50,_membership)
-		balance.position.x = 640
-		balance.size.x = 152
+		order_source = Issuers.guild(live)
+		orders = _button('Orders','Guild work',310,14,174,42,_orders)
 		reset_button = _button('Retrain','Retrain',498,14,140,42,_toggle_reset)
 		refund_button = _button('Refund','Refund',390,512,140,50,_refund)
 		refund_button.hide()
@@ -105,20 +104,35 @@ func _open(host,title:String,check:Callable,first:int,merchant:String,profession
 		_membership_title()
 		_page('Spells',first)
 		return
+	order_source = Issuers.stable(live) if key.is_empty() else Issuers.shop(live.actors[key])
+	orders = _button('Orders','Orders',498,14,140,42,_orders)
 	if key.is_empty():
 		_label('HORSES  &  TACK',28,74,450,42,18,Style.GOLD)
 	else:
-		hunter_at = live.actors[key].node.position+Vector3.UP
-		Audio.emit(live.field,'voice.hunter.greet',hunter_at,10)
 		_tab('Horses','Stable',28,141)
 		_tab('Hunting','Hunting',178,141)
 		_tab('Sell','Sell',328,142)
+		tabs.Sell.focus_neighbor_top = ^'../Orders'
 	_page('Horses',first)
+	if not key.is_empty():
+		var greeting:String=live.speech.greet(live,'hunter',live.actors[key].node)
+		if greeting!='': feedback.text='Hunter: '+greeting+'    •    '+feedback.text
 
 func _membership_title() -> void:
 	reset_button.visible = live.arcana.joined(live)
+	orders.visible = reset_button.visible
+	if orders.visible: tabs.Sell.focus_neighbor_top = ^'../Orders'
 	if live.conjure.profile(live).joined:
 		join_button.text = 'Grimoire' if live.world.player.touch_mode else Style.shortcut('grimoire','Grimoire')
+
+func _orders() -> void:
+	if not active: return
+	if not get_tree().paused or not live.world.player.inventory_open or not Issuers.in_reach(live,order_source):
+		close()
+		live.say('Return to the Archmage as a guild member.' if role=='mage' else 'Return to the stable keeper.')
+		return
+	close(false)
+	live.open_character(order_source)
 
 func _cancel_reset() -> void:
 	if not refund_button or not refund_button.visible: return
@@ -174,8 +188,9 @@ func _restore() -> void:
 func _exit_tree() -> void:
 	_restore()
 
-func close() -> void:
-	if active and hunter_at.is_finite(): Audio.emit(live.field,'voice.hunter.farewell',hunter_at,14)
+func close(leaving:=true) -> void:
+	if leaving and active and role=='hunter' and live.actors.has(key):
+		live.speech.farewell(live,'hunter',key,live.actors[key].node)
 	_restore()
 	hide()
 	queue_free()
@@ -271,7 +286,13 @@ func _horse_icon() -> Texture2D:
 	return ImageTexture.create_from_image(image)
 
 func _tab(tag:String,text:String,x:int,w:int) -> void:
-	tabs[tag] = _button(tag,text,x,69,w,44,_page.bind(tag,-1))
+	var tab := _button(tag,text,x,69,w,44,_page.bind(tag,-1))
+	# Without explicit neighbours, Right jumps diagonally to the wide first row.
+	if not tabs.is_empty():
+		var previous:Button = tabs.values().back()
+		previous.focus_neighbor_right = previous.get_path_to(tab)
+		tab.focus_neighbor_left = tab.get_path_to(previous)
+	tabs[tag] = tab
 
 func _page(tag:String,first:int) -> void:
 	page = tag
@@ -300,7 +321,7 @@ func _page(tag:String,first:int) -> void:
 		var price := _label('',336,0,86,step-6,19,Style.GOLD,HORIZONTAL_ALIGNMENT_RIGHT)
 		price.reparent(b,false)
 		rows[id] = {'button':b,'picture':picture,'price':price}
-		if i==0 and role=='mage': b.focus_neighbor_top = b.get_path_to(tabs[page])
+		if i==0: b.focus_neighbor_top = b.get_path_to(tabs.get(page,orders))
 		b.focus_neighbor_right = b.get_path_to(deal)
 		b.focus_entered.connect(_select.bind(id))
 	_select(first)

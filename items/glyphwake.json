@@ -1,0 +1,15 @@
+{
+  "id": 665,
+  "name": "Glyphwake",
+  "category": "weapon",
+  "stack": 1,
+  "icon": "res://assets/icons/glyphwake.res",
+  "props": {
+    "royal": true,
+    "weapon": {"damage": 14, "type": "sword", "title": "Rune sword"},
+    "mana_saving": 3,
+    "grip_units": [0, 7, 0],
+    "held_height": 0.5,
+    "held_yaw": -18
+  }
+}

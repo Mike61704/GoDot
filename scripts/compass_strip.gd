@@ -20,21 +20,21 @@ func _ready() -> void:
 	clip_contents = true
 
 
-func layout(width: float, menu_end: float, bottom: float) -> void:
-	# CharacterHUD docks below the banner at compact widths. On Fold the
-	# menu can use more than half the left wing; keep the sight on the reticle.
-	var mid := floorf(width * .5)
-	var right := width - 12
-	if width >= 640: right -= 254 * clampf(width / 1100, .70, 1.25) + 8
-	var span := minf(clampf(width * .215, 196, 324), right - mid)
+const HUDScale = preload("res://scripts/hud_scale.gd")
+
+func layout(view: Vector2, menu_end: float) -> void:
+	var s := HUDScale.compass(view)
+	var mid := floorf(view.x * .5)
+	var span := minf(clampf(view.x * .215, 196 * s, 324 * s), HUDScale.compass_span(view))
 	var left := ceilf(maxf(mid - span, menu_end + 8))
 	position = Vector2(left, 5)
-	size = Vector2(floorf(mid + span) - left, bottom - position.y)
-	sight = mid - left
+	scale = Vector2.ONE * s
+	size = Vector2((floorf(mid + span) - left) / s, 65)
+	sight = (mid - left) / s
 	# Fold moves the clock to the spare right wing rather than cropping
 	# western bearings or cramming the time over the target's name.
 	side_clock = size.x - 2*sight >= 82
-	step = maxf(.5, (sight - 25) / 90.0)
+	step = maxf(.25, (sight - 25) / 90.0)
 
 func refresh(yaw: float, time: String, center: Vector2, markers: Array, tracked: String) -> void:
 	heading = fposmod(rad_to_deg(-yaw), 360.0)
@@ -107,11 +107,19 @@ func _footer() -> void:
 		draw_string(font, box.position+Vector2(0,35), parts[-1], HORIZONTAL_ALIGNMENT_CENTER, box.size.x, 16, LIGHT)
 	else:
 		info = clock + "   /   " + info
+	# Preserve the time and tracked distance even when the touch menu
+	# leaves no room for a title or the redundant numeric bearing.
+	var suffix := ""
+	if target:
+		suffix = "  %s  %d m" % [target.bearing, target.distance] if target.distance else "  Here"
+		if font.get_string_size(info+suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 41 > size.x:
+			if not side_clock: info = clock
+			while px > 9 and font.get_string_size(info+suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x + 41 > size.x:
+				px -= 1
 	var text_width := font.get_string_size(info, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x
 	var width := text_width + 18
 	var route := ""
 	if target:
-		var suffix := "  %s  %d m" % [target.bearing, target.distance] if target.distance else "  Here"
 		var title: String = target.label
 		var room := size.x - width - 23
 		if font.get_string_size(title+suffix, HORIZONTAL_ALIGNMENT_LEFT, -1, px).x > room:

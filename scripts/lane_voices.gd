@@ -364,4 +364,7 @@ const INDEX = {
 
 static func speak(live,actor,line:String,street:=false):
 	if not INDEX.has(line): return null
+	# The counter and work recordings have different casts from these lane
+	# roles. Keep their conversational subtitles without changing voices.
+	if actor.kind=='merchant' or (actor.group=='town' and actor.kind=='villager'): return null
 	return Audio.emit(live.field,'voice.court.lane57.'+str(INDEX[line]),actor.node.position+Vector3.UP,.4,street)

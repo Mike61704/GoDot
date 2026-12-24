@@ -4,6 +4,7 @@ extends RefCounted
 const Audio=preload('res://scripts/play_audio.gd')
 const Lines=preload('res://scripts/town_lines57.gd')
 const Lane=preload('res://scripts/lane_voices.gd')
+const Scale=preload('res://scripts/hud_scale.gd')
 
 class Chat:
 	var pair:=[]
@@ -20,6 +21,7 @@ class Chat:
 var chats:Array[Chat]=[]
 var front:=Chat.new()
 var caption:Label
+var caption_view:=Vector2.ZERO
 var rolls:={}
 var scan:=0.0
 var laugh_after:=0.0
@@ -124,6 +126,10 @@ func begin(live,p):
 	var roll:int=rolls.get(subject,posmod(first.key.hash(),100))
 	rolls[subject]=roll+1
 	chat.words=Lines.exchange(role(first),role(second),subject,roll)
+	if live.world is WorldRoot and subject=='play' and role(first)=='Child' and role(second)=='Child':
+		var order:Dictionary=live.writs.active(live).get('royal/beacons',{})
+		if order.get('town')==first.village and not live.speech.recent(live,'play/writ',true):
+			chat.words=['You be the King. I’ll bring the writ.', 'What’s it say?', 'You owe me three apples and a horse.']
 	chats.append(chat)
 	first.last_chat=live.clock
 	second.last_chat=live.clock
@@ -210,12 +216,19 @@ func _in_contact(live,a,b,p)->bool:
 		and audible(live,a,p) and audible(live,b,p))
 
 func _show_caption(actor):
-	var screen=caption.get_viewport_rect().size
-	var width:=minf(660,screen.x*.8)
-	caption.offset_left=-width*.5
-	caption.offset_right=width*.5
-	caption.offset_top=clampf(screen.y*.17,72,165)
+	show_line(role(actor)+'  ·  '+words[beat-1])
+
+func show_line(text:String):
+	var screen:=caption.get_viewport_rect().size
+	if caption.visible and caption.text==text and screen==caption_view: return
+	caption_view=screen
+	# Reserve both HUD wings, even when the stats dock under the clock.
+	var map:=minf(172*Scale.factor('hud/minimap',screen),minf(screen.y*.34,screen.x*.27))
+	caption.offset_left=maxf(-330,map+20-screen.x*.5)
+	caption.offset_right=minf(330,screen.x*.5-20-254*Scale.stats(screen))
+	caption.offset_top=maxf(Scale.status_top(screen),minf(screen.y*.17,165))
 	caption.offset_bottom=caption.offset_top+1
-	caption.add_theme_font_size_override('font_size',clampi(int(screen.y/40),14,22))
-	caption.text=role(actor)+'  ·  '+words[beat-1]
+	caption.add_theme_constant_override('line_spacing',0)
+	caption.add_theme_font_size_override('font_size',clampi(int(screen.y/40),13,22))
+	caption.text=text
 	caption.show()

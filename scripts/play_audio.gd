@@ -228,9 +228,9 @@ func listen(live,p:Vector3,dark:bool):
 	bed(cue,source)
 	if live.clock<next_call:return
 	var candidates=[]
-	var talking=not live.street.pair.is_empty() or (speaker and is_instance_valid(speaker.get_ref()))
+	var talking=live.speech.owner!='' or live.clock<live.speech.quiet_until or not live.street.pair.is_empty() or (speaker and is_instance_valid(speaker.get_ref()))
 	for a in live.actors.values():
-		if a.group not in ['town','animal','citizen'] or a.get('sleeping',false):continue
+		if a.group not in ['town','animal','citizen'] or a.get('sleeping',false) or not a.node.is_visible_in_tree():continue
 		if a.get('title','') == 'Child': continue
 		if a.kind == 'bard' and a.node.get_meta('playing_lute', false): continue
 		var d:float=p.distance_to(a.node.position)
@@ -244,7 +244,8 @@ func listen(live,p:Vector3,dark:bool):
 	var options:Array
 	if a.group=='citizen':options=[work_sound(a)]
 	elif a.group=='town':
-		options=['voice.'+a.kind+'.work','reaction.'+a.kind]
+		options=['reaction.'+a.kind]
+		if live.until<=live.clock and live.speech.WORK.has(a.kind) and live.world.player.captured(): options.append('voice.'+a.kind+'.work')
 		if a.kind != 'bard' and a.node.task>=0 and ResourceLoader.exists(DIR+a.kind+'.work.ogg'):options.append(a.kind+'.work')
 	else:
 		var feed := preload('res://scripts/agendas.gd').feed_cue(a)
@@ -256,7 +257,9 @@ func listen(live,p:Vector3,dark:bool):
 		if options.is_empty(): return
 	if options.size()>1:options.erase(a.get('last_vocal',''))
 	var pick:String=options[random.randi_range(0,options.size()-1)]
-	if emit(self,pick,a.node.position+Vector3.UP,16):
+	var take=emit(self,pick,a.node.position+Vector3.UP,16)
+	if take:
+		if pick.begins_with('voice.'): live.speech.work(live,a,take)
 		a.last_vocal=pick
 		a.next_vocal=live.clock+random.randf_range(22,45)
 		next_call=live.clock+random.randf_range(6,12)

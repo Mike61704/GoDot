@@ -25,6 +25,9 @@ var gait:=Gait.new()
 var checkpoint:=0.0
 var mounted := false
 var riding := ''
+var called := ''
+var call_gap := INF
+var call_deadline := 0.0
 
 func _herd(live) -> Dictionary:
 	if not live.state.get('steeds') is Dictionary: live.state.steeds = {}
@@ -50,6 +53,10 @@ func _clear(live,q:Vector3,r:=.39,rider:=false) -> bool:
 		for x in range(floori(q.x-r),floori(q.x+r)+1):
 			for z in range(floori(q.z-r),floori(q.z+r)+1):
 				if Blocks.is_solid(live.world.get_block_world(x,c.y-1,z)): support=true
+				# A high tread can hold the hoof a full block above its base.
+				elif q.y==c.y and Blocks.is_solid(live.world.get_block_world(x,c.y-2,z)) \
+						and Motion.tread(live,Vector3i(x,c.y-1,z),q,r)==1.0:
+					support=true
 		if not support: return false
 	if live.world.get_block_world(c.x,c.y,c.z)==Blocks.Id.WATER: return false
 	return Motion.stand(live,q) if rider else live.clear_body(q,r)
@@ -74,6 +81,32 @@ func buy(live,feet:Vector3) -> bool:
 	_own(live,live.actors[key])
 	return true
 
+func _remote(live,q:Vector3,p:Vector3,walking:bool) -> bool:
+	# A visible, called horse must take the trail until actual eviction.
+	return (not walking and q.distance_to(p)>56) or live.world.get_block_world(floori(q.x),floori(q.y),floori(q.z))<0
+
+# Reuse the original actor (or its exact key after eviction). Commit the
+# new feet only after the actor actually fits in the simulation budget.
+func _place(live,key:String,data:Dictionary,q:Vector3,p:Vector3,recall:bool) -> Dictionary:
+	var a:Dictionary=live.actors.get(key,{})
+	if a.is_empty():
+		live.add_actor(key,'animal','horse',q)
+		if not live.actors.has(key): return {}
+		a=live.actors[key]
+	if recall:
+		_record_feet(live,data,q)
+		retry.erase(key)
+		a.erase('trail')
+		a.home=q
+		data.yaw=atan2(q.z-p.z,p.x-q.x)
+	a.group='steed'
+	a.node.position=q
+	a.node.rotation.y=float(data.yaw) if _number(data.get('yaw')) else 0.0
+	data.xp=_xp(data)
+	data.saddle=data.get('saddle') is bool and data.saddle
+	if not data.get('post') is String: data.post=''
+	return a
+
 func tick(live,p:Vector3) -> void:
 	var dt:=clampf(live.clock-last_tick,0,.1)
 	last_tick=live.clock
@@ -85,7 +118,7 @@ func tick(live,p:Vector3) -> void:
 		var a:Dictionary=live.actors.get(key,{})
 		if not a.is_empty() and a.kind!='horse': continue
 		var recall:=false
-		if riding!=key and _follows(data) and (q.distance_to(p)>56 or live.world.get_block_world(floori(q.x),floori(q.y),floori(q.z))<0):
+		if riding!=key and _follows(data) and _remote(live,q,p,called==key and not a.is_empty()):
 			if live.clock>=retry.get(key,0):
 				retry[key]=live.clock+.5
 				q=Follow.landing(live,p)
@@ -98,22 +131,8 @@ func tick(live,p:Vector3) -> void:
 			if q.distance_to(p)>80 or not _clear(live,q):
 				if not a.is_empty(): live.remove_actor(key)
 				continue
-			if a.is_empty():
-				live.add_actor(key,'animal','horse',q)
-				if not live.actors.has(key): continue
-				a=live.actors[key]
-			if recall:
-				_record_feet(live,data,q)
-				retry.erase(key)
-				a.erase('trail')
-				a.home=q
-				data.yaw=atan2(q.z-p.z,p.x-q.x)
-			a.group='steed'
-			a.node.position=q
-			a.node.rotation.y=float(data.yaw) if _number(data.get('yaw')) else 0.0
-			data.xp=_xp(data)
-			data.saddle=data.get('saddle') is bool and data.saddle
-			if not data.get('post') is String: data.post=''
+			a=_place(live,key,data,q,p,recall)
+			if a.is_empty(): continue
 		Tack.halter(a.node)
 		if data.saddle: Tack.saddle(a.node)
 		if data.post!='':
@@ -125,7 +144,8 @@ func tick(live,p:Vector3) -> void:
 			if not a.has('trail'): a.trail=Follow.new()
 			if dt>0:
 				var start:Vector3=a.node.position
-				a.trail.advance(live,a,p,dt)
+				a.trail.advance(live,a,p,dt,called==key)
+				if called==key: _check_approach(live,a,p)
 				if start!=a.node.position:
 					_record_feet(live,data,a.node.position)
 					data.yaw=a.node.rotation.y
@@ -224,6 +244,7 @@ func hint(live,p:Vector3,use:bool) -> String:
 		else:
 			mounted=true
 			riding=a.key
+			called=''
 			a.erase('trail')
 			motion.held=Input.is_action_pressed('jump')
 			a.eat_until=0
@@ -310,6 +331,63 @@ func profile(live,preferred:='') -> Dictionary:
 		'speed':_speed(live,live.actors.get(key,{}),level),'jump':_height(level),
 		'tied':data.get('post') is String and not data.post.is_empty(),'saddled':data.get('saddle') is bool and data.saddle}
 
+func selection(live) -> String:
+	var preferred=live.state.get('selected_horse')
+	return preferred if preferred is String else ''
+
+# Whistle once to close the usual following gap. Only Follow persists; the
+# short approach ends on arrival, a new order, hitching or mounting.
+func call_horse(live) -> void:
+	if mounted or live.rowboat.mounted:
+		live.say('Already mounted • Dismount first' if mounted else 'Land the boat first')
+		return
+	var horse:=profile(live,selection(live))
+	if horse.is_empty():
+		live.say('No horse • Tame one or visit a stable')
+		return
+	if horse.tied:
+		live.say('Horse %d is tied • Use a lasso on the post' % horse.number)
+		return
+	var key:String=horse.key
+	var data:Dictionary=_herd(live)[key]
+	var a:Dictionary=live.actors.get(key,{})
+	if (not a.is_empty() and (a.kind!='horse' or a.hp<=0)) or data.get('post','')!='':
+		live.say('Horse unavailable')
+		return
+	var p:Vector3=live.world.player.global_position-HIP
+	var q:=_position(data)
+	var recall:=_remote(live,q,p,not a.is_empty())
+	if recall or a.is_empty() or a.group!='steed':
+		if recall: q=Follow.landing(live,p)
+		if not q.is_finite() or not _clear(live,q):
+			live.say('Not enough space • Try open ground')
+			return
+		if _place(live,key,data,q,p,recall).is_empty():
+			live.say('Horse unavailable • Try again later')
+			return
+	if not command(live,'Follow',key): return
+	called=key
+	call_gap=INF
+	Audio.emit(live.field,'trail.whistle',Vector3.INF,.7)
+	live.say('Whistled • Horse %d is coming' % horse.number)
+
+func _check_approach(live,a:Dictionary,p:Vector3) -> void:
+	var q:Vector3=a.node.position
+	var gap:=q.distance_to(p)
+	if not a.trail.moving:
+		if gap>4 or not live.unobstructed(p+HIP,q+HIP):
+			# A ledge can stop horizontal movement with the horse still far
+			# above us. Park it before normal Follow can recall it next tick.
+			command(live,'Wait',called)
+			live.say('Horse blocked • Try open ground')
+		else: called=''
+	elif gap<call_gap-.25:
+		call_gap=gap
+		call_deadline=live.clock+2.5
+	elif live.clock>=call_deadline:
+		command(live,'Wait',called)
+		live.say('Horse blocked • Clear the path and whistle again')
+
 func _follows(data:Dictionary) -> bool:
 	return data.get('follow') is bool and data.follow and data.get('post','')==''
 
@@ -318,6 +396,7 @@ func command(live,order:String,key:String) -> bool:
 	var data=_herd(live).get(key)
 	if key==riding or order not in ['Follow','Wait'] or not _position(data).is_finite(): return false
 	if data.get('post','')!='': return false
+	if called==key: called=''
 	data.follow=order=='Follow'
 	live.save()
 	return true
@@ -481,6 +560,7 @@ func _hitch(live,p:Vector3,use:bool,bind:String) -> String:
 	if use:
 		record.post='' if tied else post
 		record.follow=false
+		if called==chosen.key: called=''
 		_tether(live,chosen,record)
 		live.save()
 	return bind+('   Untie horse' if tied else '   Tie horse to post')

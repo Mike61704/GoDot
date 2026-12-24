@@ -232,6 +232,9 @@ class RunDriver extends Node:
 			host._fail("VersionLabel missing or text='%s' (want %s)" % [
 				str(verl.text) if verl != null else "null", String(m.VERSION_STRING)])
 			return
+		if not ("5.18.4" in verl.text and "Harbours Beta 1" in verl.text):
+			host._fail("Outdated flight build label: " + verl.text)
+			return
 		checks += 1
 		var bdx := m.find_child("Backdrop", true, false) as Node3D
 		if bdx == null or bdx.find_children("*","MultiMeshInstance3D",true,false).size() != 2:

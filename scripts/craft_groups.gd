@@ -1,7 +1,7 @@
 extends RefCounted
 ## UI-only ordering. Keep tools on the first page of All, without changing Recipes.
-const FIRST := [Blocks.Id.PLANKS, 100, 505, 116, 500, 504, 102, 508]
-const SHELTER := [Blocks.Id.PLANKS, 100, 505, 116, 500, 504, 508, 510, 514, 507, 516, 502, 598,
+const FIRST := [Blocks.Id.PLANKS, 100, 505, 116, 500, 504, 102, 508, 525, 518]
+const SHELTER := [Blocks.Id.PLANKS, 100, 505, 116, 500, 504, 508, 525, 518, 510, 514, 507, 516, 502, 598,
 	Blocks.Id.LOG_WALL, Blocks.Id.HEWN_OAK, Blocks.Id.TIMBER_FRAME, Blocks.Id.OAK_SHINGLES]
 const TABS := {
 	"shelter": "Shelter", "blocks": "Building Blocks", "stairs": "Stairs & Slabs",
@@ -46,7 +46,7 @@ static func section(id: int) -> String:
 		return "decorations"
 	if (id >= 508 and id <= 511) or (id >= 700 and id <= 705) or (id >= 800 and id <= 811) or id in [514, 604, 605, 731]:
 		return "stairs"
-	if (id >= 598 and id <= 603) or (id >= 710 and id <= 719) or (id >= 824 and id <= 843) \
+	if id == 721 or (id >= 598 and id <= 603) or (id >= 710 and id <= 719) or (id >= 824 and id <= 843) \
 			or (id >= 876 and id <= 879) or id >= 892:
 		return "roofing"
 	if id in [500, 501, 502, 503, 513, 515, 587, 593, 595, 596, 597, 720] or (id >= 866 and id <= 875):
@@ -113,6 +113,9 @@ static func keywords(recipe: Dictionary) -> String:
 	if id in TRAVEL: words += " travel " + TRAVEL[id]
 	if id in [516,940,945,1152,507,615]: words += " home spawn respawn"
 	if id in [945,507,615]: words += " footlocker foot locker"
+	if id == 721: words += " regular slate eaves plain slate eaves slate eves roof overhang"
+	if id == 525: words += " wall candles sconce table light shelter"
+	if id == 518: words += " dining regular table wooden table candle tabletop"
 	if id == 524: words += " mining hip belt lamp cave automatic"
 	if id == 639: words += " mining ore cart storage chest"
 	if id == 637: words += " metal smelter smelting forge"

@@ -58,6 +58,7 @@ static func error_for(r: Dictionary) -> String:
 	if not (out is Dictionary):
 		return "output is not a dictionary"
 	var oid := int(out.get("id", -1))
+	if Items.royal(oid): return "royal rewards cannot be crafted"
 	if _display(oid).is_empty():
 		return "output id %d resolves to nothing" % oid
 	if String(out.get("label", "")) != _display(oid):
@@ -101,7 +102,7 @@ const BUILD_COSTS:={
 	Blocks.Id.LOG_WALL: [2], Blocks.Id.HEWN_OAK: [2],
 	Blocks.Id.TIMBER_FRAME: [1], Blocks.Id.OAK_SHINGLES: [1],
 	700:[2],701:[0,2],702:[3],703:[0,3],704:[1],705:[0,1],706:[2],707:[0,2],708:[2],709:[0,2],
-	710:[1,1],711:[1],712:[1,1],713:[1],714:[1,1],715:[1],716:[2,1],717:[2],718:[2],719:[2],720:[0,3],
+	710:[1,1],711:[1],712:[1,1],713:[1],714:[1,1],715:[1],716:[2,1],717:[2],718:[2],719:[2],720:[0,3],721:[1,1],
 	730:[4,48],731:[0,16],732:[2,0,0,1],733:[2],734:[1,6,0,0,1],735:[1,0,1,1,1],
 	500:[4],501:[1,0,4],502:[1,0,1,2],503:[2],504:[4],505:[0,8],506:[0,2,5],507:[6],
 	512:[2],513:[3],514:[2],515:[3],516:[5],517:[3],518:[6],519:[4],520:[6],521:[4,0,1],522:[4],523:[2],

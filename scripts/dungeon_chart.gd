@@ -17,6 +17,9 @@ const HALF := 2 * Vault.STRIDE + 6
 const STEPS := [Vector2i.LEFT,Vector2i.RIGHT,Vector2i.UP,Vector2i.DOWN]
 
 var inside := false
+var hollow := false
+var _trail := PackedVector2Array()
+var _faults := PackedVector2Array()
 var bounds: Rect2i
 var entry: Vector2i
 var gate: Vector2i
@@ -42,6 +45,13 @@ func update(world: WorldRoot, force := false) -> bool:
 	var live = world._living
 	var v: Dictionary = live.vaults.active.get(region,{})
 	inside = false
+	hollow = false
+	if 'writs' in live and world.regions.get(region) is Dictionary:
+		var service=live.writs.field.hollows
+		for id in service.caves:
+			var job:Dictionary=live.writs.active(live).get(id,{})
+			if job.is_empty() or not service.below(live,job): continue
+			if _passage(world,cell,job,force): return true
 	if v.is_empty() or not world.regions.has(region): return false
 	var plan: Dictionary = v.plan
 	var base := region * 256
@@ -89,6 +99,48 @@ func update(world: WorldRoot, force := false) -> bool:
 	_paint()
 	return true
 
+# Draw only the surveyors' marked route beyond sight. The rock and side
+# passages come from the same nearby flood as the vault, at actual floor Y.
+func _passage(world:WorldRoot,cell:Vector2i,q:Dictionary,force:bool) -> bool:
+	var live=world._living
+	var service=live.writs.field.hollows
+	var mouth:=Vector3i(live.writs.point(q.route[1]).floor())
+	var key:=xz(mouth)
+	var region:=Rect2i(Vector2i(cell.x>>8,cell.y>>8)*256,Vector2i(256,256))
+	var area:=Rect2i(key,Vector2i.ONE)
+	for point in q.trail: area=area.expand(Vector2i(floori(point[0]),floori(point[2])))
+	if not area.grow(12).has_point(cell): return false
+	inside=true
+	hollow=true
+	var stamp:=hash([q.id,q.stage,q.cursor,q.get('latch',0)])
+	if not force and cell==_last and stamp==_mechanisms: return true
+	_last=cell
+	_mechanisms=stamp
+	entry=key
+	bounds=area.grow(24).intersection(region)
+	_locked=false
+	_deck_cells.clear()
+	var survey:=str(mouth)+str(bounds)
+	if not _surveys.has(survey): _surveys[survey]={}
+	explored=_surveys[survey]
+	rooms={}
+	seals={}
+	_trail.clear()
+	_faults.clear()
+	for point in q.trail:
+		var xy:=Vector2(point[0],point[2])
+		_trail.append(xy)
+		if point==q.trail.back(): rooms[Vector2i(xy.floor())]=true
+	for f in service.caves[q.id].echo.faults: _faults.append(Vector2(f.at.x,f.at.z))
+	if q.stage==1 and q.kind=='toll':
+		seals[xz(Vector3i(service.stop(q).floor()))]='Amber • safe in'
+		seals[xz(Vector3i(service.stop(q,1).floor()))]='Blue • safe out'
+	elif q.stage!=3 or (q.kind!='toll' and q.cursor<q.trail.size()-1):
+		seals[xz(Vector3i(service.destination(live,q).floor()))]=service.label(live,q)
+	_survey(world.regions[Vector2i(cell.x>>8,cell.y>>8)],cell,mouth.y,0)
+	_paint()
+	return true
+
 # Flood only the nearby connected floor. Don't see through walls, closed
 # portcullises or across to natural caves on the other side of the shell.
 func _survey(region: Dictionary, cell: Vector2i, top: int, depth: int) -> void:
@@ -98,7 +150,7 @@ func _survey(region: Dictionary, cell: Vector2i, top: int, depth: int) -> void:
 		var next := []
 		for point: Vector2i in frontier:
 			var n := point.y-entry.y
-			if n < depth and absi(point.x-entry.x)>2: continue
+			if not hollow and n < depth and absi(point.x-entry.x)>2: continue
 			var y := top-clampi(n,0,depth)
 			var x := point.x & 255
 			var z := point.y & 255
@@ -122,7 +174,7 @@ func _survey(region: Dictionary, cell: Vector2i, top: int, depth: int) -> void:
 			explored[point] = tint
 			for dir: Vector2i in STEPS:
 				var neighbour := point+dir
-				if neighbour.y > entry.y and bounds.has_point(neighbour) and not seen.has(neighbour):
+				if (hollow or neighbour.y > entry.y) and bounds.has_point(neighbour) and not seen.has(neighbour):
 					seen[neighbour] = true
 					next.append(neighbour)
 		frontier = next
@@ -146,6 +198,11 @@ func draw(canvas: Control, origin: Vector2, zoom: float, player: Vector2, mini: 
 	canvas.draw_rect(Rect2(Vector2.ZERO,canvas.size),DARK)
 	canvas.draw_texture_rect(_texture,Rect2(origin+Vector2(bounds.position)*zoom,Vector2(bounds.size)*zoom),false)
 	var radius := 5 if mini else 10
+	if hollow:
+		for i in range(0,_trail.size(),2):
+			canvas.draw_circle(origin+_trail[i]*zoom,1.4 if mini else 2.7,LIT)
+		for fault in _faults:
+			canvas.draw_arc(origin+fault*zoom,zoom*2.4,0,TAU,24,GATE,1.5,true)
 	var exit_at := origin+(Vector2(entry)+Vector2.ONE*.5)*zoom
 	if mini: exit_at = exit_at.clamp(Vector2(10,26),canvas.size-Vector2(10,26))
 	canvas.draw_circle(exit_at,radius+2,DARK)

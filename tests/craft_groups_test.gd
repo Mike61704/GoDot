@@ -101,5 +101,26 @@ func run() -> void:
 	panel._filter.text = "respawn"
 	panel._apply_filter(panel._filter.text)
 	for id in [516,940,945,1152]: assert(id in visible_ids(panel), str(id))
+	click(shelter)
+	await process_frame
+	if 525 not in visible_ids(panel) or 518 not in visible_ids(panel):
+		push_error("Shelter is missing Beeswax Candles or Trestle Table")
+		quit(1)
+		return
+	inv.add(Blocks.Id.PLANKS, 3)
+	inv.add(Blocks.Id.COAL_ORE, 1)
+	for term in ["candle", "regular table"]:
+		panel._filter.text = term
+		panel._filter.text_changed.emit(term)
+		await process_frame
+		var id := 525 if term == "candle" else 518
+		assert(panel._is_visible_sel() and panel._cards[panel._sel].r.output.id == id)
+		if id == 525: assert(518 in visible_ids(panel))
+		if OS.has_environment("SHELTER_VIEW"):
+			await RenderingServer.frame_post_draw
+			assert(root.get_texture().get_image().save_png(OS.get_environment("SHELTER_VIEW")+str(id)+".png")==OK)
+		click(panel._craft_btn)
+		assert(inv.count_of(id) == 1)
+	assert(inv.count_of(Blocks.Id.PLANKS) == 0 and inv.count_of(Blocks.Id.COAL_ORE) == 0)
 	print('CRAFT_GROUPS_OK')
 	quit()

@@ -33,6 +33,10 @@ static func hint(live,use:bool) -> String:
 
 static func _saved(live) -> Vector3:
 	var data = live.state.get(CLAIM)
+	# Guest beds retain their original coordinate array. A house selection
+	# points to its inventory receipt, never a second copy of the deed.
+	if data is String and data.begins_with('estate/'):
+		return live.estates.feet(live,data)
 	if not data is Array or data.size() != 3: return Vector3.INF
 	for value in data:
 		if not (value is int or value is float) or not is_finite(value) or absf(value) > 2147483647:
@@ -42,6 +46,7 @@ static func _saved(live) -> Vector3:
 static func spawn(live) -> Variant:
 	var bed := _saved(live)
 	if bed == Vector3.INF: return null
+	if live.state.get(CLAIM) is String: return live.estates.spawn(live,bed)
 	return _beside(live.world,bed)
 
 static func _clear_column(world,cell:Vector3i) -> bool:

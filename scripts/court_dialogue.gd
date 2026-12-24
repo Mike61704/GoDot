@@ -67,6 +67,7 @@ const More=preload('res://scripts/town_lines57.gd')
 
 static func display_role(a:Dictionary) -> String:
 	if a.group!='citizen': return a.kind.capitalize()
+	if a.kind=='knight' and a.title=='Guard': return 'Knight'
 	if a.has('household') and a.title!='Child': return 'Parent' if a.seat%2==0 else 'Neighbor'
 	return a.title
 
@@ -96,6 +97,7 @@ static func talk(live,a):
 	var duration:float=maxf(3.5,sound.stream.get_length()+.5) if sound else maxf(3.5,line.length()*.065)
 	live.say(role+': '+line)
 	live.until=live.clock+duration
+	live.speech.own(live,a,sound)
 	a.talk_after=live.until
 	a.line_index=(index+1)%count
 	if a.group=='citizen' and not a.watch: a.pause=maxf(a.pause,live.until)

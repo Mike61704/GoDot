@@ -22,6 +22,7 @@ static func talk(live,a:Dictionary) -> bool:
 	if live.clock >= a.get('talk_after',0):
 		var role := preload('res://scripts/court_dialogue.gd').display_role(a)
 		live.say(role+': '+LINES[a.agenda])
+		live.speech.own(live,a)
 		a.last_spoken_agenda=a.agenda
 		a.talk_after = live.until
 	return true

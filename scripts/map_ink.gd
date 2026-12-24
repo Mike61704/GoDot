@@ -34,14 +34,16 @@ const SHAPES := {
 	"hamlet": [-11,0,0,-8,11,0,8,0,8,7,-8,7,-8,0],
 	"ruin": [-10,8,-10,-7,-6,-7,-6,-3,-2,-3,-2,3,3,3,3,-9,8,-9,8,8],
 	"vault": [-10,8,-10,-2,-5,-8,5,-8,10,-2,10,8,5,8,5,-1,2,-4,-2,-4,-5,-1,-5,8],
+	"port": [-11,3,-1,3,-1,-10,9,1,1,1,1,3,11,3,7,9,-7,9],
 	"mine": [-10,8,-4,-8,1,-2,5,-7,11,8],
 	"wayhouse": [-11,0,0,-9,5,-5,5,-9,8,-9,8,-3,11,0,8,0,8,8,2,8,2,2,-2,2,-2,8,-8,8,-8,0],
 	"witch": [-11,6,-6,2,-2,-8,7,-10,3,-6,7,2,11,6],
 	"pin": [-6,-9,10,-9,5,-4,10,1,-4,1,-4,10,-6,10],
+	"writ": [-10,-7,-5,-2,0,-10,5,-2,10,-7,8,7,-8,7],
 }
-const TINTS := {"pin": FLAG, "wayhouse": Color("ffc562"), "wolf": Color("9fefff"), "horse": Color("ffd29b"),
+const TINTS := {"pin": FLAG, "port": Color("79ded4"), "wayhouse": Color("ffc562"), "wolf": Color("9fefff"), "horse": Color("ffd29b"),
 	"spirit": Color("ba9cff"), "witch": Color("e59cff"), "home": Color("a9ee94"),
-	"vault": Color("ff9e73"), "mine": Color("cfdae6")}
+	"writ": Color("ffcf69"), "vault": Color("ff9e73"), "mine": Color("cfdae6")}
 
 static func medallion(c: Control, at: Vector2, kind: String, selected: bool, tracked: bool) -> void:
 	var tint: Color = TINTS.get(kind,PAPER)

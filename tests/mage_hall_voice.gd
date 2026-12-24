@@ -5,6 +5,7 @@ const Test = preload('res://tests/mage_hall_test.gd')
 func _initialize(): run.call_deferred()
 
 func run():
+	root.size=Vector2i(577,360)
 	set_meta('audio_probe',true)
 	var w := Test.Fixture.new()
 	root.add_child(w)
@@ -32,6 +33,10 @@ func run():
 		var caption:Label = live.street.caption
 		if not caption.visible and not heard.is_empty(): break
 		if caption.visible and shown!=caption.text:
+			var view := caption.get_viewport_rect().size
+			if caption.get_global_rect().end.x>view.x-254*preload('res://scripts/hud_scale.gd').stats(view):
+				print('LESSON_HUD_COLLISION ',caption.get_global_rect())
+				okay=false
 			shown = caption.text
 			var index := heard.size()+1
 			var source = live.mage_hall.lesson.voice

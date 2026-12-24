@@ -1,6 +1,7 @@
 extends RefCounted
 ## Locally designed one-shots. Duration, low/high cut, pitch endpoints and tone mix.
 const SHAPES = {
+	'trail.whistle':[.62,1100,2400,1150,1580,1.1],
 	'trail.lasso':[.3,800,2500,1200,400,.012],
 	'trail.saddle':[.2,100,600,180,158,.12],
 	'trail.hooves':[.27,150,400,220,90,.38],
@@ -30,6 +31,13 @@ static func make(cue:String) -> AudioStreamWAV:
 		var env := smoothstep(0,.015,t)*(1.0-u)
 		var hz := lerpf(shape[3],shape[4],u)
 		match cue:
+			'trail.whistle':
+				# Short rising pickup, a breath, then a longer falling note.
+				var beat := t if t<.21 else t-.21
+				var duration := .18 if t<.21 else .41
+				env = smoothstep(0,.028,beat)*(1-smoothstep(duration*.62,duration,beat))
+				hz = lerpf(shape[3],shape[4],smoothstep(0,.14,t)) - 490*smoothstep(.28,.62,t)
+				hz += 14*sin(TAU*6*t)
 			'trail.hooves':
 				var beat := t if t<.15 else t-.15
 				hz = (90+130*exp(-beat*45))*(1.0 if t<.15 else 1.13)
@@ -45,6 +53,7 @@ static func make(cue:String) -> AudioStreamWAV:
 		slow += low*(noise-slow)
 		phase += TAU*hz/RATE
 		var tone := sin(phase)+.32*sin(phase*2.01)+.14*sin(phase*3.04)
+		if cue=='trail.whistle': tone = sin(phase)+.04*sin(phase*2)
 		var value:float = env*smoothstep(0,.012,shape[0]-t)*(fast-slow+tone*shape[5])
 		buf[i] = value
 		peak = maxf(peak,absf(value))

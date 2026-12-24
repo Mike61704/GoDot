@@ -106,7 +106,11 @@ func tick(live,p:Vector3):
 	for j in choices.size():
 		var q:=choices[(roll+j)%choices.size()]
 		if _occupied(live,q): continue
-		live.add_actor(key,'enemy',kind,q)
+		# Deep hollows teach the vault rhythms, but a shallow mine keeps
+		# its local threat. Use the patrol's floor, not the player's level.
+		var depth:=3 if q.y<=60 else 1
+		live.add_actor(key,'enemy',kind,q,depth)
+		live.Orders.drill(live,key,depth)
 		ready=live.clock+10
 		return
 

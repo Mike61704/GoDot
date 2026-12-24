@@ -30,6 +30,7 @@ func setup(host, state:Dictionary) -> void:
 	supports_by_key=state.mounts
 
 func placement_mesh(data:Array) -> Mesh:
+	if int(data[0])==525 and data.size()>5 and data[5]==Candles.WALL: return Candles.wall_model(Gear.model(525))
 	if Eaves.is_side(data): return Eaves.model(int(data[0]))
 	return Gear.model(int(data[0]))
 
@@ -63,7 +64,7 @@ func mount(key:String) -> void:
 	elif int(data[0]) not in [527,735]: Homes.collider(item,bounds.get_center(),bounds.size*.96)
 	if int(data[0]) in [524,525,530,549,617,628,734,735]:
 		var glow := OmniLight3D.new()
-		glow.position.y = bounds.size.y*.75
+		glow.position.y = bounds.end.y*.75 if id==525 else bounds.size.y*.75
 		glow.light_color = Color("ffb365")
 		glow.light_energy = 1.55
 		glow.omni_range = 4.5
@@ -102,6 +103,7 @@ func mount(key:String) -> void:
 	preload('res://scripts/candle_fx.gd').mount(item,id)
 	pieces[key] = item
 
+const Candles = preload("res://scripts/candle_mount.gd")
 const RoofEdge = preload("res://scripts/roof_edge.gd")
 const RoofGables = preload("res://scripts/roof_gables.gd")
 
@@ -134,12 +136,19 @@ func accepts(id:int,face:Vector3i) -> bool:
 	# Window frames can hang from a lintel, including above another pane.
 	if face==Vector3i.DOWN: return id in [502,503,596,597,735] or (id>=866 and id<=875)
 	if id in Eaves.IDS: return face.length_squared()==1
-	return face.length_squared()==1 and id in [502,503,514,515,523,526,590,594,596,597,608,609,630,732,733]
+	return face.length_squared()==1 and id in [502,503,514,515,523,525,526,590,594,596,597,608,609,630,732,733]
 
 func plan(id:int,cell:Vector3i,look:Vector3,face:=Vector3i.UP) -> Array:
 	var yaw := snappedf(atan2(-look.x,-look.z),PI*.5)+turns*PI*.5
 	if id in [598,599,600]: yaw+=PI*.5
 	var pos:=Vector3(cell)+Vector3(.5,0,.5)
+	if id==525:
+		if face.y==0:
+			pos+=Vector3.UP*.38-Vector3(face)*.26
+			return [id,pos.x,pos.y,pos.z,atan2(face.x,face.z),Candles.WALL]
+		if face==Vector3i.UP and Candles.has_table(self,cell-face):
+			pos.y=box_for(records[str(cell-face)]).end.y
+			return [id,pos.x,pos.y,pos.z,yaw,Candles.TOP]
 	if id in Eaves.IDS and face.y==0:
 		return [id,pos.x,pos.y,pos.z,atan2(face.x,face.z),Eaves.SIDE]
 	var bounds:=Gear.model(id).get_aabb()
@@ -183,7 +192,7 @@ func preview(id:int,cell:Vector3i,look:Vector3,p:Vector3,face:=Vector3i.UP) -> b
 	current_id=id
 	preview_cell=cell
 	preview_yaw=data[4]
-	refresh_at=0 if Eaves.is_side(data) else Time.get_ticks_msec()+80
+	refresh_at=0 if id==525 or Eaves.is_side(data) else Time.get_ticks_msec()+80
 	ghost.mesh=placement_mesh(data)
 	ghost.position=Vector3(data[1],data[2],data[3])
 	ghost.rotation.y=data[4]
@@ -196,7 +205,10 @@ func can_place(data:Array,cell:Vector3i,p:Vector3,face:Vector3i) -> bool:
 	var support:=cell-face
 	var ground:int=world.get_block_world(support.x,support.y,support.z)
 	var afloat:bool=int(data[0]) in FLOATS and ground==Blocks.Id.WATER and face==Vector3i.UP
-	if RoofEdge.extended(data):
+	var tabletop:=Candles.on_table(data)
+	if tabletop:
+		if face!=Vector3i.UP or ground!=Blocks.Id.AIR or not Candles.has_table(self,support): return false
+	elif RoofEdge.extended(data):
 		if ground != Blocks.Id.AIR or not pieces.has(str(support)): return false
 		if RoofEdge.extended(records[str(support)]): return false
 	elif ground<0 or (not afloat and not Blocks.is_solid(ground)): return false
@@ -209,7 +221,7 @@ func can_place(data:Array,cell:Vector3i,p:Vector3,face:Vector3i) -> bool:
 		for z in range(floori(box.position.z),ceili(box.end.z)):
 			var floor_id:int = world.get_block_world(x,cell.y-1,z)
 			if afloat and floor_id!=Blocks.Id.WATER: return false
-			if face==Vector3i.UP and not afloat and (floor_id<0 or not Blocks.is_solid(floor_id)): return false
+			if face==Vector3i.UP and not tabletop and not afloat and (floor_id<0 or not Blocks.is_solid(floor_id)): return false
 			for y in range(floori(box.position.y),ceili(box.end.y)):
 				if world.get_block_world(x,y,z)!=Blocks.Id.AIR: return false
 				if world.get("_torch_cells")!=null and world._torch_cells.has(Vector3i(x,y,z)): return false
@@ -228,7 +240,7 @@ func place(id:int,cell:Vector3i,look:Vector3,p:Vector3,face:=Vector3i.UP) -> boo
 	if not can_place(data,cell,p,face) or not world._inventory.consume_place(id): return false
 	var key:=str(cell)
 	hide_preview()
-	if face!=Vector3i.UP: supports_by_key[key]=str(cell-face)
+	if face!=Vector3i.UP or Candles.on_table(data): supports_by_key[key]=str(cell-face)
 	records[key] = data
 	mount(key)
 	if RoofGables.applies(id): RoofGables.sync(self)

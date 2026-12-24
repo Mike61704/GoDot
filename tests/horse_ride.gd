@@ -1,6 +1,6 @@
 extends "res://tests/kiln_world.gd"
 
-func run():
+func setup_field():
 	if OS.get_environment('HORSE_AUDIO')=='1': set_meta('audio_probe',true)
 	if DisplayServer.get_name()=='headless': root.size=Vector2i(1013,450)
 	w.streaming=false
@@ -31,6 +31,11 @@ func run():
 		for z in range(1,16): WorldGen.set_block(w.rd,x,8,z,Blocks.Id.STONE)
 	await physics_frame
 	inv.set_creative(false)
+
+func run():
+	await setup_field()
+	var live=w._living
+	var inv=w._inventory
 	var feet:=Vector3(8.5,9,6.5)
 	var ride=live.horse_ride
 	assert(ride.profile(live).is_empty())

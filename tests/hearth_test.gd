@@ -21,7 +21,13 @@ func run() -> void:
 	live.populate(base)
 	var village = live.homes["(0, 0)/"]
 	assert(village.beds.size()==8 and village.windows.size()==30)
-	assert(village.doors.size()==5 and village.torches.size()==6)
+	# Both districts share a door array so the interaction tick can swing either.
+	var ward = village.get_node('CrownWards')
+	var ward_doors := 0
+	for door in village.doors:
+		if ward.is_ancestor_of(door.node): ward_doors+=1
+	print('HEARTH total=',village.doors.size(),' ward=',ward_doors,' torches=',village.torches.size())
+	assert(ward_doors==11 and village.doors.size()-ward_doors==5 and village.torches.size()==6)
 	assert(Blocks.is_solid(B.GLASS) and not Blocks.is_opaque(B.GLASS))
 	assert(TexturesPBR.glass_tex().get_image().get_pixel(64,64).a==0)
 	var porch := base+Vector3(-6,0,-3)

@@ -23,7 +23,9 @@ func _initialize() -> void:
 		var id := int(r.output.id)
 		if rows.has(id): errors.append("duplicate output %s" % id)
 		rows[id] = r
-	var ids := Items.catalog_ids()
+	var ids := Items.common_ids()
+	for id in Items.catalog_ids():
+		if Items.royal(id) and rows.has(id): errors.append("writ in workshop %d" % id)
 	if not rows.has_all(ids) or rows.size() != ids.size(): errors.append("catalog mismatch")
 	var available := _reachable(rows, true)
 	var independent := _reachable(rows, false)

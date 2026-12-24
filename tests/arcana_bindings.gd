@@ -36,9 +36,9 @@ func legacy_remaps() -> void:
 	check(Bindings.key("jump") == KEY_B, "explicit override beats saved default")
 	unique_keys()
 	var migrated := Bindings.key("grimoire")
-	check(Bindings.save({"heal":KEY_I}), "save migrated layout")
+	check(Bindings.save({"heal":KEY_F6}), "save migrated layout")
 	SettingsStore._loaded = false
-	check(Bindings.key("grimoire") == migrated and Bindings.key("heal") == KEY_I, "stable reload")
+	check(Bindings.key("grimoire") == migrated and Bindings.key("heal") == KEY_F6, "stable reload")
 	check(SettingsStore.current()["audio/mute"], "preserve unrelated settings")
 	unique_keys()
 	check(not Bindings.save({"summon":KEY_P}), "refuse occupied binding")
@@ -46,7 +46,7 @@ func legacy_remaps() -> void:
 	check(SettingsStore.save_cfg({"keys/summon":KEY_P, "keys/ward":"bad", "keys/rotate":KEY_1}) == OK, "sparse save")
 	check(Bindings.key("summon") == KEY_P and Bindings.key("grimoire") != KEY_P, "partial settings cache collision")
 	unique_keys()
-	for id in ["grimoire", "heal"]:
+	for id in ["grimoire", "heal", "call_horse"]:
 		var sprint: int = Bindings.ACTIONS[id][1]
 		var cfg := {"keys/sprint": sprint}
 		# Also repair a layout saved after the old migration assigned Shift.
@@ -131,7 +131,15 @@ func gui() -> void:
 	var guide := visible_text()
 	for term in ["RMB", "Lasso", "tie", "feed", "wolf armor", "Companions", "Guard", "wolf pack", "F  /  X  /  Interact", "Ride"]:
 		check(term in guide, "Missing guide: " + term)
-	check("row" not in menu.key_hint.text, "Guide offers nonexistent binding rows")
+	check("Call Horse" in guide and menu.key_buttons.call_horse.text == "I", "Missing Call Horse binding")
+	await tap(menu.key_buttons.call_horse)
+	key(KEY_SHIFT)
+	check(menu.pending == "call_horse" and "Reserved" in menu.key_hint.text, "Pickup modifier conflict")
+	key(KEY_F)
+	check(menu.pending == "call_horse" and "Interact" in menu.key_hint.text, "Ride conflict")
+	key(KEY_F6)
+	SettingsStore._loaded = false
+	check(Bindings.key("call_horse") == KEY_F6 and menu.key_buttons.call_horse.text == "F6", "Rebind Call Horse")
 	await tap(menu.find_child("MovementTab", true, false))
 	await capture("movement")
 	await tap(menu.key_buttons.jump)
@@ -202,6 +210,7 @@ func run() -> void:
 		return
 	for id in MAGIC:
 		check(Bindings.ACTIONS.get(id, [""])[0] == MAGIC[id], "Magic missing or misnamed: " + id)
+	check(Bindings.ACTIONS.get("call_horse", []) == ["Call Horse", KEY_I], "Missing Call Horse on I")
 	if failed:
 		quit(1)
 		return

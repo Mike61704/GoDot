@@ -1,0 +1,15 @@
+{
+  "id": 660,
+  "name": "Beacon Helm",
+  "category": "armor",
+  "stack": 1,
+  "icon": "res://assets/icons/beacon_helm.res",
+  "props": {
+    "royal": true,
+    "armor": {"slot": "head", "points": 4},
+    "ward": 6,
+    "grip_units": [0, 1, 9],
+    "held_height": 0.22,
+    "held_yaw": -32
+  }
+}

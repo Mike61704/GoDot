@@ -116,22 +116,12 @@ func _unhandled_input(event: InputEvent) -> void:
 	if external_drive:
 		return
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		# M6 two-step (t_ee253a23): captured -> RELEASE (pure M4 semantics);
-		# released -> SAVE THE WORLD and return to the main menu (host is
-		# WorldRoot.return_to_menu, which flushes through the proven M4
-		# quit-to-save path first). Left click re-arms capture, unchanged.
-		# The M4 intent-flag doc above still holds: ESC auto-release and the
-		# intent branch converge regardless of dispatch ordering.
-		if _want_captured:
-			release_capture()
-		else:
-			var host: Node = get_parent()
-			if host != null and host.has_method("return_to_menu"):
-				host.return_to_menu()
-			else:
-				# player mounted bare (unit harnesses, no WorldRoot host):
-				# keep the M4 flip so ESC can still re-arm capture there.
-				_capture_pointer(_software_look)
+		var host := get_parent()
+		if host and host.has_method("pause_game") and host.show_hud:
+			get_viewport().set_input_as_handled()
+			host.pause_game()
+		elif _want_captured: release_capture()
+		else: resume_capture()
 	elif event is InputEventKey and event.pressed and not event.echo and event.keycode == Bindings.key("pointer") and captured():
 		# Allow switching explicitly on remote clients that mask capture failure.
 		_capture_pointer(not _software_look)
@@ -305,7 +295,7 @@ func captured() -> bool:
 
 
 ## M10: programmatic release for the inventory panel (HUD calls this on
-## E-open; identical semantics to ESC step 1 — intent flag drops, cursor
+## E-open; same as pausing — intent flag drops, cursor
 ## frees, the next in-world LMB re-arms through the proven M4 branch).
 func resume_capture() -> void:
 	if not external_drive: _capture_pointer(_software_look)

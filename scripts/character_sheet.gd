@@ -31,6 +31,7 @@ const SPIRIT_HINTS := {
 	'Ghost Monster':'A ranged attacker with a long reach.'
 }
 const TABS := ['Equipment','Skills','Companions','Conjuration']
+var journal = preload('res://scripts/writ_page.gd').new()
 var talent_page := 0
 var pad_nav := preload('res://scripts/pad_input.gd').PanelNavigation.new()
 var page := 'Equipment'
@@ -42,7 +43,7 @@ var feedback := ''
 var portrait
 var angle := -.35
 
-func open(host) -> void:
+func open(host,issuer:Dictionary={}) -> void:
 	live = host
 	inv = live.world._inventory
 	layer = 85
@@ -63,13 +64,18 @@ func open(host) -> void:
 	# Shield release during a pause cannot reach the combat physics loop.
 	if 'guarding' in live: live.guarding = false
 	get_tree().paused = true
+	if not issuer.is_empty():
+		page='Journal'
+		journal.begin(self,issuer)
 	paint()
-	card.get_node('Skills').grab_focus()
+	if page=='Journal': journal.focus(self)
+	else: card.get_node('Skills').grab_focus()
 
 func fit() -> void:
 	PanelScale.fit(card, get_viewport().get_visible_rect().size)
 
 func close() -> void:
+	journal.silence()
 	get_tree().paused = false
 	live.world.player.inventory_open = false
 	live.world.player.resume_capture()
@@ -126,7 +132,13 @@ func equip(id:int) -> void:
 		feedback = 'Equipped '+Items.item_name(id) if id else 'Returned to pack'
 	else: feedback = 'Make room in your pack'
 	paint()
-	focus_button('Slot_'+slot)
+	focus_button('Draw' if card.has_node('Draw') else 'Slot_'+slot)
+
+func draw_weapon() -> void:
+	if inv.draw_equipped(): feedback='Drew '+Items.item_name(inv.active_item())
+	else: feedback='Free a pack slot to draw your weapon.'
+	paint()
+	focus_button('Slot_weapon')
 
 func spend(key:String) -> void:
 	if live.allocate(key): feedback = key+' increased'
@@ -138,6 +150,7 @@ func rotate_body(step:float) -> void:
 	portrait.turn = angle
 
 func paint() -> void:
+	if page!='Journal': journal.silence()
 	for child in card.get_children():
 		card.remove_child(child)
 		child.queue_free()
@@ -145,14 +158,15 @@ func paint() -> void:
 	box(2,2,1056,626,'0e1e27')
 	box(8,8,1044,69,'182f39')
 	var book := live.get('arcana') != null
-	var step := 172 if book else 215
+	var has_journal := live.get('writs') != null
+	var step := 143 if has_journal and book else (172 if book or has_journal else 215)
 	for index in TABS.size():
 		var key:String = TABS[index]
 		var title := 'Skills   •   %d' % Skills.available(live) if key == 'Skills' else key
 		var tab := btn(title,17+index*step,15,step-8,change_tab.bind(key),key==page)
 		tab.name = key
 		tab.size.y = 55
-		tab.add_theme_font_size_override('font_size',21 if book else 23)
+		tab.add_theme_font_size_override('font_size',18 if has_journal else (21 if book else 23))
 		if page == key: box(int(tab.position.x)+4,66,step-16,4,'ebc582')
 	if book:
 		var hint := PanelTheme.shortcut('grimoire','Grimoire')
@@ -161,7 +175,15 @@ func paint() -> void:
 		link.tooltip_text = hint
 		link.name = 'Grimoire'
 		link.size.y = 55
-		link.add_theme_font_size_override('font_size',21)
+		link.add_theme_font_size_override('font_size',17 if has_journal else 21)
+	if has_journal:
+		var active:int=live.writs.active(live).size()
+		var title:='Journal  •  %d'%active if active else 'Journal'
+		var tab := btn(title,17+(TABS.size()+int(book))*step,15,step-8,change_tab.bind('Journal'),true)
+		tab.name='Journal'
+		tab.size.y=55
+		tab.add_theme_font_size_override('font_size',18 if active else 20)
+		if page=='Journal': box(int(tab.position.x)+4,66,step-16,4,'ebc582')
 	# The global touch Back action already occupies this corner at 577x360.
 	if not (live.world is Node and live.world.has_node('TouchControls')):
 		var exit := btn('Esc   Close',887,15,154,close)
@@ -169,10 +191,28 @@ func paint() -> void:
 		exit.add_theme_font_size_override('font_size',21)
 		exit.name = 'Close'
 	match page:
+		'Journal': journal.paint(self)
 		'Skills': paint_skills()
 		'Companions': paint_companions()
 		'Conjuration': paint_conjuration()
 		_: paint_equipment()
+
+# The axe hits harder but the sword recovers faster. Show both values before
+# taking a writ and when deciding what to carry into a fight.
+static func swing_rate(id:int) -> String:
+	var frames:Vector3i=ArmSwing.WEAPONS[ArmSwing.STYLES[id]]
+	return '%.1f/s'%(60.0/(frames.y+frames.z))
+
+static func prize_stats(id:int,full:=false) -> String:
+	var armor:Dictionary=Items.prop(id,'armor',{})
+	var saving:int=Items.prop(id,'mana_saving',0)
+	var cost:='  -%d MP'%saving if saving else ''
+	if full and saving: cost+=' per cast while equipped'
+	if armor: return '%d armor  +%d%% ward'%[armor.points,Items.prop(id,'ward',0)]+cost
+	var weapon:Dictionary=Items.prop(id,'weapon')
+	if saving and not full: return '%d dmg  %s'%[weapon.damage,swing_rate(id)]+cost
+	var kind:String=weapon.get('title',weapon.type.capitalize())
+	return '%s  %d dmg  ·  %s'%[kind,weapon.damage,swing_rate(id)]+cost
 
 func paint_equipment() -> void:
 	label('EQUIPMENT',28,90,16,GOLD)
@@ -193,6 +233,7 @@ func paint_equipment() -> void:
 			card.add_child(icon)
 			label(Items.item_name(id),165,y+7,15,Color(P.TINT[P.tier(id)]))
 			b.tooltip_text = P.TIERS[P.tier(id)]+'  /  '+Items.item_name(id)
+			if Items.royal(id): b.tooltip_text += '\n'+prize_stats(id,true)
 		else: label('Empty',165,y+7,15,SOFT)
 	box(391,96,245,316,'203842')
 	portrait = preload('res://scripts/gear_portrait.gd').new()
@@ -206,7 +247,10 @@ func paint_equipment() -> void:
 	label('MP  %d / %d' % [int(live.mana),live.max_mana],513,425,16,Color('8bcdf5'))
 	label('Armor  %d      /      Ward  %d%%' % [live.armor_rating(),live.resist(true)],397,460,16)
 	label('Physical resistance   %d%%' % live.resist(),397,491,16)
-	label('Weapon power   %d' % live.attack_power(int(inv.equipped.get('weapon',0))),397,522,16)
+	var weapon:=int(inv.equipped.get('weapon',0))
+	var power:='Weapon power   %d' % live.attack_power(weapon)
+	if Items.royal(weapon): power+='   ·   '+swing_rate(weapon)
+	label(power,397,522,16)
 	label('ATTRIBUTES',659,90,16,GOLD)
 	label('%d points left' % live.points(),911,90,16,GOLD)
 	var index := 0
@@ -236,7 +280,8 @@ func paint_equipment() -> void:
 	for id in Items.catalog_ids():
 		if id==old or not inv.compatible(slot,id) or not inv.has(id): continue
 		var tier := P.tier(id)
-		var row := list.add_item('  '+Items.item_name(id)+'   /   '+P.TIERS[tier],Items.icon(id))
+		var detail:String=prize_stats(id) if Items.royal(id) else P.TIERS[tier]
+		var row := list.add_item('  '+Items.item_name(id)+'   /   '+detail,Items.icon(id))
 		list.set_item_custom_fg_color(row,Color(P.TINT[tier]))
 		list.set_item_metadata(row,id)
 	if list.item_count==0: list.add_item('No matching gear in pack',null,false)
@@ -248,15 +293,36 @@ func paint_equipment() -> void:
 	if live.world.player.get('touch_mode'): hint = 'Pick a slot, then double-tap a pack item.'
 	if inv.is_creative(): hint = 'Switch out of Creative to edit.'
 	label(feedback if feedback else hint,510,571,17,GOLD if feedback else IVORY)
-	label('An empty hotbar slot draws your weapon.',510,594,16,SOFT)
+	var advice:='An empty hotbar slot draws your weapon.'
+	if slot=='shield' and not inv.is_creative():
+		advice='Hold %s to guard with a shield. Face the attack.'%OS.get_keycode_string(Bindings.key('guard'))
+	elif weapon and inv.selected_id()==0 and not inv.is_creative():
+		advice='Drawn on slot %d • %s'%[inv.selected_index()+1,Items.item_name(weapon)]
+	if slot=='weapon' and weapon!=0 and inv.selected_id()!=0 and not inv.is_creative():
+		var draw_button:=btn('Draw',912,573,117,draw_weapon)
+		draw_button.name='Draw'
+		draw_button.size.y=46
+		advice='Draw selects an empty hotbar slot.'
+		if inv.first_empty_slot()<0:
+			advice='Draw stows slot %d in your pack.'%(inv.selected_index()+1)
+			if not inv.snapshot_slots().has({}): advice='Pack full. Clear a slot to draw.'
+	label(advice,510,594,16,SOFT)
 
 func change_tab(key:String) -> void:
+	# Re-enter ordinary Journal on the tracked writ, not a page browsed earlier.
+	# Issuer sessions retain their filters, receipt and audience.
+	var reopen:bool=key=='Journal' and page!=key and journal.source.is_empty()
 	# Keep the original Skills toggle and Enter-to-learn flow.
 	talent_page = 0
 	page = 'Equipment' if key == 'Skills' and key == page else key
 	feedback = ''
+	if reopen:
+		journal.history=-1
+		journal.turn(self,'')
+		return
 	paint()
 	if page == 'Skills': focus_skill('')
+	elif page == 'Journal': journal.focus(self)
 	else: card.get_node(key).grab_focus()
 
 func profile(service:String) -> Dictionary:

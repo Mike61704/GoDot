@@ -79,10 +79,10 @@ func run() -> void:
 				mini._process(.016)
 				await RenderingServer.frame_post_draw
 			var frame_rect: Rect2 = strip.get_global_rect()
-			assert(frame_rect.end.y <= GameHUD.COMPASS_BOTTOM)
-			assert(absf(frame_rect.position.x + strip.sight - root.get_visible_rect().size.x*.5) <= 1)
+			assert(frame_rect.end.y < live.hud.combat_rect.position.y)
+			assert(absf(frame_rect.position.x + strip.sight * strip.scale.x - root.get_visible_rect().size.x*.5) <= 1)
 			if controls: assert(not frame_rect.intersects(controls.zones.pause))
-			if dims.x >= 640: assert(frame_rect.end.x < live.hud.position.x)
+			assert(not frame_rect.intersects(live.hud.get_global_rect()))
 			var image := root.get_texture().get_image()
 			assert(image.get_size() == dims)
 			var path := OS.get_environment("COMPASS_VIEW").path_join("compass-%d-%d.png" % [dims.x,dims.y])

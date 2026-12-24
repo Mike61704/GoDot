@@ -60,10 +60,10 @@ static func _idx(x: int, y: int, z: int) -> int:
 
 # ---- static public API ------------------------------------------------------
 
-static func generate_region(seed: int, rx: int, rz: int) -> Dictionary:
+static func generate_region(seed: int, rx: int, rz: int, join_streets:=true) -> Dictionary:
 	var wg := WorldGen.new()
 	wg._setup(seed)
-	return wg._generate(rx, rz)
+	return wg._generate(rx, rz, join_streets)
 
 
 static func block_at(rd: Dictionary, x: int, y: int, z: int) -> int:
@@ -326,7 +326,7 @@ func _outcrops(blocks: PackedByteArray, heights: PackedByteArray, hm: PackedByte
 					hm[j] = y
 
 
-func _generate(rx: int, rz: int) -> Dictionary:
+func _generate(rx: int, rz: int, join_streets:=true) -> Dictionary:
 	var blocks := PackedByteArray()
 	var hm := PackedByteArray()
 	var heights := PackedByteArray()
@@ -472,10 +472,13 @@ func _generate(rx: int, rz: int) -> Dictionary:
 		"seed": _seed, "rx": rx, "rz": rz,
 		"sites53": true, "old_mine": mine, "mine_generated": not mine.is_empty(),
 		"vault_version": 3,
+		"stonework": town.has('charter') or town.has('district_seed'),
+		"shires": town.has('district_seed'),
 		"size": REGION_SIZE, "height": REGION_HEIGHT, "sea": SEA_LEVEL,
 		"blocks": blocks, "heightmap": hm, "biomes": biomes,
 	}
 	rd.king_roads = preload("res://scripts/king_roads.gd").new().build(self,rd,heights,town,wing)
+	preload("res://scripts/crown_terraces.gd").grade(rd,town,join_streets)
 	return rd
 
 # Per 16x16 world column: attempts, chance %, min/max Y, min/max vein length.

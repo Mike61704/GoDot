@@ -63,7 +63,10 @@ func _speak(live,local:Vector3) -> void:
 	if not inside or not in_doorway or not safe or not player.has_method('captured') or not player.captured():
 		stop(live,9)
 		return
-	if live.clock<deadline: return
+	if live.clock<deadline:
+		if line>=0 and live.street.caption_view!=live.street.caption.get_viewport_rect().size:
+			live.street.show_line(live.street.caption.text)
+		return
 	if line==WORDS.size()-1:
 		stop(live,64)
 		return
@@ -77,16 +80,7 @@ func _speak(live,local:Vector3) -> void:
 	deadline = live.clock+DURATIONS[line]
 	if is_instance_valid(voice): deadline = maxf(deadline,live.clock+voice.stream.get_length()+.3)
 	live.street.next = maxf(live.street.next,deadline+.5)
-	var caption:Label = live.street.caption
-	var screen := caption.get_viewport_rect().size
-	var width := minf(710,screen.x*.85)
-	caption.offset_left = -width*.5
-	caption.offset_right = width*.5
-	caption.offset_top = clampf(screen.y*.17,72,165)
-	caption.offset_bottom = caption.offset_top+1
-	caption.add_theme_font_size_override('font_size',clampi(int(screen.y/40),14,22))
-	caption.text = str(actor.name)+'  ·  '+WORDS[line]
-	caption.show()
+	live.street.show_line(str(actor.name)+'  ·  '+WORDS[line])
 
 func _grimoire() -> Mesh:
 	var m := Timber.new()

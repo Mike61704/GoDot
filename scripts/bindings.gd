@@ -18,6 +18,7 @@ const ACTIONS := {
 	"fire": ["Flame Fan", KEY_Z], "frost": ["Frost Nova", KEY_Y],
 	"guard": ["Shield / bag drop", KEY_Q], "eat": ["Eat / drink / nock", KEY_R],
 	"debug": ["Debug overlay", KEY_F3], "pointer": ["Mouse look mode", KEY_F8],
+	"call_horse": ["Call Horse", KEY_I],
 }
 const RESERVED := [KEY_ESCAPE, KEY_LEFT, KEY_RIGHT, KEY_UP, KEY_DOWN,
 	KEY_HOME, KEY_END, KEY_PAGEUP, KEY_PAGEDOWN, KEY_X, KEY_META, KEY_ALT, KEY_NONE]
@@ -42,7 +43,7 @@ static func pickup(pad := false) -> void:
 static func _allowed(action: String, code: Variant) -> bool:
 	if not code is int: return false
 	# Pickup sends a real Shift press even when Sprint has been remapped.
-	if code == KEY_SHIFT and action in MAGIC: return false
+	if code == KEY_SHIFT and (action in MAGIC or action == "call_horse"): return false
 	return code > 0 and code < KEY_UNKNOWN and code not in RESERVED \
 		and not (code >= KEY_1 and code <= KEY_9) and not OS.get_keycode_string(code).is_empty()
 
@@ -66,9 +67,9 @@ static func reconcile(cfg: Dictionary) -> void:
 		else:
 			used[code] = true
 	if displaced.is_empty(): return
-	# I replaces Shift in the pool if Sprint vacated the only spare default.
+	# F7 replaces Shift in the pool if Sprint vacated the only spare default.
 	var candidates := ACTIONS.values().map(func(entry): return entry[1])
-	candidates.append(KEY_I)
+	candidates.append(KEY_F7)
 	for code in candidates:
 		if displaced.is_empty(): break
 		if not used.has(code) and _allowed(displaced.front(), code):

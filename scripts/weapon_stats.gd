@@ -16,6 +16,7 @@ static func base_damage(id:int) -> int:
 		562,563,564,565,567: return 6
 		566: return dagger_damage(0)
 		582: return 11 # Rune Blade
+		661,663,665,666: return int(Items.prop(id,"weapon").damage)
 	return 0
 
 # Scale the whole jab once, not a rounded base plus a rounded bonus.

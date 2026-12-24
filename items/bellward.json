@@ -1,0 +1,14 @@
+{
+  "id": 663,
+  "name": "Bellward",
+  "category": "weapon",
+  "stack": 1,
+  "icon": "res://assets/icons/bellward.res",
+  "props": {
+    "royal": true,
+    "weapon": {"damage": 13, "type": "sword"},
+    "grip_units": [0, 7, 0],
+    "held_height": 0.49,
+    "held_yaw": -22
+  }
+}

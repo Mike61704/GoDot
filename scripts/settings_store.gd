@@ -46,7 +46,12 @@ const TOUCH_CHOICES := {
 }
 const MOBILE_DEFAULTS := {"player/view_distance_blocks": 128.0}
 
+const HUD_SIZES := [0,75,100,125,150,175,200]
+const HUD_PARTS := {"hud/compass":"Compass & clock", "hud/stats":"Player stats", "hud/minimap":"Minimap", "hud/hotbar":"Hotbar"}
+const DIFFICULTIES := ["Peaceful", "Easy", "Medium", "Hard", "Legendary"]
 const DEFAULTS := {
+	"gameplay/difficulty": 2,
+	"hud/compass":0, "hud/stats":0, "hud/minimap":0, "hud/hotbar":0,
 	"touch/size": 100, "touch/opacity": 65, "touch/sensitivity": 100,
 	"touch/left_handed": false, "touch/invert_y": false, "touch/auto_jump": false,
 	"audio/Master": 100.0, "audio/Music": 80.0, "audio/Effects": 90.0,
@@ -138,7 +143,9 @@ static func load_cfg(path: String = DEFAULT_PATH) -> Dictionary:
 			d["%s/%s" % [sec, key]] = cf.get_value(sec, key)
 	var choices := {"graphics/driver":["auto","vulkan","d3d12","gl_compatibility"],
 		"graphics/shaft_strength":[1,2,3], "graphics/render_percent": RENDER_PERCENTAGES}
+	choices["gameplay/difficulty"] = range(DIFFICULTIES.size())
 	choices.merge(TOUCH_CHOICES)
+	for key in HUD_PARTS: choices[key] = HUD_SIZES
 	for key in choices:
 		if d.has(key) and (typeof(d[key]) != typeof(DEFAULTS[key]) or not choices[key].has(d[key])):
 			d[key] = DEFAULTS[key]

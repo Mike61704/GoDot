@@ -2,7 +2,9 @@ extends Control
 ## North-up, like GameHUD's compass. No camera or world generation.
 var atlas := preload("res://scripts/world_map.gd").new()
 var world: WorldRoot
+const HUDScale = preload("res://scripts/hud_scale.gd")
 var _prompt_text := ""
+var _prompt_px := 0
 var _prompt_width := 0.0
 
 static func attach(w: WorldRoot) -> Control:
@@ -14,6 +16,7 @@ static func attach(w: WorldRoot) -> Control:
 	chart.clip_contents = true
 	chart.hide()
 	w.hud.add_child(chart)
+	chart.layout()
 	chart.atlas.name = "WorldMap"
 	w.hud.add_child(chart.atlas)
 	return chart
@@ -26,23 +29,53 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	hide()
 	atlas.open(world)
 
+func layout() -> void:
+	var view := get_viewport_rect().size
+	var side := minf(172 * HUDScale.factor("hud/minimap", view), minf(view.y * .34, view.x * .27))
+	size = Vector2.ONE * 172
+	var bar_width := HUDScale.hotbar_width(view)
+	var bar_scale := bar_width / HUDScale.BAR_WIDTH
+	if not world._living: return
+	var prompt: Label = world._living.label
+	var px := roundi(18 * clampf(minf(view.x/1280, view.y/720), .8, 2))
+	if px != _prompt_px or prompt.text != _prompt_text:
+		_prompt_px = px
+		_prompt_text = prompt.text
+		prompt.add_theme_font_size_override("font_size",px)
+		_prompt_width = prompt.get_theme_font("font").get_string_size(_prompt_text,HORIZONTAL_ALIGNMENT_LEFT,-1,px).x
+	# Wrapped lines grow upward, never into the selection frame.
+	var gap := 60 * bar_scale + 12
+	prompt.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	prompt.offset_bottom = -gap
+	var margin := 8.0
+	var controls = world.get_node_or_null("TouchControls")
+	if controls:
+		var zones: Dictionary = controls.zones
+		var top: float = zones.inventory.end.y + 8
+		var bottom := minf(zones.pickup.position.y, zones.interact.position.y) - 8
+		side = minf(side, minf(bottom - top, view.x*.5 - 120*HUDScale.stats(view) - 20))
+		position = Vector2(12,top)
+		margin = maxf(zones.move.size.x + 38, 2 * zones.jump.size.x + 40)
+	else:
+		var inset := 14.0
+		if (view.x - _prompt_width) * .5 < side + 24:
+			inset = maxf(124, gap + prompt.size.y + 10)
+		else:
+			margin = side + 24
+			if (view.x - bar_width) * .5 < side + 24: inset = gap
+		side = minf(side, view.y - inset - HUDScale.status_top(view))
+		position = Vector2(12, view.y - side - inset)
+	prompt.offset_left = margin
+	prompt.offset_right = -margin
+	prompt.offset_top = -gap - prompt.get_combined_minimum_size().y
+	scale = Vector2.ONE * (maxf(1,side) / 172)
+
 func _process(_delta: float) -> void:
 	var player := world.player
 	visible = player.captured() and not player.inventory_open and not world.player_held_by_stream and not world.hud._debug_on
 	var underground := atlas.chart.dungeon.update(world)
 	if not visible: return
-	var viewport := get_viewport_rect().size
-	var side := clampf(roundf(viewport.y * .24),104,224)
-	# The centered hotbar is 464 px across. Long prompts can extend farther.
-	var prompt: Label = world._living.label
-	if prompt.text != _prompt_text:
-		_prompt_text = prompt.text
-		_prompt_width = prompt.get_theme_font("font").get_string_size(
-			_prompt_text,HORIZONTAL_ALIGNMENT_LEFT,-1,prompt.get_theme_font_size("font_size")).x
-	var clear_width := (viewport.x - maxf(464,_prompt_width)) * .5
-	var inset := 124 if clear_width < side + 24 else 14
-	size = Vector2.ONE * side
-	position = Vector2(12,viewport.y - side - inset)
+	layout()
 	var p := player.global_position
 	center = Vector2(p.x,p.z)
 	heading = Vector2.UP.rotated(-player.view_yaw)
@@ -187,6 +220,7 @@ func _draw() -> void:
 	draw_string(ThemeDB.fallback_font,Vector2(mid.x-9,16),"N",HORIZONTAL_ALIGNMENT_CENTER,18,14,GOLD)
 	var caption := "  Vault" if underground else "  Map"
 	if underground and Surface.Cycle.completed_at(world._living.state,center): caption = "  Cleared"
+	if atlas.chart.dungeon.hollow: caption = "  Hollow"
 	var hint := OS.get_keycode_string(Bindings.key("map")) + caption
 	var font := ThemeDB.fallback_font
 	var width := minf(size.x-6,font.get_string_size(hint,HORIZONTAL_ALIGNMENT_LEFT,-1,13).x+12)

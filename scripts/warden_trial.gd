@@ -44,7 +44,10 @@ static func tick(live,v:Dictionary,p:Vector3):
 		cancel(v)
 		if not v.get('cleared',false):
 			live.score.victory()
-			live.say('Warden defeated! Claim the reliquary or return at the gold ring.')
+			if v.erase('writ_signet'):
+				live.say('Signet secured • Loot the reliquary or exit at the gold ring')
+				live.until=live.clock+4
+			else: live.say('Warden defeated! Claim the reliquary or return at the gold ring.')
 			v.cleared=true
 		if not v.root.has_node('WayHome'): sigil(v.root,center,true,1.25)
 		return
@@ -53,6 +56,8 @@ static func tick(live,v:Dictionary,p:Vector3):
 		v.next_mark=live.clock+3.2
 		return
 	var boss:Dictionary=live.actors[key]
+	# The deep trial runs its own locked brands in the attack sequence.
+	if boss.has('order_phase'): return
 	if not live.unobstructed(boss.node.position+Vector3.UP,p+Vector3.UP):
 		cancel(v)
 		v.next_mark=live.clock+2.0

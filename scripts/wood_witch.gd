@@ -52,6 +52,11 @@ func tick(live,p:Vector3):
 			_cleanup(live,site)
 			active.erase(cell)
 		else:
+			# The cottage stays mounted across Peaceful. Retry only its living owner.
+			if live.clock>=scan_at and not live.actors.has(site.key) and not live.state.has('dead/'+site.key):
+				var door:Vector3=site.base+Vector3.BACK*4
+				if live.clear_body(door,.36) and live.ground(floori(door.x),floori(door.z))==door.y:
+					_spawn(live,site.key,door)
 			_combat(live,site,p)
 	if live.clock < scan_at: return
 	scan_at = live.clock+.75
@@ -83,14 +88,17 @@ func tick(live,p:Vector3):
 		live.add_child(house)
 		active[cell] = {"base":base,"house":house,"key":key,"next":live.clock+1.5,"warning":null}
 		live.state[key] = [base.x,base.y,base.z]
-		if live.state.has("dead/"+key): continue
-		live.add_actor(key,"enemy","witch",spawn,4)
-		if live.actors.has(key):
-			var a:Dictionary = live.actors[key]
-			_dress(a.node)
-			a.title = "Briar Witch"
-			a.max_hp += 42
-			a.hp = a.max_hp
+		_spawn(live,key,spawn)
+
+func _spawn(live,key:String,spawn:Vector3):
+	if live.state.has("dead/"+key) or live.actors.has(key): return
+	live.add_actor(key,"enemy","witch",spawn,4)
+	if not live.actors.has(key): return
+	var a:Dictionary = live.actors[key]
+	_dress(a.node)
+	a.title = "Briar Witch"
+	a.max_hp += 42
+	a.hp = a.max_hp
 
 # Keep the seeded face and gait; distinguish the coven from town casters.
 func _dress(actor):

@@ -57,6 +57,14 @@ func open(host, storage_key: String) -> void:
 		home.position.y = close.position.y
 		home.size.y = close.size.y
 	var cart := container_id == 639
+	var what := "Pack" if wolf else ("Cargo" if cart else "Chest")
+	var storage := PanelTheme.nav(card,"Sort " + what, _sort.bind(true),205,158,"SortStorage")
+	var bag := PanelTheme.nav(card,"Sort Backpack", _sort.bind(false),446,168,"SortBag")
+	for button in [storage,bag]:
+		button.position.y = close.position.y
+		button.size.y = close.size.y
+		button.disabled = inv.is_creative()
+		if not hud.touch_ui: button.tooltip_text = "Combine stacks and sort by type. Hotbar stays in place."
 	_label("Wolf pack" if wolf else ("Minecart" if cart else "Storage"),28,12,31,PanelTheme.IVORY)
 	_label("COMPANION" if wolf else ("CARGO" if cart else "CHEST"),30,header,18,GOLD)
 	usage = _label("",328,header,17,SOFT)
@@ -71,11 +79,24 @@ func open(host, storage_key: String) -> void:
 		_slot(false,i,Vector2(446+64*(i%9),y))
 	hover = _label("",446,490,18,PanelTheme.IVORY)
 	status = _label("",30,398 if hud.touch_ui else 550,18,SOFT)
-	if hud.touch_ui: hover.position = Vector2(242 if wolf else 200,22)
+	if hud.touch_ui:
+		hover.position = Vector2(30,356)
+		hover.size.x = 390
+		hover.clip_text = true
 	preview = hud._slot_widget(card,Vector2.ZERO,54)
 	preview.bg.hide()
 	preview.lbl.add_theme_font_size_override("font_size",17)
 	_refresh()
+
+func _sort(container: bool) -> void:
+	if not visible or not source.is_empty() or inv.is_creative(): return
+	var ok := Store.sort_by_type(live,key,container_id,container)
+	_refresh()
+	hover.text = ""
+	var target := "Storage" if container else "Backpack"
+	if key == Store.WOLF and container: target = "Wolf pack"
+	status.text = target + " sorted by type. Hotbar unchanged." if ok else "Cannot sort. Check your reach and try again."
+	preload("res://scripts/play_audio.gd").emit(self,"ui.confirm" if ok else "ui.error")
 
 func _set_home() -> void:
 	var record: Array = live.decor.records.get(key,[])

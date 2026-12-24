@@ -158,25 +158,94 @@ func _timbers(at:Vector3) -> void:
 	for s in [-1,1]: _box(Vector3(.17,.07,.064*s),Vector3.ONE*.024,Color("a4794d"))
 	frame = Transform3D.IDENTITY
 
-func _web(a:Vector3,b:Vector3) -> void:
-	var right := (b-a).normalized()
-	var front := right.cross(Vector3.UP)
-	var hub := a.lerp(b,rng.randf_range(.38,.57))+Vector3.UP*rng.randf_range(1.72,2.23)
-	var tips:Array[Vector3] = []
-	for end in [a,b]:
-		for h in ([1.02,1.61,2.22,2.8] if is_equal_approx(a.x,b.x) else [1.1,1.6,2.23,2.87,3.48]):
-			var tip:Vector3 = end+Vector3.UP*(h+rng.randf_range(-.16,.16))
-			_strand(hub,tip,.014,SILK)
-			tips.append(tip)
-		if end==a: tips.reverse()
-	for ring in ([.34,.7] if is_equal_approx(a.x,b.x) else [.27,.55,.82]):
-		for j in tips.size():
-			if ring>.5 and rng.randf()<.23: continue
-			var u := hub.lerp(tips[j-1],ring)
-			var v := hub.lerp(tips[j],ring)
-			var bend := u.lerp(v,.5).lerp(hub,.1)+Vector3.DOWN*.025
-			_strand(u,bend,.012,SILK)
-			_strand(bend,v,.012,SILK)
+enum { SWAG, FAN, SHEET }
+var weave := -1
+var occupied := false
+
+# a and b are the feet of the two supports. Even the loose ends belong to
+# the room MultiMesh; never add a physics object or a simulated creature.
+func _web(a:Vector3,b:Vector3,top:=3.96,drop:=2.22,form:=-1) -> void:
+	weave = rng.randi_range(0,2) if form<0 else form
+	occupied = rng.randf()<.38
+	if rng.randf()<.5:
+		var tmp:=a
+		a=b
+		b=tmp
+	a+=Vector3.UP*top
+	b+=Vector3.UP*top
+	var hub:Vector3
+	match weave:
+		SWAG: hub=_swag(a,b,drop)
+		FAN: hub=_fan(a,b,drop)
+		SHEET: hub=_sheet(a,b,drop)
+	if occupied: _spider(hub,(b-a).normalized())
+
+func _swag(a:Vector3,b:Vector3,drop:float) -> Vector3:
+	var count:=rng.randi_range(7,10)
+	var sag:=drop*rng.randf_range(.28,.47)
+	var previous:=a
+	var hub:=a
+	var knot:=rng.randi_range(3,count-2)
+	for j in range(1,count+1):
+		var t:=float(j)/count
+		var at:=a.lerp(b,t)
+		var p:=at+Vector3.DOWN*(4*t*(1-t)*sag)
+		_strand(previous,p,.027,SILK)
+		if j<count:
+			_strand(at,p,.014,SILK)
+			_strand(previous,at.lerp(p,.43),.012,SILK)
+			var length:=drop*.53 if j==knot else rng.randf_range(.04,minf(.63,drop*.52))
+			var tip:=p+Vector3.DOWN*length
+			_strand(p,tip,.016,SILK)
+			if j==knot: hub=tip
+			elif j%2: _box(tip,Vector3(.042,.074,.042),SILK)
+		previous=p
+	return hub
+
+func _fan(a:Vector3,b:Vector3,drop:float) -> Vector3:
+	var hub:=a.lerp(b,.32)+Vector3.DOWN*(drop*.24)
+	var tips:Array[Vector3]=[a,a.lerp(b,.65),b]
+	for t in [.27,.59,.84]: tips.append(b+Vector3.DOWN*(drop*t))
+	for t in [1.0,.61,.36]: tips.append(a+Vector3.DOWN*(drop*t))
+	for j in tips.size():
+		_strand(hub,tips[j],.019,SILK)
+		for r in [.29,.54,.81]:
+			var u:=hub.lerp(tips[j-1],r)
+			var v:=hub.lerp(tips[j],r)
+			var bend:=u.lerp(v,.5).lerp(hub,.1)+Vector3.DOWN*.045
+			if r>.4 and (j==6 or rng.randf()<.21):
+				_strand(u,u.lerp(bend,.36)+Vector3.DOWN*.19,.013,SILK)
+				continue
+			_strand(u,bend,.014,SILK)
+			_strand(bend,v,.014,SILK)
+	return hub
+
+func _sheet(a:Vector3,b:Vector3,drop:float) -> Vector3:
+	# Scalloped courses, with ragged lower hems and a missing panel.
+	var last:Array[Vector3]=[]
+	var hole:=rng.randi_range(2,5)
+	var hub:=a
+	for j in 8:
+		var t:=j/7.0
+		var at:=a.lerp(b,t+.045*sin(6*PI*t))
+		var row:Array[Vector3]=[at]
+		var sag:=sin(t*PI)*(.17+.09*sin(3*PI*t))
+		for k in range(1,5):
+			var drift:=(b-a)*(.069*sin(t*PI)*sin(k*.9+j))
+			var v:=at+drift+Vector3.DOWN*(drop*(k*.17+sag+rng.randf_range(-.05,.05)))
+			if k>=3 and j==hole: break
+			_strand(row.back(),v,.017,SILK)
+			if j and last.size()>k:
+				_strand(last[k],v,.017,SILK)
+				if (j+k)%2: _strand(last[k-1],v,.012,SILK)
+				elif k==4: _strand(v,v+Vector3.DOWN*(drop*.14),.014,SILK)
+			row.append(v)
+			if j==4 and k==2: hub=v
+		last=row
+	return hub
+
+func _spider(hub:Vector3,right:Vector3) -> void:
+	var front:=right.cross(Vector3.UP)
 	frame = Transform3D(Basis(right,Vector3.UP,front),hub+front*.045)
 	_box(Vector3(0,.07,0),Vector3(.154,.184,.14),Color("24181e"))
 	_box(Vector3(0,.09,.071),Vector3(.067,.08,.012),Color("ba5824"))
@@ -259,7 +328,7 @@ func _passage(plan:Dictionary,i:int) -> void:
 			_box(Vector3(.93,1.45,j*2-1),Vector3(.14,2.9,.19),OAK)
 		_box(Vector3(.91,2.82,0),Vector3(.18,.17,2.32),EDGE)
 		if rng.randf()<.5:
-			_web(Vector3(.91,0,-1),Vector3(.91,0,1))
+			_web(Vector3(.91,0,-1),Vector3(.91,0,1),2.8,1.86)
 		else:
 			_skull(Vector3(.78,0,.37),1.5)
 			_bone(Vector3(.77,0,-.08),1.38,.55)
@@ -296,7 +365,14 @@ func _passage(plan:Dictionary,i:int) -> void:
 				_crate(Vector3(1.11,0,.65),.68)
 				_crate(Vector3(1.15,0,.09),.4)
 			3:
-				_web(Vector3(1.46,0,-1.16),Vector3(1.46,0,1.16))
+				if kind==2 or edge.hash()%2==0:
+					# Spread a shallow sheet across the lintel, not the player's
+					# sightline. The gallery batch has a one-cell lateral offset.
+					placement.origin=Vector3.ZERO
+					_web(Vector3(-width,0,-.97),Vector3(width,0,-.97),2.91,.69,SHEET)
+					placement.origin.x=placement.basis.x.x if kind==2 else 0.0
+				else:
+					_web(Vector3(1.46,0,-1.16),Vector3(1.46,0,1.16),2.97,1.98)
 				_skull(Vector3(1.12,0,.44),1.4)
 	placement.origin = Vector3.ZERO
 	# Rotten shoring: one whole upright, a sheared stump and a high brace.

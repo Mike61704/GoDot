@@ -11,7 +11,6 @@ var old_emulation := Input.is_emulating_mouse_from_touch()
 var sprinting := false
 var guard_key := 0
 var modal := false
-var pause_open := false
 var drink_slot := -1
 var drink_id := 0
 var show_drink := false
@@ -19,8 +18,8 @@ var show_eat := false
 @onready var chart := world.hud.get_node_or_null("MiniMap") as Control
 const MENUS := ["inventory", "craft", "character", "grimoire", "map", "pause"]
 const LABELS := {"attack":"Mine / Hit", "use":"Use / Place", "jump":"Jump",
-	"rotate":"Rotate", "interact":"Interact", "guard":"Guard", "pickup":"Pick up", "inventory":"Bag", "craft":"Craft",
-	"character":"Hero", "grimoire":"Magic", "map":"Map", "pause":"Pause", "back":"Back", "exit":"Save & Quit"}
+	"rotate":"Rotate", "interact":"Interact", "guard":"Guard", "pickup":"Pick up", "call_horse":"Whistle", "inventory":"Bag", "craft":"Craft",
+	"character":"Hero", "grimoire":"Magic", "map":"Map", "pause":"Pause", "back":"Back"}
 
 func _ready() -> void:
 	player.touch_auto_jump = settings.get("touch/auto_jump", false)
@@ -62,19 +61,19 @@ func _sync_modal() -> void:
 	_cancel()
 	Input.emulate_mouse_from_touch = old_emulation if modal else false
 
+func pause_active() -> bool:
+	var menu := world.get_node_or_null("PauseLayer/PauseMenu")
+	return menu != null and menu.visible
+
 func back() -> void:
-	if pause_open:
-		pause_open = false
-		get_tree().paused = false
-		player.resume_capture()
+	if pause_active():
+		world.get_node("PauseLayer/PauseMenu").back()
 	elif player.inventory_open or get_tree().paused:
 		_key(KEY_ESCAPE)
 	elif not player.captured():
 		player.resume_capture()
 	else:
-		pause_open = true
-		player.release_capture()
-		get_tree().paused = true
+		world.pause_game()
 	_sync_modal()
 
 func _layout() -> void:
@@ -83,8 +82,9 @@ func _layout() -> void:
 	var unit := minf(view.x / 18, view.y / 9) * float(settings.get("touch/size", 100)) / 100
 	zones.move = Rect2(Vector2(24, view.y - unit * 2.8 - 18), Vector2.ONE * unit * 2.8)
 	zones.pickup = Rect2(Vector2(30 + unit * 1.4, zones.move.position.y - unit - 8), Vector2(unit * 1.4, unit))
-	# Leave the 464-wide hotbar plus its tap slop and a gutter between thumbs.
-	var width := minf(unit * 1.64, (view.x - 548) * .25)
+	zones.call_horse = Rect2(Vector2(zones.pickup.end.x + 6, zones.pickup.position.y), zones.pickup.size)
+	# HUDScale.hotbar_width reserves both thumb clusters, even in portrait.
+	var width := unit * 1.64
 	var rows := [["jump", "guard"], ["attack", "use"], ["interact", "rotate"]]
 	for row in rows.size():
 		for col in 2:
@@ -97,7 +97,6 @@ func _layout() -> void:
 	for i in MENUS.size():
 		zones[MENUS[i]] = Rect2(12 + step * i, 12, step - 5, unit)
 	zones.back = Rect2(view.x - 82, 8, 74, 46)
-	zones.exit = Rect2(view * .5 + Vector2(-85, 12), Vector2(170, 54))
 	canvas.queue_redraw()
 
 func _paint() -> void:
@@ -107,9 +106,7 @@ func _paint() -> void:
 	var fill := Color(Color("1a1720"), opacity)
 	var rim := Color(Color("e5bc73"), opacity)
 	if modal:
-		if pause_open:
-			canvas.draw_rect(get_viewport().get_visible_rect(), fill)
-			_draw_button("exit", fill, rim)
+		if pause_active(): return
 		_draw_button("back", fill, rim)
 		return
 	canvas.draw_circle(center, radius, fill)
@@ -126,7 +123,7 @@ func _paint() -> void:
 		canvas.draw_polyline(PackedVector2Array([point - side, point + direction * 6, point + side]), rim, 3)
 	canvas.draw_circle(center + player.touch_move * radius * .65, radius * .32, rim)
 	for action in LABELS:
-		if action not in ["back", "exit"]: _draw_button(action, fill, rim)
+		if action not in ["back"]: _draw_button(action, fill, rim)
 
 func _draw_button(action: String, fill: Color, rim: Color) -> void:
 	var rect: Rect2 = zones[action]
@@ -204,7 +201,7 @@ func _press(id: int, point: Vector2) -> void:
 			return
 	var action := "look"
 	for name_key in zones:
-		if name_key in ["back", "exit"]: continue
+		if name_key in ["back"]: continue
 		if zones[name_key].has_point(point):
 			action = name_key
 			break
@@ -219,7 +216,7 @@ func _press(id: int, point: Vector2) -> void:
 		"attack", "use": _button(action, true)
 		"pickup": Bindings.pickup()
 		"pause": back()
-		"inventory", "craft", "map", "character", "grimoire", "rotate", "interact":
+		"inventory", "craft", "map", "character", "grimoire", "rotate", "interact", "call_horse":
 			_key(Bindings.key(action))
 			_sync_modal()
 
@@ -227,14 +224,11 @@ func _input(event: InputEvent) -> void:
 	if not (event is InputEventScreenTouch or event is InputEventScreenDrag): return
 	_sync_modal()
 	if modal:
+		if pause_active(): return
 		if event is InputEventScreenTouch and event.pressed and not event.canceled:
 			if zones.back.has_point(event.position):
 				get_viewport().set_input_as_handled()
 				back()
-			elif pause_open and zones.exit.has_point(event.position):
-				get_viewport().set_input_as_handled()
-				get_tree().paused = false
-				world.return_to_menu()
 		return
 	var id: int = event.index
 	if event is InputEventScreenTouch:

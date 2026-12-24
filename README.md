@@ -42,7 +42,11 @@ For the new roads, choose **a seed you haven't played** or travel beyond previou
 
 ## Controls
 
-Change keyboard shortcuts under **Settings → Key bindings & Magic**. These are the defaults:
+Press **Esc**, **Start** on a controller, or **Pause** on touch. The world stops. Choose **Settings** to change **Key bindings & Magic** or **HUD** without leaving your save. Esc backs out of a panel first; from the pause menu, Esc or **Resume** returns to play. Use **Save & Return to Title** to leave.
+
+HUD sizes are saved for this device. Choose **Auto** or **75–200%** separately for compass and clock, player stats, minimap and hotbar. Sizes fit available space. Use **Reset all to Auto** for screen-based sizing. These settings are separate from 3D rendering resolution.
+
+Default controls:
 
 | Action | Keyboard & mouse | Gamepad |
 | --- | --- | --- |

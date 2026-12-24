@@ -38,6 +38,11 @@ func actor_in_front(world, cam: Camera3D, reach: float) -> bool:
 	var hit: Dictionary = world._dismantle.aim(live.decor, cam, reach)
 	return hit.is_empty() or live.strike(cam, hit.get("dist", reach), false, true)
 
+func aim(world, cam: Camera3D, id: int, ray: Dictionary) -> Dictionary:
+	if id == 525 and world._living:
+		return preload("res://scripts/candle_mount.gd").aim(world, cam, ray)
+	return RoofEdge.aim(world, cam, id, ray)
+
 func update(world, cam: Camera3D, ray: Dictionary) -> void:
 	var live = world._living
 	if not world._inventory or not cam or not world.player.captured() or world.player.inventory_open or (live and live.guarding) or world._lmb_held:
@@ -49,7 +54,7 @@ func update(world, cam: Camera3D, ray: Dictionary) -> void:
 	var torch := Items.place_entity(id) == "torch"
 	if furnishing and id in live.decor.FLOATS:
 		ray = world.raycast_voxel(cam.global_position, look, world.REACH, true, true, true)
-	ray = RoofEdge.aim(world, cam, id, ray)
+	ray = aim(world, cam, id, ray)
 	if ray.is_empty() or not (furnishing or torch or (id > 0 and id < Blocks.COUNT)):
 		clear(world)
 		return
@@ -85,7 +90,11 @@ func update(world, cam: Camera3D, ray: Dictionary) -> void:
 		else:
 			_show_mesh(world, cube, Transform3D(Basis.IDENTITY, Vector3(cell) + Vector3.ONE * .5), valid)
 	prompt = "RMB Place" if valid else "Blocked"
-	if ray.has("roof_edge"):
+	if ray.has("tabletop"):
+		prompt += "   Tabletop"
+	elif id == 525 and ray.normal.y == 0:
+		prompt += "   Wall sconce"
+	elif ray.has("roof_edge"):
 		prompt += "   Roof overhang"
 	elif furnishing and live.decor.eave_snapped():
 		prompt += "   Wall snap"

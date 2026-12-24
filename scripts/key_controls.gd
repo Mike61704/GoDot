@@ -8,7 +8,7 @@ const GROUPS := {
 	"Magic": ["summon", "grimoire", "heal", "ward", "blade", "bow", "armor", "trap", "fire", "frost"],
 	"Movement": ["move_forward", "move_back", "move_left", "move_right", "jump", "sprint",
 		"dive", "pointer", "debug"],
-	"Use & ride": [],
+	"Use & ride": ["call_horse"],
 }
 const GOLD := Color("ffcf76")
 const LIGHT := Color("c3daea")
@@ -113,15 +113,15 @@ func refresh(pending: String) -> void:
 	_ride.text = "%s  /  X  /  Interact     Ride, talk, trade, open chests or wolf pack." % buttons.interact.text
 	match _section:
 		"Actions":
-			_summary.text = "Magic     %s   Conjure spirit       %s   Grimoire\nUse & ride     Horse tack, feeding and wolf armor" % [buttons.summon.text, buttons.grimoire.text]
+			_summary.text = "Magic     %s   Conjure spirit       %s   Grimoire\nUse & ride     %s   Call Horse       Tack, feeding and wolf armor" % [buttons.summon.text, buttons.grimoire.text, buttons.call_horse.text]
 		"Magic":
 			_summary.text = "D-pad Down     Tap to conjure a spirit. Hold to open the Grimoire.\nTouch     Tap Magic to open the Grimoire."
 		"Movement":
-			_summary.text = "Arrows   Move      Home / End   Turn      PgUp / PgDn   Look up / down\nEsc   Close panel / release mouse / save and exit      X   Dig probe"
+			_summary.text = "Arrows   Move      Home / End   Turn      PgUp / PgDn   Look up / down\nEsc   Close panel / pause / resume      X   Dig probe"
 		"Use & ride":
 			_summary.text = "RMB = right mouse button     LT = left trigger     X = gamepad button\n%s → Companions     Follow, Stay or Guard. No bone needed." % buttons.character.text
-	if _section == "Use & ride":
-		hint.text = "Change the ride key under Actions → Interact / ride."
+	if _section == "Use & ride" and pending.is_empty():
+		hint.text = "Whistle: View+Y or touch Whistle. Ride key: Actions → Interact / ride."
 	elif not pending.is_empty():
 		hint.text = "Press a key or tap the row again to cancel." if _touch else "Press a key for %s. Esc cancels." % Bindings.ACTIONS[pending][0]
 	else:

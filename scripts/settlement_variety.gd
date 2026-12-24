@@ -38,9 +38,9 @@ static func hamlet(site, roll:int) -> void:
 			if kind==2: id = B.GRASS if absi(x)>0 else B.GRAVEL
 			site.put(yard.x+x,0,yard.y+z,id)
 
-static func croft(site,c:Vector2i,wide:int,wall:int,crossed:bool,hip:bool,chimney:bool,height:=3):
+static func croft(site,c:Vector2i,wide:int,wall:int,crossed:bool,hip:bool,chimney:bool,height:=3,road:=0,tile:=B.THATCH,offset:=-1):
 	var front := -signi(c.y)
-	for z in range(2,absi(c.y)-2): site.put(c.x,0,-z*front,B.GRAVEL)
+	for z in range(road-2*front,c.y+2*front,-front): site.put(c.x,0,z,B.GRAVEL)
 	for x in range(-wide,wide+1):
 		for z in range(-2,3):
 			site.put(c.x+x,0,c.y+z,B.PLANKS)
@@ -52,9 +52,9 @@ static func croft(site,c:Vector2i,wide:int,wall:int,crossed:bool,hip:bool,chimne
 				elif y==1: id = B.COBBLESTONE
 				elif z==0 or (wide==3 and absi(x)==2): id = B.GLASS
 				site.put(c.x+x,y,c.y+z,id)
-	roof(site,c,wide,2,height,B.THATCH,crossed,hip)
+	roof(site,c,wide,2,height,tile,crossed,hip)
 	if chimney:
-		for y in range(1,height+6): site.put(c.x-1,y,c.y-2*front,B.BRICK)
+		for y in range(1,height+6): site.put(c.x+offset,y,c.y-2*front,B.BRICK)
 
 # Ridged, cross-gabled or hipped roofs. Fill both ends right up to the
 # pitch, including the corner beneath each overhanging course.

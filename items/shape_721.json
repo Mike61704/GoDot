@@ -1,0 +1,10 @@
+{
+  "category": "architecture",
+  "icon": "res://items/shape_721.png",
+  "id": 721,
+  "name": "Slate Eaves",
+  "props": {
+    "display_mesh": true
+  },
+  "stack": 64
+}

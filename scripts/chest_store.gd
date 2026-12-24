@@ -75,7 +75,7 @@ static func insert(target:Array,limit:int,moving:Dictionary)->void:
 				moving.clear()
 				return
 
-static func transfer(live,key:String,from_chest:bool,index:int,to_chest:bool,dest:int,expected:Dictionary={})->bool:
+static func _accessible(live,key:String,expected_id:=0)->bool:
 	var inv:PlayerInventory=live.world._inventory
 	if inv.is_creative(): return false
 	if key==WOLF:
@@ -83,8 +83,28 @@ static func transfer(live,key:String,from_chest:bool,index:int,to_chest:bool,des
 	else:
 		var data:Array=live.decor.records.get(key,[])
 		if data.is_empty() or int(data[0]) not in IDS: return false
+		if expected_id and int(data[0])!=expected_id: return false
 		# Recheck the same four-block reach and line of sight as opening the chest.
 		if live.decor is Node and live.decor.target(live.world.player.get_node_or_null('Camera3D'))!=key: return false
+	return true
+
+static func sort_by_type(live,key:String,expected_id:int,container:bool)->bool:
+	if not _accessible(live,key,expected_id): return false
+	var inv:PlayerInventory=live.world._inventory
+	var chest:=slots(live,key)
+	if not valid(inv,key,chest): return false
+	const Sort = preload("res://scripts/inventory_sort.gd")
+	if container:
+		if not Sort.arrange(chest,0,CAPACITY): return false
+		if chest==slots(live,key): return true
+		store(inv,key,chest)
+	elif not Sort.bag(inv,false): return false
+	live.save()
+	return true
+
+static func transfer(live,key:String,from_chest:bool,index:int,to_chest:bool,dest:int,expected:Dictionary={})->bool:
+	if not _accessible(live,key): return false
+	var inv:PlayerInventory=live.world._inventory
 	var bag:=inv.snapshot_slots()
 	var chest:=slots(live,key)
 	if not valid(inv,key,chest): return false

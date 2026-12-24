@@ -74,7 +74,7 @@ func _sidestep(live,start:Vector3,target:Vector3) -> Vector3:
 
 # LivingWorld.detour fits pedestrians but will route a horse's head into
 # the inside corner. Search a bounded local patch with turning room instead.
-func _route(live,q:Vector3,p:Vector3) -> Array:
+func _route(live,q:Vector3,p:Vector3,stop:float) -> Array:
 	var start:=q.floor()+Vector3(.5,0,.5)
 	var parent:={start:start}
 	var queue:=[start]
@@ -83,7 +83,7 @@ func _route(live,q:Vector3,p:Vector3) -> Array:
 		if i>=queue.size(): break
 		var here:Vector3=queue[i]
 		if here.distance_squared_to(p)<best.distance_squared_to(p): best=here
-		if best.distance_to(p)<=STOP or best.distance_to(start)>5: break
+		if best.distance_to(p)<=stop or best.distance_to(start)>5: break
 		for dir in [Vector3.LEFT,Vector3.RIGHT,Vector3.FORWARD,Vector3.BACK]:
 			var next:Vector3=here+dir
 			next.y=live.floor_at(floori(next.x),roundi(next.y),floori(next.z),true)
@@ -96,12 +96,13 @@ func _route(live,q:Vector3,p:Vector3) -> Array:
 		best=parent[best]
 	return result
 
-func advance(live,a:Dictionary,p:Vector3,dt:float) -> void:
+func advance(live,a:Dictionary,p:Vector3,dt:float,called:=false) -> void:
 	var horse:Node3D=a.node
 	var start:=horse.position
 	var goal:=Vector3(p.x,start.y,p.z)
 	var gap:=goal.distance_to(start)
-	moving=gap>(STOP+.01 if moving else START)
+	var stop:=2.85 if called else STOP
+	moving=gap>(stop+.01 if called or moving else START)
 	if not moving or p.distance_to(destination)>10: path.clear()
 	while not path.is_empty() and start.distance_to(path[0])<.09: path.pop_front()
 	var target:Vector3=goal if path.is_empty() else path.front()
@@ -119,8 +120,8 @@ func advance(live,a:Dictionary,p:Vector3,dt:float) -> void:
 			if toward.dot(other-start)>0 and absf(side.dot(other-start))<2.2:
 				if side.dot(other-start)>0: side=-side
 				target=start+side+toward*.45
-	var speed:=minf(11,2.6+(gap-STOP)*1.4)
-	var travel:=minf(gap-STOP,move_toward(motion.velocity.length(),speed,dt*22)*dt) if moving else 0.0
+	var speed:=minf(11,2.6+(gap-stop)*1.4)
+	var travel:=minf(gap-stop,move_toward(motion.velocity.length(),speed,dt*22)*dt) if moving else 0.0
 	var recovering:=moving and not _can_turn(live,start)
 	if recovering:
 		target=_sidestep(live,start,target)
@@ -138,7 +139,7 @@ func advance(live,a:Dictionary,p:Vector3,dt:float) -> void:
 			if live.clock>=replan:
 				replan=live.clock+.55
 				destination=p
-				path=_route(live,horse.position,p)
+				path=_route(live,horse.position,p,stop)
 			break
 		var blocked:=false
 		for other in nearby:

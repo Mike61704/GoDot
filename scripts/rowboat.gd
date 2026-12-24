@@ -1,6 +1,7 @@
 extends RefCounted
 
 const ITEM := 643
+const LAUNCH_REACH := 5.0
 const B := Blocks.Id
 const Sound = preload('res://scripts/play_audio.gd')
 const SEAT := Vector3(0,.43,.68)
@@ -98,6 +99,18 @@ func _recover():
 		live.say('Rowboat packed')
 	live.save()
 
+# Test both rectangles' axes. A moored boat can lie parallel to a pier
+# closer than half its length; only its beam counts on that side.
+func overlaps_deck(box:AABB) -> bool:
+	var rot:=Basis(Vector3.UP,heading)
+	var center:=hull.global_position+Vector3.UP*.66
+	var offset:=center-box.get_center()
+	if absf(offset.y)>=box.size.y*.5+.85: return false
+	for axis:Vector3 in [Vector3.RIGHT,Vector3.BACK,rot.x,rot.z]:
+		var radius:=BEAM*absf(axis.dot(rot.x))+LENGTH*absf(axis.dot(rot.z))
+		if absf(axis.dot(offset))>=radius+axis.abs().dot(box.size)*.5: return false
+	return true
+
 func _landing() -> Vector3:
 	var pos := hull.global_position
 	var y := roundi(pos.y)
@@ -111,7 +124,11 @@ func _landing() -> Vector3:
 			if Blocks.is_solid(live.world.get_block_world(x,y,z)): at.y+=1
 			var h := roundi(at.y)
 			var floor_id:int = live.world.get_block_world(x,h-1,z)
-			if floor_id<0 or not Blocks.is_solid(floor_id): continue
+			if floor_id<0: continue
+			if not Blocks.is_solid(floor_id):
+				if not 'ports' in live: continue
+				at.y=live.ports.deck(at)
+				if not at.is_finite(): continue
 			if live.world.get_block_world(x,h,z)!=B.AIR or live.world.get_block_world(x,h+1,z)!=B.AIR: continue
 			at.y += .87
 			if not _free(at,Basis.IDENTITY,Vector3(.62,1.7,.62)): continue
@@ -140,7 +157,9 @@ func drive(player,delta:float) -> bool:
 		player.view_yaw += turn
 	player.rotation.y = player.view_yaw
 	player.camera().rotation.x = player.view_pitch
-	speed = move_toward(speed,clampf(-move.y,-.6,1)*5.6,dt*7.5)
+	var fast:bool = live.can_sprint(move.y<-.05 and Input.is_action_pressed('sprint'),dt)
+	var pace := 1.5 if fast else 1.0
+	speed = move_toward(speed,clampf(-move.y,-.6,1)*5.6*pace,dt*7.5)
 	var steps := maxi(1,ceili(absf(speed)*dt/.15))
 	var stride := Vector3.FORWARD.rotated(Vector3.UP,heading)*speed*dt/steps
 	if not stride.is_zero_approx():
@@ -154,14 +173,14 @@ func drive(player,delta:float) -> bool:
 		hull.rotation.y = heading
 		_record()
 	var power := clampf(-move.y,-1,1) if speed!=0 else 0.0
-	if hull.stroke(dt,power,move.x if turn!=0 else 0.0):
+	if hull.stroke(dt*pace,power,move.x if turn!=0 else 0.0):
 		Sound.emit(live.field,'trail.oar',pos,.32)
 	live.field.last_pos = Vector3.INF # no walking sounds while seated
 	player.global_position = pos+SEAT.rotated(Vector3.UP,heading)
 	player.velocity = Vector3.ZERO
 	return true
 
-func hint(owner,_p:Vector3,use:bool) -> String:
+func hint(owner,_p:Vector3,use:bool,gear := false) -> String:
 	if live == null: tick(owner,_p)
 	var player = live.world.player
 	var inv = live.world._inventory
@@ -177,7 +196,8 @@ func hint(owner,_p:Vector3,use:bool) -> String:
 				_leave(player)
 				_recover()
 			else: live.say('Row closer to a clear bank')
-		return key+'   Land & pack boat at shore'
+		var sprint := 'Stick rim' if player.touch_mode else OS.get_keycode_string(Bindings.key('sprint'))
+		return key+'   Land & pack boat at shore • '+sprint+'   Row faster'
 	if hull:
 		var pos := hull.global_position
 		if player.global_position.distance_to(pos)>3.6 or not _reach(player.camera().global_position,pos):
@@ -190,17 +210,31 @@ func hint(owner,_p:Vector3,use:bool) -> String:
 	if inv.selected_id()!=ITEM: return ''
 	var camera:Camera3D = player.camera()
 	var eye := camera.global_position
-	var ray := WorldRoot.raycast_voxel(eye,-camera.global_basis.z,5.0,false,true,true)
+	var ray := WorldRoot.raycast_voxel(eye,-camera.global_basis.z,LAUNCH_REACH,false,true,true)
 	if ray.get('normal')!=Vector3i.UP: return 'Aim at open water'
 	var cell:Vector3i = ray.block
 	var pos := Vector3(cell)+Vector3(.5,1,.5)
 	if live.world.get_block_world(cell.x,cell.y,cell.z)!=B.WATER: return 'Aim at open water'
-	if not _clear(pos,player.view_yaw) or not _reach(eye,pos): return 'Rowboat needs clear water'
+	pos = _launch_position(eye,pos,player.view_yaw)
+	if not pos.is_finite(): return 'Aim farther out • Leave room for the whole rowboat'
 	if use and inv.consume_place(ITEM):
 		_spawn(pos,player.view_yaw,not inv.is_creative())
 		_board(player,true)
 		Sound.emit(live.field,'water.splash',pos)
+	if gear: key = 'Use' if player.touch_mode else 'RMB'
 	return key+'   Launch & board rowboat'
+
+# On the first water tile the stern overlaps the bank. Slide the center
+# forward in quarter-block steps, never past the targeted stretch of water.
+# Only launch gets this assist; rowing and saved seats still use exact bounds.
+func _launch_position(eye:Vector3,aim:Vector3,yaw:float) -> Vector3:
+	var forward := Vector3.FORWARD.rotated(Vector3.UP,yaw)
+	for step in 8:
+		var at := aim + forward*(step*.25)
+		if at.distance_to(eye) > LAUNCH_REACH: break
+		if _clear(at,yaw):
+			return at if _reach(eye,at) else Vector3.INF
+	return Vector3.INF
 
 func _reach(eye:Vector3,pos:Vector3) -> bool:
 	var target := pos+Vector3.UP*.62

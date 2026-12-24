@@ -103,11 +103,11 @@ func _dress(run:Array,mine:Dictionary,data:PackedByteArray,cube:BoxMesh) -> void
 				var at := Vector3(q-side)+Vector3(.5,0,.5)
 				preload("res://scripts/vault_candles.gd")._place(root,j,at,false,atan2(-side.x,-side.z))
 			if j in [0,5] and s==1:
-				batch._web(pos+Vector3(.48,0,.49),pos+Vector3(1.48,0,-.47))
+				batch._web(pos+Vector3(.48,0,.49),pos+Vector3(1.48,0,-.47),2.99,1.9)
 			if j%5==3 and s==1: batch._rubble(edge)
 			if broken and s<0: batch._timbers(edge)
 			if j%10==2 and s<0 and Plan.frame(mine,run,j-1):
-				batch._web(edge-Vector3.BACK*.55+Vector3.RIGHT*.47,edge+Vector3.BACK*1.5-Vector3.RIGHT*.38)
+				batch._web(edge-Vector3.BACK*.55+Vector3.RIGHT*.47,edge+Vector3.BACK*1.5-Vector3.RIGHT*.38,2.99,2.13)
 	if not batch.transforms.is_empty():
 		batch._mount(root,cube,"Drift",Vector3(run[0]),atan2(axis.x,axis.z))
 

@@ -7,6 +7,7 @@ const BREEDS={
 	'coyote':{hp=12,speed=5.0,reach=1.23,power=2,radius=8,wind=.34,rest=1.45},
 	'bear':{hp=40,speed=3.4,reach=1.7,power=5,radius=7,wind=.62,rest=2.1},
 	'alligator':{hp=27,speed=2.8,reach=1.65,power=4,radius=6,wind=.46,rest=1.85}}
+const Difficulty=preload('res://scripts/difficulty.gd')
 const PLAYER='@player'
 const WATCH=['guard','knight','hunter']
 const Ground=preload('res://scripts/spawn_ground.gd')
@@ -120,7 +121,11 @@ func _update(live,a:Dictionary,p:Vector3,dt:float):
 	var scouting:bool=previous=='' and now>=a.get('look',0) and here.distance_to(a.home)<6
 	# Keep NPC fights committed. Reconsider the party during pursuit, even
 	# mid-windup, but never let a new target inherit another target's bite.
-	if scouting or previous==PLAYER or previous.begins_with('@ally'):
+	if Difficulty.current()==Difficulty.PEACEFUL:
+		# Keep tameable wolves and wild herds, but abandon even a pending bite.
+		a.quarry=''
+		a.erase('bite')
+	elif scouting or previous==PLAYER or previous.begins_with('@ally'):
 		if not live.world._inventory.is_creative():
 			ally=live.aggro.pick_filtered(live,a,p,stats.radius,func(q:Vector3):
 				return q.distance_to(a.home)<=15 and _visible(live,a,q))

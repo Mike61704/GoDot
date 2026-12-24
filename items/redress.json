@@ -1,0 +1,14 @@
+{
+  "id": 666,
+  "name": "Redress",
+  "category": "weapon",
+  "stack": 1,
+  "icon": "res://assets/icons/redress.res",
+  "props": {
+    "royal": true,
+    "weapon": {"damage": 16, "type": "sword"},
+    "grip_units": [0, 7, 0],
+    "held_height": 0.5,
+    "held_yaw": -24
+  }
+}

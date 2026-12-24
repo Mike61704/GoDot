@@ -95,12 +95,14 @@ func spawn(live,v:Dictionary,p:Vector3):
 		else:
 			var guard:Vector3=v.base+Vector3(edge[1])
 			if live.clear_body(guard,.32): live.add_actor(prefix+'warden','enemy','dark_knight' if i==2 else 'giant_spider',guard,data.tier+1)
+			live.Orders.drill(live,prefix+'warden',data.tier)
 	for i in data.spawns.size():
 		var guard_key:String=v.key+'guard'+str(i)
 		if resting and live.state.has('dead/'+guard_key): continue
 		var pos:Vector3=v.base+Vector3(data.spawns[i])
 		if pos.distance_to(p)>45 or not live.clear_body(pos,.3): continue
 		live.add_actor(guard_key,'enemy',GUARDS[(i+data.style)%GUARDS.size()],pos,data.tier+int(pos.distance_to(boss)<27))
+		live.Orders.drill(live,guard_key,data.tier)
 
 func gate(parent:Node3D,pos:Vector3)->StaticBody3D:
 	var body:=StaticBody3D.new()

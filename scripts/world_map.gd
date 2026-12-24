@@ -8,7 +8,9 @@ var title: Label
 var subtitle: Label
 var surface_key := Control.new()
 var vault_key := Control.new()
+var hollow_key := Control.new()
 var close_button: Button
+var journal_button: Button
 var world_button: Button
 var card := Control.new()
 var chart := preload("res://scripts/world_map_chart.gd").new()
@@ -38,10 +40,12 @@ func _ready() -> void:
 	PanelTheme.frame(card)
 	title = _label("WORLD MAP",24,18,24,PanelTheme.GOLD)
 	subtitle = _label("",202,22,17,PanelTheme.SOFT)
-	world_button = _button("World",chart.overview,385,131,"WorldButton")
-	_button("−",chart.zoom_by.bind(.8),524,66,"ZoomOut")
-	_button("+",chart.zoom_by.bind(1.25),598,66,"ZoomIn")
-	_button("Recenter",chart.recenter,672,164,"CenterButton")
+	world_button = _button("World",chart.overview,385,95,"WorldButton")
+	_button("−",chart.zoom_by.bind(.8),488,54,"ZoomOut")
+	_button("+",chart.zoom_by.bind(1.25),550,54,"ZoomIn")
+	_button("Recenter",chart.recenter,612,111,"CenterButton")
+	journal_button = _button("Journal",close.bind(true),731,105,"JournalButton")
+	journal_button.focus_mode = Control.FOCUS_ALL
 	close_button = _button("Close",close,844,197,"CloseButton")
 	chart.name = "Chart"
 	chart.position = Vector2(19,70)
@@ -53,6 +57,9 @@ func _ready() -> void:
 	card.add_child(vault_key)
 	_label("Drag or arrows   Pan       Wheel or + / −   Zoom",26,586,17,PanelTheme.SOFT,vault_key)
 	_legend(vault_key,["Player","Stairs","Seal","Gate"],[Color.WHITE,chart.dungeon.EXIT,chart.dungeon.SEAL,chart.dungeon.GATE])
+	card.add_child(hollow_key)
+	_label("Dotted trail   •   Drag to pan, + / − to zoom",26,586,17,PanelTheme.SOFT,hollow_key)
+	_legend(hollow_key,["Player","Bell","Goal","Fracture"],[Color.WHITE,chart.dungeon.EXIT,chart.dungeon.SEAL,chart.dungeon.GATE])
 	_pin_controls()
 	get_viewport().size_changed.connect(_fit)
 
@@ -102,18 +109,27 @@ func open(host: WorldRoot) -> void:
 		title.text = "CLEARED"
 	subtitle.text = "Rooms found: %d" % chart.dungeon.rooms.size() if underground else "Wayfarer’s atlas"
 	world_button.visible = not underground
-	vault_key.visible = underground
+	hollow_key.visible = chart.dungeon.hollow
+	vault_key.visible = underground and not chart.dungeon.hollow
+	if chart.dungeon.hollow:
+		title.text = 'HOLLOW MAP'
+		subtitle.text = 'Bell passage • Y %d'%floori(world.player.position.y)
 	var pad := get_node_or_null("/root/GraphicsBoot/PadInput")
 	hint.text = "Drag to pan   •   Tap a spot or marker" if world.player.touch_mode else "Drag to pan   •   Click to pin or select"
 	if pad and pad.show_buttons: hint.text = "LS pointer    A select / drag    RS zoom"
 	_reset()
 	show()
 
-func close() -> void:
+func close(to_journal := false) -> void:
 	hide()
 	_reset()
 	chart.clear()
+	# open_character checks the pause flag. Swap synchronously, without
+	# resuming player capture or running a tick between the two modals.
 	get_tree().paused = false
+	if to_journal:
+		world.hud._to_character(true)
+		return
 	world.player.inventory_open = false
 	world.player.resume_capture()
 
@@ -162,6 +178,7 @@ func _refresh() -> void:
 	delete_button.visible = false
 	next_button.visible = not draft and not chart.markers.is_empty()
 	next_button.text = "Next mark" if active else "Markers  %d" % chart.markers.size()
+	if not active and chart.tracked.begins_with("writ/") and chart.markers.has(chart.tracked): next_button.text = "Find writ"
 	if draft:
 		status.text = "New pin    X %d   Z %d" % [floori(chart.draft.x),floori(chart.draft.y)]
 	elif active:
@@ -172,6 +189,8 @@ func _refresh() -> void:
 		delete_button.visible = mark.kind == "pin"
 		delete_button.text = "Delete"
 		status.text = "%s   •   %d blocks" % [mark.label,roundi(chart.player.distance_to(mark.pos))]
+		if mark.kind == "writ" and mark.has("height"):
+			status.text = "%s   •   X %d  Y %d  Z %d   •   %d m" % [mark.label.get_slice(" · ",0),floori(mark.pos.x),mark.height,floori(mark.pos.y),roundi(chart.player.distance_to(mark.pos))]
 	chart.queue_redraw()
 
 func _select(point: Vector2) -> void:
@@ -197,6 +216,12 @@ func _next() -> void:
 	var index := ids.find(chart.selected) + 1
 	chart.selected = chart.tracked if chart.selected == "" and chart.markers.has(chart.tracked) else ids[index % ids.size()]
 	_focus()
+	if chart.selected.begins_with("writ/") and not chart.dungeon.inside:
+		# First show the journey. Locate still zooms in on the destination.
+		var span := (chart.center-chart.player).abs().max(Vector2.ONE)
+		var fit := (chart.size-Vector2(274,128))/span
+		chart.zoom = minf(chart.zoom,minf(fit.x,fit.y))
+		chart.center = chart.center.lerp(chart.player,.5)
 	Audio.emit(self,"ui.select")
 
 func _place() -> void:
@@ -249,11 +274,13 @@ func _input(e: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 		return
 	if pin_name.has_focus(): return
+	if e.keycode != Bindings.key("map") and e.is_action("ui_accept") and journal_button.has_focus(): return
 	get_viewport().set_input_as_handled()
 	if not e.pressed: return
 	if e.keycode in [KEY_ESCAPE,Bindings.key("map")]:
 		if not e.echo: close()
 		return
+	if e.is_action_pressed("ui_focus_next"): journal_button.grab_focus()
 	match e.keycode:
 		KEY_HOME: chart.recenter()
 		KEY_EQUAL, KEY_PLUS, KEY_KP_ADD: chart.zoom_by(1.25)

@@ -1,15 +1,14 @@
 extends SceneTree
 ## M4 gate (task t_9d2d568c): drive the REAL game loop headless — named
 ## input actions, injected raw mouse events, HUD snapshot, quit-save.
-## Run twice in fresh processes (marker: cache/m4_play_seed/.run1):
-##   run 1: seed 4242 (M3b's proven dead-flat z=99 corridor straddling the
-##          region (0,0)/(1,0) border), internal-drive player (NOT
+## Run twice in fresh processes (disposable user://cache/m4_play_seed/.run1):
+##   run 1: seed 4242 (flat grass near the east region boundary), internal-drive player (NOT
 ##          external_drive — this tests the shipped input path):
 ##          capture-mode assert, mouse-look yaw/pitch deltas from an
 ##          InputEventMouseMotion push, LMB break through world_root's
 ##          raycast edit, WASD moves along the LOOKED direction via
 ##          Input.action_press, F3 debug toggle through the input pipeline,
-##          ESC capture RELEASE then ESC-to-menu save-return (M6 two-step),
+##          Esc pauses, then Save & Return to Title saves,
 ##          hud_state() numbers,
 ##          the ESC-to-menu flush writes r_0_0.gdr under seed_4242/ (M6:
 ##          after the flush the game returns to the main menu, no quit).
@@ -17,8 +16,7 @@ extends SceneTree
 ##          marker records the dig.
 ##   run 2: region (0,0) must load from DISK with run 1's dug cell AIR
 ##          (PLAY_RELOAD_OK — quit-save round trip), then the same battery
-##          digs the NEXT cell (256,31,99) — lands in region (1,0), also
-##          exercising the cross-region border rebuild path.
+##          digs the next cell beyond the saved hole.
 ## Quit-save note (M6 re-pin, task t_ee253a23): the disk file now comes from
 ## the ESC-to-menu flush_dirty() - the EXACT same call the WM_CLOSE/PREDELETE
 ## quit paths fire - so the quit-to-save promise stays proven through the same
@@ -27,10 +25,10 @@ extends SceneTree
 const L := preload("res://scripts/world_root.gd")
 
 const SEED := 4242
-const SPAWN := Vector3(254.5, 23.45, 99.5)    # M3b stream_test corridor (M13e: top y=21, was 31)
+const SPAWN := Vector3(248.5, 106.85, 100.5)    # Seed 4242: clear grass at y=105 facing +X.
 const YAW0 := -PI / 2.0                        # face down +X corridor
-const SAVE_DIR := "res://cache/m4_play_seed"
-const MARKER := "res://cache/m4_play_seed/.run1"
+const SAVE_DIR := "user://cache/m4_play_seed"
+const MARKER := SAVE_DIR + "/.run1"
 const MAX_TICKS := 3000
 const SETTLE_MAX := 1500
 const REL := Vector2(-40, 360)                 # mouse: +0.1 yaw, -0.9 pitch
@@ -96,6 +94,7 @@ func _initialize() -> void:
 	# _ready is DEFERRED to frame 1 in --script mode (M2/M3b lesson): the
 	# driver gates on wr.player != null in its OWN first physics tick.
 	driver = RunDriver.new()
+	driver.process_mode = Node.PROCESS_MODE_ALWAYS
 	driver.wr = wr
 	driver.host = self
 	root.add_child(driver)
@@ -116,7 +115,7 @@ class RunDriver extends Node:
 	var tick := 0
 	var phase := 0      # 0 settle, 1 look-inject, 2 look-verify, 3 dig-push,
 						# 4 dig-verify, 5 walk, 6 walk-verify, 7 f3-push,
-						# 8 f3-verify+esc1, 9 esc2->menu-wait (M6), 10 report
+						# 8 f3-verify+esc1, 9 save->menu-wait, 10 report
 	var extra := 0
 	var yaw0 := 0.0
 	var pitch0 := 0.0
@@ -290,21 +289,20 @@ class RunDriver extends Node:
 					host._fail("ESC press did not clear capture intent")
 					return
 				esc_seen += 1
-				_push_key(KEY_ESCAPE)
+				var exit_button := wr.find_child("SaveTitleButton",true,false) as Button
+				if not get_tree().paused or not exit_button or not exit_button.is_visible_in_tree():
+					host._fail("missing pause menu or explicit save")
+					return
+				exit_button.pressed.emit()
+				extra = 0
 				phase = 9
 			9:
-				# M6 two-step (t_ee253a23): the second ESC press - intent already
-				# released in phase 8 - SAVE-FLUSHES and scene-switches to the
-				# main menu (WorldRoot.return_to_menu -> _do_menu_return on the
-				# next WorldRoot tick, change_scene_to_file deferred one idle
-				# frame). In THIS --script tree the old WorldRoot stays mounted
-				# (it was never current_scene), which is exactly what lets the
-				# report below keep reading wr/hud after the return.
+				# Wait for the deferred flush and menu scene change.
 				extra += 1
 				var cs = get_tree().current_scene
-				if cs == null or String(cs.name) != "Menu":
-					if extra >= 12:
-						host._fail("second ESC never landed on the menu (current_scene=%s pending=%s)" % [
+				if not cs is GameMenu:
+					if extra >= 120:
+						host._fail("Save & Return never landed on the menu (current_scene=%s pending=%s)" % [
 							str(cs), str(wr.menu_return_pending)])
 					return
 				if wr.player.captured():
@@ -393,7 +391,7 @@ class RunDriver extends Node:
 			return
 		# M6: the gate ENDS on the menu, so capture intent is RELEASED here
 		# (was ARMED when the report ran pre-M6 - this is the honest touch:
-		# the ESC two-step replaces the old recapture leg, see re-pin note).
+		# the player chose Save & Return rather than Resume).
 		if bool(hs["mouse_captured"]) or int(hs["regions_loaded"]) < 4 \
 				or int(hs["cols"]) <= 0 or not bool(hs["crosshair"]):
 			host._fail("hud snapshot fields wrong: " + str(hs))

@@ -102,6 +102,9 @@ func run() -> void:
 	print("WORKSHOP_UI_OK")
 	var missing := []
 	for id in Items.catalog_ids():
+		if Items.royal(id):
+			assert(not rows.has(id))
+			continue
 		if not rows.has(id): missing.append(id)
 	if missing:
 		print("WORKSHOP_MISSING ", missing)

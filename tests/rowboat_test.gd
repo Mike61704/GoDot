@@ -76,6 +76,41 @@ func run():
 	boat.tick(live,player.position)
 	press_use()
 	check(not boat.mounted and inv.has(643),'Sky must not consume')
+	# The crosshair is on the first wet block; a centered stern would hit land.
+	var bank_start:Vector3 = player.position
+	var camera:Camera3D = player.camera()
+	player.view_pitch = -1.0
+	camera.rotation.x = player.view_pitch
+	var ray := WorldRoot.raycast_voxel(camera.global_position,-camera.global_basis.z,5,false,true,true)
+	check(ray.get('block')==Vector3i(20,9,29),'Aim at shore water: '+str(ray))
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_RIGHT
+	click.pressed = true
+	# A beam in front of the bow must defeat the whole snap, not be skipped.
+	var obstacle := 10+(20<<8)+(28<<16)
+	WorldRoot.worlds_ref[Vector2i.ZERO].blocks[obstacle] = Blocks.Id.STONE
+	river._unhandled_input(click)
+	check(not boat.hull and inv.has(643) and not river._rmb_held,'Blocked Use must not place or spend')
+	WorldRoot.worlds_ref[Vector2i.ZERO].blocks[obstacle] = Blocks.Id.AIR
+	var preview:String = live.gear_action(player.position,false)
+	check('Launch' in preview and inv.has(643),'Shore Use prompt: '+preview+' / '+boat.hint(live,player.position,false))
+	check('Launch' in boat.hint(live,player.position,false),'Interact agrees with Use at the bank')
+	river._unhandled_input(click)
+	check(boat.mounted and not inv.has(643) and not river._rmb_held,'Right-click must launch and debit once')
+	if failed:
+		finish()
+		return
+	check(boat.hull.position.z < 28.45 and boat.hull.position.z >= 28 and boat._clear(boat.hull.position,0),'Stern clear, near the aimed block')
+	press_use()
+	check(not boat.mounted and inv.count_of(643)==1,'Repack on the same bank')
+	player.position = bank_start
+	player.view_pitch = -1.0
+	camera.rotation.x = player.view_pitch
+	press_use()
+	check(boat.mounted and not inv.has(643), 'Interact launches from the same first wet block')
+	press_use()
+	check(not boat.mounted and inv.count_of(643)==1, 'Repack after Interact launch')
+	player.position = bank_start
 	player.view_pitch = -.52
 	player.camera().rotation.x = player.view_pitch
 	check('Launch' in boat.hint(live,player.position,false) and inv.has(643),'Dry preview')
@@ -104,6 +139,19 @@ func run():
 	Input.action_press('move_forward')
 	for frame in 70: player._physics_process(1.0/60)
 	check(player.position.z<start.z-3,'Forward stroke')
+	var cruise:float=boat.speed
+	var before:float=boat.hull.phase
+	var energy:float=live.stamina
+	Input.action_press('sprint')
+	for frame in 30: player._physics_process(1.0/60)
+	var sprint_speed:float=boat.speed
+	var sweep:=fposmod(boat.hull.phase-before,TAU)
+	print('ROWBOAT_SPRINT cruise=',cruise,' fast=',sprint_speed,' sweep=',sweep,' stamina=',live.stamina)
+	check(is_equal_approx(cruise,5.6) and sprint_speed>cruise*1.3,'Sprint must row faster')
+	check(sweep>4 and live.stamina<energy,'Fast strokes and sprint effort')
+	Input.action_release('sprint')
+	for frame in 24: player._physics_process(1.0/60)
+	check(is_equal_approx(boat.speed,cruise),'Release sprint to cruise')
 	player.touch_move = Vector2(.5,0)
 	for frame in 12: player._physics_process(1.0/60)
 	player.touch_move = Vector2.ZERO

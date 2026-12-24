@@ -18,7 +18,7 @@ func run():
 	compass.refresh(-PI/4, "Day 123   17:42", Vector2.ZERO, party, "site")
 	assert(compass.target.edge == -1 and compass.marks.size() == 4)
 	assert(is_equal_approx(compass.heading, 45.0))
-	assert(compass.get_global_rect().end.y <= GameHUD.COMPASS_BOTTOM)
+	assert(compass.get_global_rect().end.y < hud.HUDScale.status_top(root.get_visible_rect().size))
 	var stats:=preload('res://scripts/character_hud.gd').new()
 	root.add_child(stats)
 	stats.last=[4,16,20,90,20,100,100,75,100,68,false,'Dark Knight',6,9,Vector2.ZERO,false,'',3]

@@ -45,6 +45,9 @@ func run() -> void:
 		for role in roles:
 			var stocked:bool = float(id) in econ.data.shops[role]
 			var listed:Array = econ.sale_ids(inv,role)
+			if Items.royal(id):
+				assert(not stocked and listed.is_empty())
+				assert(econ.trade(live,role,role,id,true,1)=="Unavailable")
 			if stocked: assert(listed == [id])
 			if listed.is_empty():
 				assert(econ.trade(live,role,role,id,false,1) != "" and inv.has(id,lot))
@@ -62,10 +65,11 @@ func run() -> void:
 			assert(shop.stock == stock and shop.trust == roles[role].size())
 			assert(inv.add(id,lot) == lot)
 		assert(inv.remove(id,lot))
+		if Items.royal(id): continue
 		if Weapons.base_damage(id) > 0 or Spells.has(id) or inv.gear_slot(id) != "" \
 				or Items.category(id) in ["weapon","armor","tool"] or id in [206,554,555,572,644]:
 			assert(id in roles.blacksmith,Items.item_name(id))
-	assert(roles.merchant == catalog and catalog.size() == 750)
+	assert(roles.merchant == Items.common_ids() and roles.merchant.size() == 751 and 721 in roles.merchant)
 	var recipes := Recipes.menu_recipes()
 	for r in recipes: assert(int(r.output.id) in roles.merchant)
 	var kiln = preload("res://scripts/kiln.gd")

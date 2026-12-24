@@ -11,6 +11,49 @@ var arrival:=0.0
 var audience:=0.0
 var performer:Node3D
 
+# One scene-owned player. Fade the old phrase out before changing streams.
+const REPEAT_MS := {"guild": 60000, "legendary": 75000, "complete": 12000}
+var featured: AudioStreamPlayer
+var next_phrase := {}
+var backing := 1.0
+var segue: Tween
+var phrase := ""
+var quiet_for := 0.0
+
+func interlude(event: String, stream: AudioStream) -> AudioStreamPlayer:
+	var now := Time.get_ticks_msec()
+	if has_node("Victory") or now < next_phrase.get(event, 0): return null
+	if event == "guild" and (hold > 0 or (featured and featured.playing)): return null
+	next_phrase[event] = now + REPEAT_MS[event]
+	if not featured:
+		featured = AudioStreamPlayer.new()
+		featured.name = "Charter"
+		featured.bus = "Music"
+		add_child(featured)
+	if featured.playing:
+		_fade_phrase(.30)
+		segue.tween_callback(_begin.bind(event, stream))
+	else:
+		if segue: segue.kill()
+		_begin(event, stream)
+	return featured
+
+func _fade_phrase(seconds: float) -> void:
+	phrase = ""
+	if segue: segue.kill()
+	segue = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+	segue.tween_property(featured, "volume_linear", 0.0, seconds)
+	segue.tween_callback(featured.stop)
+
+func _begin(event: String, stream: AudioStream) -> void:
+	phrase = event
+	quiet_for = 0.0
+	featured.stream = stream
+	featured.volume_linear = .04
+	featured.play()
+	segue = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	segue.tween_property(featured, "volume_linear", .31 if event == "complete" else .23, .32)
+
 func track(id:String) -> AudioStreamOggVorbis:
 	var stream:AudioStreamOggVorbis=load('res://assets/score/'+id+'.ogg')
 	stream.loop=true
@@ -52,6 +95,7 @@ func start(menu:bool) -> void:
 
 func victory() -> void:
 	if has_node('Victory'): return
+	if featured: _fade_phrase(.08)
 	var cue:=AudioStreamPlayer.new()
 	cue.name='Victory'
 	cue.bus='Music'
@@ -67,7 +111,13 @@ func mix(dt:float,threat:bool,dark:bool,bard:Node3D) -> void:
 	pressure=move_toward(pressure,1 if hold>0 else 0,dt/(1.6 if hold>0 else 7.0))
 	dusk=move_toward(dusk,1 if dark else 0,dt/8)
 	arrival=minf(1,arrival+dt/4)
-	var present:=is_instance_valid(bard) and not dark
+	var playing := featured != null and featured.playing
+	if playing:
+		quiet_for = 0.0 if threat else quiet_for + dt
+		if phrase == "guild" and threat: _fade_phrase(.32)
+		if phrase == "legendary" and quiet_for > 8.0: _fade_phrase(.75)
+	backing = move_toward(backing, 0 if playing else 1, dt / (.25 if playing else 1.25))
+	var present:=is_instance_valid(bard) and not dark and not playing
 	if is_instance_valid(performer) and (not present or performer!=bard):
 		performer.remove_meta("playing_lute")
 	performer=bard if present else null
@@ -77,11 +127,11 @@ func mix(dt:float,threat:bool,dark:bool,bard:Node3D) -> void:
 		if not lute.playing: lute.play()
 	audience=move_toward(audience,1 if present else 0,dt/2.5)
 	if audience==0 and lute.playing:lute.stop()
-	var calm:float=arrival*(1-pressure)*(1-.78*audience)
+	var calm:float=backing*arrival*(1-pressure)*(1-.78*audience)
 	road.volume_linear=.21*calm*(1-dusk)
 	night.volume_linear=.17*calm*dusk
-	danger.volume_linear=.23*pressure
-	lute.volume_linear=.34*audience*(1-pressure)
+	danger.volume_linear=.23*pressure*backing
+	lute.volume_linear=.34*audience*(1-pressure)*backing
 	if has_node('Victory'):
 		var gain:=lerpf(.18,1.0,smoothstep(3.0,5.9,$Victory.get_playback_position()))
 		for channel in [road,night,danger,lute]: channel.volume_linear*=gain

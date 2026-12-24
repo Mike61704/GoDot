@@ -12,7 +12,7 @@ extends RefCounted
 ##   0       4     magic  'GDR1'
 ##   4       1     format version (v1 = torch-era byte 15; v2 = byte 15
 ##                 is the PLANKS block, M13l-F; loads accept v1..v2)
-##   5       1     site generation (0 legacy, 53 Deep Vaults, 54 crossing layouts, 55 regional layouts)
+##   5       1     site generation (0 legacy, 53 Deep Vaults, 54 crossings, 55 regional, 56 chartered, 57 shires; 55–57 use v3 vaults)
 ##   6       1     generated old mine (1; zero in pre-mine saves)
 ##   7       1     road table version (0 absent, 1 local xyz triples)
 ##   8       8     seed (int64, signed)
@@ -93,12 +93,14 @@ static func save_region(path: String, rd: Dictionary) -> int:
 	hdr.resize(HEADER_SIZE)  # zero-filled => reserved bytes are 0
 	hdr.encode_u32(0, MAGIC)
 	hdr[5] = (52+clampi(rd.get('vault_version',1),1,3)) if rd.get('sites53',false) else 0
+	if hdr[5]==55 and rd.get('stonework',false): hdr[5]=56
+	if hdr[5]==56 and rd.get('shires',false): hdr[5]=57
 	hdr[6] = int(rd.get("mine_generated",false))
 	hdr[4] = VERSION
 	# WaterFlow locates its trailer by adding both payload lengths. Include
 	# the survey in the second length, not after the end of the region.
 	var roads:Array = rd.get("king_roads",[])
-	if not roads.is_empty() and hdr[5]==55:
+	if not roads.is_empty() and hdr[5] in [55,56,57]:
 		hdr[7] = 1
 		var begin := chm.size()
 		for road:PackedVector3Array in roads:
@@ -139,6 +141,9 @@ static func save_region(path: String, rd: Dictionary) -> int:
 	return OK
 
 
+static func vault_revision(site_byte:int) -> int:
+	return mini(3,site_byte-52) if site_byte in [53,54,55,56,57] else 0
+
 ## Returns the RegionData Dictionary, or {} if required data is invalid.
 static func load_region(path: String) -> Dictionary:
 	if not FileAccess.file_exists(path):
@@ -175,7 +180,7 @@ static func load_region(path: String) -> Dictionary:
 	var chm_len := all.decode_u32(36)
 	var hm_start := HEADER_SIZE + cb_len
 	var hm_end := hm_start + chm_len
-	var has_survey := ver >= 2 and all[5] == 55 and all[7] == 1
+	var has_survey := ver >= 2 and all[5] in [55,56,57] and all[7] == 1
 	# Only a known survey can be missing. Both gzip streams must still
 	# decode in full below, and a partial survey has no trustworthy footer.
 	var missing := hm_end - all.size()
@@ -218,9 +223,11 @@ static func load_region(path: String) -> Dictionary:
 		"version": ver,  # M13l-F: v1 => byte 15 is a legacy torch (WorldRoot gates its migration on this)
 		"seed": all.decode_s64(8),
 		"king_roads": roads,
-		"sites53": all[5] in [53,54,55],
-		"mine_generated": ver >= 2 and all[5] == 55 and all[6] == 1,
-		"vault_version": all[5]-52 if all[5] in [54,55] else 1,
+		"sites53": all[5] in [53,54,55,56,57],
+		"stonework": ver >= 2 and all[5] in [56,57],
+		"shires": ver >= 2 and all[5]==57,
+		"mine_generated": ver >= 2 and all[5] in [55,56,57] and all[6] == 1,
+		"vault_version": maxi(1,vault_revision(all[5])),
 		"rx": all.decode_s32(16),
 		"rz": all.decode_s32(20),
 		"size": size,

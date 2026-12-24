@@ -14,6 +14,16 @@ class Shelter extends Arena:
 func _initialize(): run.call_deferred()
 
 func run():
+	if not Items.exists(721) or Items.item_name(721) != "Slate Eaves":
+		push_error("Missing regular Slate Eaves")
+		quit(1)
+		return
+	var groups = preload("res://scripts/craft_groups.gd")
+	assert(groups.section(721) == "roofing" and Items.icon(721) != null)
+	var recipe := {}
+	for row in Recipes.menu_recipes():
+		if row.output.id == 721: recipe = row
+	assert(not recipe.is_empty() and recipe.station == "hand" and "slate eves" in groups.keywords(recipe))
 	var host := Shelter.new()
 	root.add_child(host)
 	host.add_child(host._inventory)
@@ -25,13 +35,16 @@ func run():
 	await physics_frame
 	var face := Vector3i.LEFT
 	var cell := WALL+face
-	host._inventory.add(843)
-	if not decor.preview(843,cell,Vector3.RIGHT,PLAYER,face):
+	host._inventory.add(Blocks.Id.PLANKS)
+	host._inventory.add(Blocks.Id.STONE)
+	assert(Crafting.craft(host._inventory, recipe) == "CRAFTED")
+	assert(host._inventory.count_of(721) == 1 and not host._inventory.count_of(Blocks.Id.STONE) and not host._inventory.count_of(Blocks.Id.PLANKS))
+	if not decor.preview(721,cell,Vector3.RIGHT,PLAYER,face):
 		push_error('West eave rejected beside supported slate roof')
 		quit(1)
 		return
 	var preview := decor.ghost.transform
-	assert(decor.place(843,cell,Vector3.RIGHT,PLAYER,face))
+	assert(decor.place(721,cell,Vector3.RIGHT,PLAYER,face))
 	var item:MeshInstance3D = decor.pieces[str(cell)]
 	assert(item.transform.is_equal_approx(preview) and item.mesh == decor.ghost.mesh)
 	var brace := false
@@ -40,8 +53,8 @@ func run():
 		if is_equal_approx(point.x,58.) and point.y<98.6: brace=true
 	assert(brace, 'Need timber seated into the wall below the slate course')
 	assert(decor.box_for(decor.records[str(cell)]).is_equal_approx(AABB(Vector3(cell),Vector3.ONE)))
-	assert(host._inventory.count_of(843)==0)
-	assert(decor.occupied(cell) and not decor.preview(843,cell,Vector3.RIGHT,PLAYER,face))
+	assert(host._inventory.count_of(721)==0)
+	assert(decor.occupied(cell) and not decor.preview(721,cell,Vector3.RIGHT,PLAYER,face))
 	var saved = JSON.parse_string(JSON.stringify(state))
 	decor.free()
 	decor = Decor.new()
@@ -54,11 +67,11 @@ func run():
 	assert(decor.supports(WALL))
 	assert(not decor.supports(cell+Vector3i.DOWN), 'Wall eave should not lock the air or blocks below it')
 	assert(decor.take(str(cell)))
-	assert(not decor.supports(WALL) and host._inventory.count_of(843)==1)
+	assert(not decor.supports(WALL) and host._inventory.count_of(721)==1)
 	await physics_frame
 	await physics_frame
-	for id in [843,828,833,838]:
-		if id!=843: host._inventory.add(id)
+	for id in [721,843,828,833,838]:
+		if id!=721: host._inventory.add(id)
 		for normal:Vector3i in [Vector3i.LEFT,Vector3i.RIGHT,Vector3i.FORWARD,Vector3i.BACK]:
 			cell = WALL+normal
 			var look := -Vector3(normal)

@@ -119,6 +119,10 @@ func tick(delta: float, player_pos: Vector3, ground_top: float = -1.0e9) -> bool
 	# drop (host computes it via raycast_voxel). Default -1e9 => no world
 	# sample (headless probes) => no fall, preserving the pinned 2-arg
 	# contract (inventory_test section 8 calls tick(delta, player_pos)).
+	# A landing is temporary: mining the next layer down can remove the
+	# support under every earlier pickup in this column.
+	if ground_top > -1.0e8 and position.y > ground_top + REST_OFFSET + 0.001:
+		_resting = false
 	if not _resting and ground_top > -1.0e8:
 		_vy += GRAVITY * delta
 		var rest_y: float = ground_top + REST_OFFSET

@@ -126,6 +126,17 @@ func run():
 	check(hud._station==null,'old binding retired')
 	key(KEY_I)
 	check(hud._station!=null,'reopen on new binding')
+	await process_frame
+	inv.storage[Store.WOLF]=[{"id":312,"count":2,"slot":3},{"id":15,"count":7,"slot":20},{"id":312,"count":4,"slot":22}]
+	hud._station._refresh()
+	var unsorted := inv.save_data()
+	w.wall = true
+	tap(point('SortStorage'))
+	check(inv.save_data()==unsorted,'wall cancels pack sort')
+	w.wall = false
+	tap(point('SortStorage'))
+	var sorted := Store.slots(live,Store.WOLF)
+	check(sorted[0].get('id')==15 and sorted[1].get('count')==6 and hud._station.usage.text=='2 / 24','wolf pack sort and consolidate')
 	key(KEY_ESCAPE)
 	friend.wolf.node.position += Vector3.FORWARD*5
 	key(KEY_I)

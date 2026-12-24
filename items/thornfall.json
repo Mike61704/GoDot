@@ -1,0 +1,14 @@
+{
+  "id": 661,
+  "name": "Thornfall",
+  "category": "weapon",
+  "stack": 1,
+  "icon": "res://assets/icons/thornfall.res",
+  "props": {
+    "royal": true,
+    "weapon": {"damage": 15, "type": "axe"},
+    "grip_units": [0, 8, 0],
+    "held_height": 0.48,
+    "held_yaw": -28
+  }
+}

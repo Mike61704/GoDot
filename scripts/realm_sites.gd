@@ -7,7 +7,15 @@ var center: Vector3i
 var footprint := {}
 
 # A site plan can be recovered from the seed even after a player edits its blocks.
-static func plan(gen, rx: int, rz: int, version:int=3) -> Dictionary:
+const STONEWORK = 4
+const SHIRES = 5
+
+static func revision(rd:Dictionary) -> int:
+	if rd.get('shires',false): return SHIRES
+	if rd.get('stonework',false): return STONEWORK
+	return rd.get('vault_version',1)
+
+static func plan(gen, rx: int, rz: int, version:int=SHIRES) -> Dictionary:
 	var roll: int = gen._hash2(gen._seed+306,rx,rz)
 	var home := rx==0 and rz==0
 	var hamlet:=not home and roll%5==3 and roll%2==0
@@ -20,7 +28,10 @@ static func plan(gen, rx: int, rz: int, version:int=3) -> Dictionary:
 		for dx in [-11,0,11]:
 			for dz in [-10,0,10]:
 				if absi(gen.surface_height(rx*256+x+dx,rz*256+z+dz)-h)>4: return {}
-		return {'center':Vector3i(x,h,z),'variety':roll,'expansion':version>=3,'hamlet':true,'town':false,'keep':false,'style':0}
+		var croft:={'center':Vector3i(x,h,z),'variety':roll,'expansion':version>=3,'hamlet':true,'town':false,'keep':false,'style':0}
+		if version>=STONEWORK and h<=224: croft.charter=gen._hash2(gen._seed+517,rx,rz)%3
+		if version>=SHIRES and croft.has('charter'): croft.district_seed=gen._hash2(gen._seed+51873,rx,rz)
+		return croft
 	var town := home or roll%5==0
 	for dx in range(-28,49,8):
 		for dz in range(-51 if town else -16,17,8):
@@ -39,6 +50,12 @@ static func plan(gen, rx: int, rz: int, version:int=3) -> Dictionary:
 			if safe:
 				result.city=true
 				result.keep=true
+	if version>=STONEWORK and town and not result.get('city',false) and h<=224:
+		result.charter=gen._hash2(gen._seed+517,rx,rz)%3
+	# Site selection has already consumed the low bits of roll. Reroll from
+	# the world and signed region, independently of road and vault streams.
+	if version>=SHIRES and (result.has('charter') or result.get('city',false)):
+		result.district_seed=gen._hash2(gen._seed+51873,rx,rz)
 	return result
 
 
@@ -63,13 +80,14 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 			for x in range(-25,26):
 				if abs(x)>21 and abs(z)>13: continue
 				level(x,z,B.GRAVEL if abs(z)<=1 or abs(x)<=1 else B.GRASS)
-		for x in [-16,-6,6,16]:
-			house(x,-7,site.style,false,modern)
-		house(-16,8,site.style,false,modern)
+		if not preload('res://scripts/shire_streets.gd').applies(site):
+			for x in [-16,-6,6,16]:
+				house(x,-7,site.style,false,modern)
+			house(-16,8,site.style,false,modern)
 		for x in range(-10,-2):
 			for z in range(4,14):
 				put(x,0,z,B.WATER if x%4==0 else B.DIRT)
-		if site.keep and not modern: castle()
+		if site.keep and not modern and not site.has('district_seed'): castle()
 		# Mill leat under a raised timber crossing.
 		for z in range(-15,16):
 			for x in range(21,24):
@@ -85,10 +103,12 @@ func build(site: Dictionary, data: PackedByteArray, heights: PackedByteArray) ->
 				var keep=preload('res://scripts/royal_keep.gd')
 				keep.build(self)
 				if site.has('turrets'): keep.crowns(self,site.turrets,site.style)
-			preload('res://scripts/borderlands.gd').outskirts(self)
+			preload('res://scripts/borderlands.gd').outskirts(self,site)
 		if site.has("variety"):
 			preload("res://scripts/borderlands.gd").town(self,site)
 			put(0,-4,0,B.SMOOTH_STONE)
+		if site.keep and site.has('charter') and (modern or site.has('variety')):
+			preload('res://scripts/charter_keep.gd').build(self,site.charter,modern,site)
 	elif site.has("variety"):
 		preload("res://scripts/borderlands.gd").ruin(self,site)
 	else:

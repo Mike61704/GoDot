@@ -62,13 +62,14 @@ const TIERS := ["Common","Uncommon","Rare","Epic","Legendary","Mythic"]
 const TINT := ["f5eedb","83d798","85bfff","d39cfa","ffb45f","ff7570"]
 
 static func tier(id:int) -> int:
-	if id==582: return 5
+	if id==582 or Items.royal(id): return 5
 	if id in [583,584,585,204,110] or id in range(262,266): return 4
 	if id in [574,575,576,203,109,635] or id in range(258,262): return 3
 	if id in [202,108,570,571,634,636] or id in range(254,258): return 2
 	return 1 if id>=250 or id in [201,205,107] else 0
 
 func gear_slot(id:int) -> String:
+	if Items.royal(id): return Items.prop(id,"armor",{}).get("slot","weapon")
 	if id in range(250,266): return Items.prop(id,"armor",{}).get("slot","")
 	if id in [568,569,570,583]: return "shield"
 	if id in [634,635]: return "ring2" if equipped.has("ring1") else "ring1"
@@ -103,9 +104,34 @@ func wear(slot:String,id:int,source:int = -1) -> bool:
 	_dirty = true
 	return true
 
+# The rune sword stays equipped when a spellbook is selected on the hotbar.
+func mana_saving() -> int:
+	var saving := 0
+	for slot in ["head", "weapon"]:
+		saving += int(Items.prop(equipped.get(slot,0), "mana_saving", 0))
+	return saving
+
 func active_item() -> int:
 	var hand := selected_id()
 	return int(equipped.get("weapon",0)) if hand==0 and not _creative else hand
+
+
+# Drawing is a separate choice from equipping: never silently rearrange a
+# player's hotbar. Move the whole stack, including wear and inscriptions.
+func draw_equipped() -> bool:
+	if _creative or not equipped.has('weapon'): return false
+	if selected_id()==0: return true
+	var empty:=first_empty_slot()
+	if empty>=0:
+		select_slot(empty)
+		return true
+	for i in range(HOTBAR_SIZE,TOTAL_SLOTS):
+		if _slots[i].is_empty():
+			_slots[i]=_slots[_selected]
+			_slots[_selected]={}
+			_dirty=true
+			return true
+	return false
 
 
 # Unassigned Creative slots mirror the player's normal hotbar until customized.
@@ -171,7 +197,7 @@ func reset_pick() -> void:
 
 
 func pick(id: int) -> void:
-	if not _creative: return
+	if not _creative or Items.royal(id): return
 	if id == 0 or Items.is_block(id) or Items.is_item(id):
 		_picks[_selected] = id
 	_dirty = true
@@ -289,17 +315,26 @@ func consume_place(id: int) -> bool:
 	return remove(id, 1)
 
 
+# Unassigned Creative positions mirror ordinary items, never a royal award.
+# Do not change the underlying Survival slots when changing modes.
+func _hotbar_id(i: int) -> int:
+	var id := int(_slots[i].get("id", 0))
+	if not _creative: return id
+	if _picks.has(i): return _picks[i]
+	return 0 if Items.royal(id) else id
+
+
 func selected_id() -> int:
 	if _selected < 0 or _selected >= HOTBAR_SIZE:
 		return 0
-	if _creative and _picks.has(_selected): return _picks[_selected]
-	return int(_slots[_selected].get("id", 0))
+	return _hotbar_id(_selected)
 
 
 func selected_count() -> int:
 	if _selected < 0 or _selected >= HOTBAR_SIZE:
 		return 0
-	if _creative and _picks.has(_selected): return int(_picks[_selected] > 0)
+	if _creative and _hotbar_id(_selected)==0: return 0
+	if _creative and _picks.has(_selected): return 1
 	return int(_slots[_selected].get("count", 0))
 
 
@@ -444,10 +479,9 @@ func is_creative() -> bool:
 func hotbar_display() -> Array:
 	var out: Array = []
 	for i in HOTBAR_SIZE:
-		if _creative and _picks.has(i):
-			out.append({"id": _picks[i], "count": int(_picks[i] > 0)})
-			continue
-		out.append({"id": int(_slots[i].get("id", 0)), "count": int(_slots[i].get("count", 0))})
+		var id:=_hotbar_id(i)
+		var count:=1 if _creative and _picks.has(i) else int(_slots[i].get("count",0))
+		out.append({"id":id, "count":count if id else 0})
 	return out
 
 
@@ -535,7 +569,7 @@ func save_data() -> Dictionary:
 			slots_out.append(entry)
 	# M13l-F (t_0bc69b33): payload v2 -- slot id 15 is PLANKS now. v1 payloads
 	# (torch era) stored the torch as block id 15; load_data remaps ONLY v1.
-	return {"ground_stacks":ground_stacks.duplicate(true), "packs":packs.duplicate(true),"equipped":equipped.duplicate(),"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(),"coins":coins.duplicate(true),
+	return {"ground_stacks":ground_stacks.duplicate(true), "packs":packs.duplicate(true),"equipped":equipped.duplicate(),"gold":gold,"shops":shops.duplicate(true),"rewards":rewards.duplicate(true),"coins":coins.duplicate(true),
 		"kilns": kilns.duplicate(true), "storage": storage.duplicate(true), "v": 2, "sel": _selected, "creative": _creative, "slots": slots_out, "picks": _picks.duplicate(), "garden": garden.duplicate(true)}
 
 
@@ -551,7 +585,7 @@ func load_data(d: Dictionary) -> void:
 			if compatible(slot,gear_id): equipped[slot] = gear_id
 	gold = maxi(0,int(d.get("gold",0)))
 	shops = d.shops.duplicate(true) if d.get("shops") is Dictionary else {}
-	rewards = d.rewards.duplicate() if d.get("rewards") is Dictionary else {}
+	rewards = d.rewards.duplicate(true) if d.get("rewards") is Dictionary else {}
 	coins = d.coins.duplicate(true) if d.get("coins") is Dictionary else {}
 	packs.clear()
 	if d.get('packs') is Array:
@@ -579,6 +613,7 @@ func load_data(d: Dictionary) -> void:
 		for slot in picks:
 			if not str(slot).is_valid_int(): continue
 			var id := int(picks[slot])
+			if Items.royal(id): continue
 			if int(slot) in range(HOTBAR_SIZE) and (id == 0 or Items.is_block(id) or Items.is_item(id)):
 				_picks[int(slot)] = id
 	for entry in d.get("slots", []):
@@ -620,10 +655,6 @@ func save_to_disk(path: String = "", pos: Variant = null, rot: Variant = null, t
 	# production user:// always does — make_dir_parent is a silent no-op
 	# then). Without it the deferred-load run threw err 7 writing.
 	DirAccess.make_dir_recursive_absolute(path.get_base_dir())  # (make_dir_parent_absolute DOES NOT EXIST in 4.7.2; probed)
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f == null:
-		push_error("PlayerInventory: cannot open %s (err %d)" % [path, FileAccess.get_open_error()])
-		return false
 	# M13f (Mike: "the game should remember my last position"): the player
 	# transform rides in the SAME seed-scoped file as the inventory. pos is
 	# the body origin, rot is (view_yaw, view_pitch). Absent for a fresh
@@ -646,9 +677,15 @@ func save_to_disk(path: String = "", pos: Variant = null, rot: Variant = null, t
 	# null => key omitted (pure inventory save, pre-M13lG files unchanged).
 	if torches is Array:
 		env["torches"] = torches
-	f.store_string(JSON.stringify(env))
-	f.close()
-	return true
+	# Goods and the one-time reward receipt must land together. Use the same
+	# checked temporary write and previous-file recovery as living.json.
+	return preload('res://scripts/living_store.gd').new().write(path,env)
+
+
+static func _checkpoint(path:String) -> Dictionary:
+	# Use the writer's recovery order for BOTH boot passes. A truncated
+	# destination must not hide a parked inventory or its spawn position.
+	return preload('res://scripts/living_store.gd').new().read(path)
 
 
 ## Missing/corrupt file -> fresh empty inventory. True iff a v1 payload
@@ -658,20 +695,10 @@ func save_to_disk(path: String = "", pos: Variant = null, rot: Variant = null, t
 ## IGNORED on this Windows build, the write landed in the production
 ## app_userdata dir despite the flag).
 func load_from_disk(path: String = "") -> bool:
-	path = path if path != "" else _path()
-	if not FileAccess.file_exists(path):
+	var checkpoint := _checkpoint(path if path != "" else _path())
+	if checkpoint.is_empty():
 		load_data({})
 		_dirty = false
-		return false
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		load_data({})
-		return false
-	var raw := f.get_as_text()
-	f.close()
-	var j := JSON.new()
-	if j.parse(raw) != OK or not (j.data is Dictionary):
-		load_data({})
 		return false
 	# Envelope: save_to_disk writes {"v":1,"inventory":<save_data>} — the
 	# PAYLOAD lives under "inventory". Handing the OUTER dict to load_data
@@ -680,10 +707,9 @@ func load_from_disk(path: String = "") -> bool:
 	# quit-and-rejoin silently WIPED the inventory. inv_probe missed it
 	# because it round-tripped bare save_data/load_data, never the file
 	# wrappers. Law: gates must exercise the WRAPPER, not just the core.
-	var payload: Variant = j.data.get("inventory", {})
+	var payload: Variant = checkpoint.get("inventory", {})
 	if not (payload is Dictionary):
 		load_data({})
-		print("INVLOADENV payload-not-dict type=%s raw_len=%d" % [str(typeof(j.data)), raw.length()])
 		return false
 	print("INVLOADENV slots=%d v=%s sel=%s" % [
 		(payload as Dictionary).get("slots", []).size(),
@@ -703,33 +729,24 @@ func load_from_disk(path: String = "") -> bool:
 ## corrupt, or predates M13f (no "pos" key) -> caller falls back to
 ## find_spawn. Pure static: no scene/renderer touch, safe on any thread.
 static func read_saved_transform(path: String) -> Dictionary:
-	if not FileAccess.file_exists(path):
-		return {}
-	var f := FileAccess.open(path, FileAccess.READ)
-	if f == null:
-		return {}
-	var raw := f.get_as_text()
-	f.close()
-	var j := JSON.new()
-	if j.parse(raw) != OK or not (j.data is Dictionary):
-		return {}
-	var pv: Variant = (j.data as Dictionary).get("pos", null)
+	var checkpoint := _checkpoint(path)
+	var pv: Variant = checkpoint.get("pos", null)
 	if not (pv is Array) or (pv as Array).size() != 3:
 		return {}  # legacy v1 file or fresh world: no stored position
 	var out := {"pos": Vector3(pv[0], pv[1], pv[2]), "yaw": 0.0, "pitch": 0.0}
-	var rv: Variant = (j.data as Dictionary).get("rot", null)
+	var rv: Variant = checkpoint.get("rot", null)
 	if rv is Array and (rv as Array).size() == 2:
 		out["yaw"] = float(rv[0])
 		out["pitch"] = float(rv[1])
 	# M13h (Mike: "save game state, like time and date"): clock phase + day
 	# counter. Absent on pre-M13h files -> sentinel -1, caller keeps the
 	# settings start_time / Day 1. JSON numbers arrive as float.
-	var tv: Variant = (j.data as Dictionary).get("time", null)
+	var tv: Variant = checkpoint.get("time", null)
 	out["time"] = float(tv) if (tv is float or tv is int) else -1.0
-	var dv: Variant = (j.data as Dictionary).get("day", null)
+	var dv: Variant = checkpoint.get("day", null)
 	out["day"] = int(dv) if (dv is float or dv is int) else -1
 	# M13l-G: world-level torch entity list (item 116 placements). Absent on
 	# pre-migration files -> [] (the caller keeps an empty cell set).
-	var tv2: Variant = (j.data as Dictionary).get("torches", null)
+	var tv2: Variant = checkpoint.get("torches", null)
 	out["torches"] = tv2 if tv2 is Array else []
 	return out

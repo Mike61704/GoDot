@@ -1,0 +1,15 @@
+{
+  "id": 667,
+  "name": "Ashwall",
+  "category": "armor",
+  "stack": 1,
+  "icon": "res://assets/icons/ashwall.res",
+  "props": {
+    "royal": true,
+    "armor": {"slot": "chest", "points": 12},
+    "ward": 12,
+    "grip_units": [0, -6, 7],
+    "held_height": 0.21,
+    "held_yaw": -27
+  }
+}

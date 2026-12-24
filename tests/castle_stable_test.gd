@@ -174,6 +174,10 @@ func run():
 	root.push_input(key,true)
 	assert('Paddock' in prompt and paused)
 	panel = restored.get_node('Merchant')
+	if not 'Quiet. Hear that?' in panel.feedback.text:
+		print('VOICE_PADDOCK_CAPTION_MISSING')
+		quit(1)
+		return
 	await capture('paddock')
 	panel.transact()
 	assert(inv.gold == 80 and restored.state.steeds.size()==2)

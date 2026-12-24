@@ -1,0 +1,52 @@
+extends 'res://tests/writ_ledger.gd'
+
+func journal():
+	if w.player.touch_mode: await zone('character')
+	else: await press(Bindings.key('character'))
+	var sheet=live.get_node('CharacterSheet')
+	await tap(sheet.card.get_node('Journal'))
+	check_layout(sheet.card)
+	return sheet
+
+func run():
+	root.size=Vector2i(1280,720)
+	await boot()
+	var crown:=await open_job('beacons',true)
+	var job:=await open_job('kiln')
+	var sheet=await journal()
+	if sheet.journal.selected!=job.id:
+		print('JOURNAL_NOT_TRACKED ',sheet.journal.selected,' expected ',job.id)
+		quit(1)
+		return
+	assert(sheet.card.get_node('Track').has_focus())
+	await tap(sheet.card.get_node('Previous'))
+	assert(sheet.journal.selected==crown.id)
+	await tap(sheet.card.get_node('Track'))
+	assert(live.wayfinder.tracked(live)=='writ/'+crown.id)
+	await capture('itinerary')
+	check_layout(sheet.card)
+	await press(KEY_ESCAPE)
+	await press(Bindings.key('map'))
+	var panel=w.hud.get_node('WorldMap')
+	assert(panel.visible and panel.next_button.text=='Find writ')
+	await tap(panel.next_button)
+	assert(panel.chart.selected=='writ/'+crown.id and 'King' in panel.status.text and '147' in panel.status.text)
+	await capture('itinerary_map')
+	await press(KEY_ESCAPE)
+	w._inventory.add(B.PLANKS,12)
+	w._inventory.add(116,4)
+	await turn_in(crown)
+	await reboot()
+	sheet=await journal()
+	var before:int=w._inventory.gold
+	await tap(sheet.card.get_node('Chronicle'))
+	assert(not sheet.card.has_node('Deliver') and not sheet.card.has_node('EquipPrize'))
+	assert(sheet.card.get_children().any(func(c): return c is Label and c.text==live.writs.BOOK.beacons.ending))
+	await capture('chronicle')
+	check_layout(sheet.card)
+	await tap(sheet.card.get_node('BackToJobs'))
+	assert(sheet.card.has_node('Track') and w._inventory.gold==before)
+	await press(KEY_ESCAPE)
+	await stop_world()
+	print('WRIT_JOURNAL_OK')
+	quit()

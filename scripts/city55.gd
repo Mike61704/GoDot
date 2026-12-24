@@ -1,6 +1,7 @@
 extends RefCounted
 ## Ground is y=0 in site space. Homes already accounts for the block underfoot.
 const B = Blocks.Id
+const Shire = preload('res://scripts/shire_city.gd')
 const Keep = preload("res://scripts/royal_keep.gd")
 const Royal = preload("res://scripts/royal_fittings.gd")
 const Kit = preload("res://scripts/house_kit.gd")
@@ -14,10 +15,13 @@ static func build(site,layout:Dictionary) -> void:
 			var road := absi(z)<=1 or absi(x)<=2 or absi(x) in [30,31,32] or absi(z)>=49
 			var paving := B.COBBLESTONE if absi(x)<=27 and z>=3 and z<=47 else B.GRASS
 			site.level(x,z,B.GRAVEL if road else paving)
-	_districts(site,layout.variety)
+	var shire := Shire.new(layout.district_seed) if layout.has('district_seed') else null
+	if shire: shire.build(site)
+	else: _districts(site,layout.variety)
 	_grade(site)
-	_curtain(site,layout.variety)
-	_hall(site,layout.variety)
+	_curtain(site,layout.variety,shire)
+	_hall(site,layout.variety,shire)
+	if shire: shire.keep.build(site)
 	site.put(0,-4,0,B.SMOOTH_STONE)
 
 # Feather the rim into existing soil. Roads grade to the actual outer landing,
@@ -67,30 +71,38 @@ static func _stairs(v,world) -> void:
 					v.collider(stair,Vector3(0,rise*.5,.375-j*.25),Vector3(1,rise,.25))
 				last = h
 
-static func _hall(site,roll:int) -> void:
+static func _hall(site,roll:int,shire:Shire) -> void:
 	var tile:int = [B.OAK_SHINGLES,B.BRICK][(roll>>4)&1]
-	for x in range(-19,20):
+	for x in range(-21,22):
 		var a := absi(x)
 		var wing := a>10
+		var width := 19
 		var front := 24 if wing else 18
 		var back := 36 if wing else 42
 		var height := 6 if wing else 12
+		if wing and shire:
+			var bay:Dictionary = shire.keep.wings[signi(x)]
+			width = bay.width
+			front = bay.front
+			back = bay.back
+			height = bay.height
+		if a>width: continue
 		for z in range(front,back+1):
 			var end := z in [front,back]
 			var rib := z in [20,25,30,35,40]
 			var floor_id := B.PLANKS if wing else (B.SMOOTH_STONE if a in [3,7] or rib else B.ASHLAR)
 			site.put(x,0,z,floor_id)
-			if a in [10,19] or end:
+			if a in [10,width] or end:
 				for y in range(1,height+1):
 					if z==18 and a<=2 and y<=6-int(a==2): continue
 					if a==10 and z in [29,30,31] and y<=4: continue
-					var glass := a in [10,19] and z in [22,27,33,38]
+					var glass := a in [10,width] and z in [22,27,33,38]
 					if end: glass = a in [5,6,8,13,16] or (a<=1 and y>=8)
-					var trim := y in [1,6,height] or (end and a in [10,19])
+					var trim := y in [1,6,height] or (end and a in [10,width])
 					site.put(x,y,z,B.GLASS if glass and not trim else (B.ASHLAR if trim else B.STONE_BRICKS))
-			var pitch := 6-absi(z-30) if wing else 10-a
+			var pitch := mini(6,mini(z-front,back-z)) if wing else 10-a
 			var peak := height+1+pitch
-			if (wing and a==19) or (not wing and end):
+			if (wing and a==width) or (not wing and end):
 				for y in range(height+1,peak):
 					var beam := a%3==0 or y==peak-1 or y==height+4
 					site.put(x,y,z,B.HEWN_OAK if beam else B.TIMBER_FRAME)
@@ -105,7 +117,7 @@ static func _hall(site,roll:int) -> void:
 
 static func stations(layout:Dictionary) -> Dictionary:
 	var side := _guild_side(layout.variety)
-	return {
+	var posts := {
 		"archer":[Vector3(-24,18,6),Vector3(24,18,6),Vector3(-24,18,44),Vector3(24,18,44)],
 		"king":[Vector3(0,1,39)],
 		"knight":[Vector3(-4,0,38),Vector3(4,0,38),Vector3(-4,0,16),Vector3(4,0,16)],
@@ -117,13 +129,17 @@ static func stations(layout:Dictionary) -> Dictionary:
 		"villager":[Vector3(10*side,0,-16),Vector3(-10*side,0,-13),Vector3(34,0,25),
 			Vector3(-34,0,25),Vector3(20,0,-37),Vector3(-20,0,-37)]
 	}
+	if layout.has('district_seed'): Shire.new(layout.district_seed).staff(posts)
+	return posts
 
 static func dress(v,world,layout:Dictionary) -> void:
 	if v.has_meta("city55"): return
 	v.set_meta("city55",true)
 	_stairs(v,world)
-	_fort(v,layout.variety)
-	_market(v,layout.variety)
+	var shire := Shire.new(layout.district_seed) if layout.has('district_seed') else null
+	_fort(v,layout.variety,shire)
+	if shire: shire.keep.dress(v)
+	_market(v,layout.variety,shire)
 	# Move the complete throne group, including its collision and lights.
 	var first:int = v.get_child_count()
 	Royal._throne(v)
@@ -131,7 +147,8 @@ static func dress(v,world,layout:Dictionary) -> void:
 	Keep._flight(v,Vector3(0,0,38),1,7,1)
 	for z in [3,18]:
 		v.prop(856,Vector3(0,0,z-.4),PI).scale = Vector3(6.5,6.4,2)
-		v.prop(609,Vector3(0,6.3,z-.67),PI).scale = Vector3.ONE*2.3
+		var crest := Vector3(0,7.55,.3) if shire and z==3 else Vector3(0,6.3,z-.67)
+		v.prop(609,crest,PI).scale = Vector3.ONE*2.3
 		for s in [-1,1]:
 			v.prop(526,Vector3(s*4,2,z-.64),PI).scale = Vector3(2,3,1)
 			v.prop(524,Vector3(s*3,2,z-.95),PI)
@@ -149,12 +166,12 @@ static func dress(v,world,layout:Dictionary) -> void:
 			v.prop(934,Vector3(3*s,0,z),PI/2,true)
 			v.prop(519,Vector3(4*s,0,z),PI/2,true)
 
-static func _curtain(site,roll:int) -> void:
+static func _curtain(site,roll:int,shire:Shire) -> void:
 	for side in [-1,1]:
 		for z in [3,47]:
 			var run := 1 if z==3 else -1
 			_tower(site,24*side,z+3*run,run)
-			if (z==47)==bool(roll&8):
+			if not shire and (z==47)==bool(roll&8):
 				for x in [21,27]:
 					for dz in [0,6]:
 						for h in [20,21,22]: site.put(x*side,h,z+dz*run,B.HEWN_OAK)
@@ -200,7 +217,7 @@ static func _tower(site,cx:int,cz:int,run:int) -> void:
 					if dz==2: site.put(x,base+3,z,B.ASHLAR)
 					if dz==-2 or dx==0 or (base==12 and dx<0): site.put(x,base+6,z,B.ASHLAR)
 
-static func _fort(v,roll:int) -> void:
+static func _fort(v,roll:int,shire:Shire) -> void:
 	for s in [-1,1]:
 		for z in [6,44]:
 			var x:int = 24*s
@@ -214,7 +231,7 @@ static func _fort(v,roll:int) -> void:
 			for dx in [-1.8,1.8]:
 				v.prop(526,Vector3(x+dx,10,z-3.6*run),PI if run>0 else 0).scale = Vector3(1.6,3,1)
 			# A pair of high covered lookouts; the other pair are open battlements.
-			if (z==44)==bool(roll&8):
+			if not shire and (z==44)==bool(roll&8):
 				for dx in [-3,3]:
 					for dz in [-3,3]:
 						v.prop(526,Vector3(x+dx,18,z+dz-.6),PI)
@@ -228,7 +245,7 @@ static func _fort(v,roll:int) -> void:
 		v.prop(520,Vector3(12*s,0,25),0,true)
 		v.prop(518,Vector3(14*s,0,27),0,true)
 		v.prop(517,Vector3(14*s,0,26),0,true)
-		v.prop(609,Vector3(16*s,2.7,35.4),PI)
+		if not shire: v.prop(609,Vector3(16*s,2.7,35.4),PI)
 		v.lamp(Vector3(15*s,3.5,30),5,10)
 	v.prop(628,Vector3(-17,0,8),PI/2,true)
 	# Homes.tick animates guild.brazier even without a standard guild street.
@@ -286,9 +303,9 @@ static func _fields(roll:int) -> Array:
 	var side := _guild_side(roll)
 	return [Vector2i(side*25,-19),Vector2i(-side*25,-31)]
 
-static func _market(v,roll:int) -> void:
+static func _market(v,roll:int,shire:Shire) -> void:
 	v.modern = true
-	for p in _lots(roll):
+	for p in ([] if shire else _lots(roll)):
 		var c := Vector3(p.x,0,p.y)
 		var variant := posmod(hash(Vector3i(p.x,roll,p.y)),4)
 		v.add_cottage(c,variant)
@@ -301,11 +318,15 @@ static func _market(v,roll:int) -> void:
 			v.prop(613 if cloth else 612,Vector3(6*s,0,z-2.6),-s*PI/2,true)
 			v.prop(521,Vector3(7*s,0,z+2.4),0,true)
 		v.prop(620 if s==1 else 616,Vector3(7*s,0,-13),0,true)
-		v.prop(622,Vector3(s*47,0,20),0,true)
-		v.prop(538,Vector3(s*35,0,-31),0,true)
-		for z in [-37,-25,-13,-2]:
+		if not shire:
+			v.prop(622,Vector3(s*47,0,20),0,true)
+			v.prop(538,Vector3(s*35,0,-31),0,true)
+		for z in ([-13,-2] if shire else [-37,-25,-13,-2]):
 			v.prop(617,Vector3(3*s,0,z),-s*PI/2,true)
 			v.lamp(Vector3(3*s,2.6,z),2,6)
+	if shire:
+		shire.dress(v,roll)
+		return
 	var guild := _guild_side(roll)
 	v.prop(535,Vector3(-16*guild,0,-19),0,true)
 	v.prop(534,Vector3(-14*guild,0,-19),0,true)

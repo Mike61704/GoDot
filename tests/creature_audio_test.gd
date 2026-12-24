@@ -110,4 +110,13 @@ func expect(cue:String,at:Vector3):
 			check(player.playing and player.bus == "Effects" and player.global_position.is_equal_approx(at),cue+" player")
 		player.free()
 	var bank := cue.replace('silex_mite.', 'giant_spider.').replace('chimejaw.', 'troll.')
-	check(clips == [DIR+bank+".ogg"],cue+" got "+str(clips))
+	var expected:=DIR+bank+".ogg"
+	# Ordinary mite contact is a snap; ordinary Chimejaw contact is NOT a smash.
+	var replacements:={'silex_mite.attack':'mite_snap_v2','silex_mite.detect':'mite_cry','chimejaw.detect':'jaw_cry'}
+	if replacements.has(cue):
+		var id:String=replacements[cue]
+		var path:String='res://assets/audio/writ517/'+id+'.ogg'
+		if id=='mite_snap_v2' or id in preload('res://scripts/writ_bank.gd').TAKES.values():
+			check(ResourceLoader.exists(path),'Missing reviewed '+id)
+			expected=path
+	check(clips == [expected],cue+" got "+str(clips))

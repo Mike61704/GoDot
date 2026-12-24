@@ -73,6 +73,9 @@ func _initialize() -> void:
 	var margins := []
 	for id in Items.catalog_ids():
 		var pay:int = econ.price(shop,id,false)
+		if Items.royal(id):
+			assert(pay==0 and econ.price(shop,id,true)==0 and not cost.has(id))
+			continue
 		assert(pay == econ.price({"trust":0},id,false) and pay > 0)
 		if not cost.has(id) or id == B.WATER: continue
 		var per_unit := float(pay)/econ.lot(id)

@@ -3,7 +3,7 @@ extends Control
 ## Live valley and responsive title, world picker and settings.
 const PanelScale = preload("res://scripts/panel_scale.gd")
 const WORLD_SCENE := "res://scenes/world.tscn"
-const VERSION_STRING := "VoxelCraft   /   5.16   The King's Highway"
+const VERSION_STRING := "VoxelCraft   /   5.18.4   Harbours Beta 1"
 const SaveNames := preload("res://scripts/save_names.gd")
 
 const WORDMARK_FONT_PATH := "res://assets/fonts/PressStart2P-Regular.ttf"
@@ -235,6 +235,9 @@ func _build_layout() -> void:
 	shade.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	shade.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
 	add_child(shade)
+	_build_stage()
+
+func _build_stage() -> void:
 	stage = Control.new()
 	stage.size = Vector2(1200,700)
 	add_child(stage)
@@ -304,12 +307,14 @@ func _tabs() -> void:
 	var tabs := HBoxContainer.new()
 	tabs.add_theme_constant_override("separation",12)
 	pages.add_child(tabs)
-	graphics_tab = _mk_button(tabs,"GraphicsTab","Game & graphics")
+	graphics_tab = _mk_button(tabs,"GraphicsTab","Graphics")
 	var rendering_tab := _mk_button(tabs, "RenderingTab", "Rendering")
 	controls_tab = _mk_button(tabs,"ControlsTab","Key bindings & Magic")
 	audio_tab = _mk_button(tabs, "AudioTab", "Audio")
 	tab_pages = {graphics_tab: settings_panel, rendering_tab: rendering_page,
 		controls_tab: key_page, audio_tab: audio_page}
+	_add_gameplay_page(tabs)
+	_add_hud_page(tabs)
 	for tab in tab_pages:
 		tab.pressed.connect(_switch.bind(tab))
 		pages.add_child(tab_pages[tab])
@@ -318,6 +323,57 @@ func _tabs() -> void:
 	key_page.build(self)
 	var back := _mk_button(pages, "SettingsBackButton", "Back")
 	back.pressed.connect(show_main)
+
+func _add_gameplay_page(tabs: HBoxContainer) -> void:
+	var tab := _mk_button(tabs, "GameplayTab", "Gameplay")
+	tabs.move_child(tab, 1)
+	var page := VBoxContainer.new()
+	page.name = "GameplayPanel"
+	page.size_flags_vertical = SIZE_EXPAND_FILL
+	page.add_theme_constant_override("separation", 8)
+	tab_pages[tab] = page
+	var heading := Label.new()
+	heading.text = "DIFFICULTY"
+	heading.add_theme_color_override("font_color", ACCENT)
+	page.add_child(heading)
+	var group := ButtonGroup.new()
+	var key := "gameplay/difficulty"
+	_choices[key] = {}
+	for value in SettingsStore.DIFFICULTIES.size():
+		var caption: String = SettingsStore.DIFFICULTIES[value]
+		var button := _mk_button(page, "Difficulty" + caption, caption)
+		button.size_flags_vertical = SIZE_EXPAND_FILL
+		_add_choice(button, group, key, value)
+	var help := Label.new()
+	help.name = "DifficultyHelp"
+	help.text = "Peaceful keeps animals but removes monsters. Combat quests need Easy or higher.\nMedium is the original difficulty. You can change it while paused."
+	help.add_theme_font_size_override("font_size", 19)
+	page.add_child(help)
+
+func _add_hud_page(tabs: HBoxContainer) -> void:
+	var tab := _mk_button(tabs,"HudTab","HUD")
+	var page := VBoxContainer.new()
+	page.name = "HudPanel"
+	page.size_flags_vertical = SIZE_EXPAND_FILL
+	page.add_theme_constant_override("separation",12)
+	tab_pages[tab] = page
+	var heading := Label.new()
+	heading.text = "HUD SIZE"
+	heading.add_theme_color_override("font_color",ACCENT)
+	page.add_child(heading)
+	var help := Label.new()
+	help.text = "Auto adjusts to your screen. Larger sizes shrink to fit when space is tight."
+	help.add_theme_font_size_override("font_size",18)
+	help.add_theme_color_override("font_color",INK_DIM)
+	page.add_child(help)
+	for key in SettingsStore.HUD_PARTS:
+		_choice_row(page, key.get_slice("/",1).capitalize(), SettingsStore.HUD_PARTS[key], key)
+	var reset := _mk_button(page,"HudReset","Reset all to Auto")
+	reset.pressed.connect(func():
+		var changes := {}
+		for key in SettingsStore.HUD_PARTS: changes[key] = 0
+		SettingsStore.set_values(changes)
+		_sync_rows())
 
 func _build_audio() -> void:
 	audio_page.add_theme_constant_override('separation',18)
@@ -384,7 +440,7 @@ func _mk_button(parent: Node, btn_name: String, label: String) -> Button:
 	if parent == main_box:
 		b.custom_minimum_size.y = 68
 		b.add_theme_font_size_override("font_size",26)
-		if btn_name == "SinglePlayerButton":
+		if btn_name in ["SinglePlayerButton","ResumeButton"]:
 			for state in ["normal","pressed","hover"]:
 				var fill := Color("ffcf64") if state == "hover" else Color("ffb641")
 				var style := _flat(fill, Color("c27623"),5,12)
@@ -872,13 +928,15 @@ func _build_touch_tabs() -> void:
 	tabs.add_theme_constant_override("separation", 12)
 	pages.add_child(tabs)
 	controls_tab = _mk_button(tabs, "TouchTab", "Touch")
-	graphics_tab = _mk_button(tabs, "GraphicsTab", "Game & graphics")
+	graphics_tab = _mk_button(tabs, "GraphicsTab", "Graphics")
 	audio_tab = _mk_button(tabs, "AudioTab", "Audio")
 	var keyboard_tab := _mk_button(tabs, "KeyboardTab", "Key bindings & Magic")
 	var touch_page := VBoxContainer.new()
 	touch_page.add_theme_constant_override("separation", 10)
 	tab_pages = {controls_tab: touch_page, graphics_tab: settings_panel, audio_tab: audio_page,
 		keyboard_tab: key_page}
+	_add_gameplay_page(tabs)
+	_add_hud_page(tabs)
 	for tab in tab_pages:
 		tab.pressed.connect(_switch.bind(tab))
 		var page: VBoxContainer = tab_pages[tab]
@@ -902,11 +960,12 @@ func _choice_row(page: VBoxContainer, id: String, title: String, key: String) ->
 	page.add_child(row)
 	var label := Label.new()
 	label.text = title
-	label.custom_minimum_size.x = 220
+	label.custom_minimum_size.x = 186 if key in SettingsStore.HUD_PARTS else 220
 	row.add_child(label)
 	var group := ButtonGroup.new()
 	_choices[key] = {}
 	var values: Array = SettingsStore.TOUCH_CHOICES.get(key, SettingsStore.RENDER_PERCENTAGES)
+	if key in SettingsStore.HUD_PARTS: values = SettingsStore.HUD_SIZES
 	for value in values:
 		var caption := str(value) + "%"
 		if value is bool:
@@ -914,12 +973,19 @@ func _choice_row(page: VBoxContainer, id: String, title: String, key: String) ->
 		elif value == 0:
 			caption = "Auto"
 		var button := _mk_button(row, id + caption.trim_suffix("%"), caption)
-		button.toggle_mode = true
-		button.button_group = group
-		button.add_theme_stylebox_override("pressed", _sb_btn_accent)
-		button.add_theme_stylebox_override("hover_pressed", _sb_btn_accent)
-		button.pressed.connect(_on_setting_changed.bind(key, value, null))
-		_choices[key][value] = button
+		if key in SettingsStore.HUD_PARTS:
+			button.add_theme_font_size_override("font_size",18)
+			button.custom_minimum_size.y = 58
+		_add_choice(button, group, key, value)
+
+
+func _add_choice(button: Button, group: ButtonGroup, key: String, value: Variant) -> void:
+	button.toggle_mode = true
+	button.button_group = group
+	button.add_theme_stylebox_override("pressed", _sb_btn_accent)
+	button.add_theme_stylebox_override("hover_pressed", _sb_btn_accent)
+	button.pressed.connect(_on_setting_changed.bind(key, value, null))
+	_choices[key][value] = button
 
 
 func _build_settings() -> void:

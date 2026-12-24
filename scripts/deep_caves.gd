@@ -8,6 +8,7 @@ var pools := {}
 var webs := {}
 var next_scan := 0.0
 var skin: ShaderMaterial
+var silk_cube:BoxMesh
 
 func _loaded(live,x:int,z:int) -> bool:
 	var rd:Variant=live.world.regions.get(Vector2i(x>>8,z>>8))
@@ -184,22 +185,71 @@ func _erupt(live,v:Dictionary,p:Vector3):
 	v.glow.position=ball.position
 	v.progress=t
 
-func _web(live,c:Vector3i,roll:int):
-	if webs.has(c) or webs.size()>=10 or not _natural(live,c): return
+func _span(live,c:Vector3i) -> bool:
+	if not _loaded(live,c.x,c.z): return false
 	for y in range(c.y+1,c.y+4):
-		if live.world.get_block_world(c.x,y,c.z)!=B.AIR: return
-	if not Blocks.is_solid(live.world.get_block_world(c.x,c.y+4,c.z)): return
+		if live.world.get_block_world(c.x,y,c.z)!=B.AIR: return false
+	return live.world.get_block_world(c.x,c.y+4,c.z)==B.STONE
+
+func _intact(live,c:Vector3i) -> bool:
+	if not _stone(live,c): return false
+	var face:Vector3i=webs[c].get_meta('face')
+	for cell in webs[c].get_meta('anchors'):
+		if not _span(live,cell): return false
+		if face!=Vector3i.ZERO and not _backing(live,cell+face): return false
+	return true
+
+func _backing(live,w:Vector3i) -> bool:
+	return _loaded(live,w.x,w.z) and live.world.get_block_world(w.x,w.y+3,w.z)==B.STONE
+
+func _web(live,c:Vector3i,roll:int):
+	if webs.has(c) or webs.size()>=10 or not _natural(live,c) or not _span(live,c): return
+	for other in webs:
+		if c.distance_squared_to(other)<10: return
 	var batch:=preload('res://scripts/vault_decay.gd').new()
-	batch.rng.seed=roll
-	batch._web(Vector3(-.48,.55,-.48),Vector3(.48,.55,.48))
-	var cube:=BoxMesh.new()
-	var mat:=StandardMaterial3D.new()
-	mat.vertex_color_use_as_albedo=true
-	cube.material=mat
+	batch.rng.seed=hash([roll,c])
+	var anchors:=[c]
+	var axis:Vector3i=SIDES[roll%4]
+	var face:=Vector3i.ZERO
+	var form:=batch.SWAG
+	# Hunt for a sheltered side rather than hanging every sheet across the path.
+	for i in 4:
+		var wall:Vector3i=SIDES[(roll+i)%4]
+		if _backing(live,c+wall):
+			face=wall
+			axis=Vector3i(wall.z,0,-wall.x)*(1 if roll%3 else -1)
+			form=batch.SHEET
+			break
+	for j in range(1,4):
+		var next:=c+axis*j
+		if not _span(live,next): break
+		if form==batch.SHEET and not _backing(live,next+face): break
+		anchors.append(next)
+	var offset:=Vector3(face)*.35
+	var a:=offset-Vector3(axis)*.47
+	var b:=offset+Vector3(axis)*(anchors.size()-.53)
+	if anchors.size()==1:
+		form=batch.FAN
+		b-=offset*2
+	elif form==batch.SWAG:
+		# Stagger the two ends so the drape reads even from down the tunnel.
+		var skew:=Vector3(axis.z,0,-axis.x)*.37
+		a+=skew
+		b-=skew
+	batch._web(a,b,3.99,2.86 if form!=batch.SWAG else 2.04,form)
+	if not silk_cube:
+		silk_cube=BoxMesh.new()
+		var mat:=StandardMaterial3D.new()
+		mat.vertex_color_use_as_albedo=true
+		silk_cube.material=mat
 	var root:=Node3D.new()
 	live.add_child(root)
 	root.position=Vector3(c)+Vector3(.5,0,.5)
-	batch._mount(root,cube,'CaveSilk',Vector3(-.5,0,-.5),PI*.5 if roll%2 else 0.0)
+	root.set_meta('anchors',anchors)
+	root.set_meta('face',face)
+	root.set_meta('weave',form)
+	root.set_meta('occupied',batch.occupied)
+	batch._mount(root,silk_cube,'CaveSilk',Vector3(-.5,0,-.5))
 	webs[c]=root
 
 func tick(live,p:Vector3):
@@ -207,7 +257,7 @@ func tick(live,p:Vector3):
 	if live.clock>=next_scan:
 		next_scan=live.clock+.6
 		for c in webs.keys():
-			if Vector3(c).distance_squared_to(p)>256 or not _stone(live,c) or not Blocks.is_solid(live.world.get_block_world(c.x,c.y+4,c.z)):
+			if Vector3(c).distance_squared_to(p)>256 or not _intact(live,c):
 				webs[c].queue_free()
 				webs.erase(c)
 		_scan(live,p)

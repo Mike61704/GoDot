@@ -8,11 +8,17 @@ var delay := 1.05
 var released := false
 var start:float
 var rig:Node3D
+var center:=Vector3.ZERO
+var exposed:=false
 
 func contains(point:Vector3) -> bool:
 	if absf(point.y) > .65: return false
 	point.y = 0
 	match style:
+		'lance': return point.z>=0 and point.z<=5 and absf(point.x)<=.82
+		'snap': return point.z>=0 and point.length()<=2.05
+		'brand': return point.distance_to(center)<=2.2
+		'hollow': return point.length()>=2 and point.length()<=6
 		"reprisal": return point.length() <= 2.85
 		"cleave": return point.z >= 0 and point.length() <= 2.65
 		"sunder": return point.z >= 0 and point.z <= 4 and absf(point.x) <= .72
@@ -21,6 +27,9 @@ func contains(point:Vector3) -> bool:
 
 func impact() -> String:
 	match style:
+		'lance': return 'combat.blade'
+		'snap': return 'giant_spider.attack'
+		'brand','hollow': return 'magic.ember'
 		"reprisal": return "magic.frost"
 		"cleave": return "combat.blade"
 		"breath": return "magic.ember"
@@ -30,10 +39,18 @@ func impact() -> String:
 func edge(i:int) -> Vector3:
 	var u := float(i)/COUNT
 	match style:
+		'brand': return center+Vector3.BACK.rotated(Vector3.UP,TAU*u)*2.2
+		'hollow': return Vector3.BACK.rotated(Vector3.UP,TAU*u)*6
+		'lance':
+			if i<12: return Vector3(-.82,0,5*i/12.0)
+			if i<16: return Vector3(-.82+.41*(i-12),0,5)
+			if i<28: return Vector3(.82,0,5*(28-i)/12.0)
+			return Vector3(.82-.41*(i-28),0,0)
 		"reprisal": return Vector3.BACK.rotated(Vector3.UP,TAU*u)*2.85
-		"cleave":
-			if i < 24: return Vector3.BACK.rotated(Vector3.UP,PI*(i/24.0-.5))*2.65
-			return Vector3.RIGHT*2.65*(1-(i-24)/4.0)
+		'cleave','snap':
+			var reach:=2.05 if style=='snap' else 2.65
+			if i < 24: return Vector3.BACK.rotated(Vector3.UP,PI*(i/24.0-.5))*reach
+			return Vector3.RIGHT*reach*(1-(i-24)/4.0)
 		"sunder":
 			if i < 12: return Vector3(-.72,0,i/3.0)
 			if i < 16: return Vector3(-.72+.36*(i-12),0,4)
@@ -59,14 +76,14 @@ func _ready():
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.use_colors = true
 	multimesh.mesh = BoxMesh.new()
-	multimesh.instance_count = COUNT*2
+	multimesh.instance_count = COUNT*(3 if style=='hollow' else 2)
 
 func _process(_dt):
 	var elapsed:float = get_parent().get_parent().clock - start
 	var t := minf(1,elapsed/delay)
 	var lift := smoothstep(0,.55,t)
 	var fall := smoothstep(.78,1,t)
-	var rest := 1.0-smoothstep(.1,.6,elapsed-delay)
+	var rest := 1.0-smoothstep(.72,1.15,elapsed-delay) if exposed else 1.0-smoothstep(.1,.6,elapsed-delay)
 	pose(lift,fall,rest)
 	var burst := clampf((elapsed-delay)/.38,0,1)
 	visible = burst < 1
@@ -79,11 +96,20 @@ func _process(_dt):
 		var point := rim + span*.5
 		multimesh.set_instance_transform(i,Transform3D(axis.scaled_local(size),point))
 		multimesh.set_instance_color(i,Color("d83e13"))
-		var origin := CENTER if style == "smash" else Vector3.ZERO
+		var origin := CENTER if style == "smash" else center
+		if style=='hollow':
+			# The moving teeth sweep inwards to the fixed safe eye.
+			origin=point
+			point/=3.0
+			point.y=.06
+			var inner:=Vector3(size.x/3,.11,.11)
+			multimesh.set_instance_transform(2*COUNT+i,Transform3D(axis.scaled_local(inner),point))
+			multimesh.set_instance_color(2*COUNT+i,Color('72f6e2'))
+			size.x*=lerpf(1,.34,t)
 		point = (origin+Vector3.UP*.06).lerp(point,.17+.82*t)
 		var color := Color("ffcd48")
 		if released:
-			var fire := style in ["breath","reprisal"]
+			var fire := style in ["breath","reprisal","brand","hollow"]
 			point += Vector3.UP * sin(burst*PI)*(.28+.17*(i%4))
 			size = (Vector3(.27,1,.27) if fire else Vector3.ONE*.19)*(1-burst)
 			color = Color("ff8112") if fire else Color("975732")
@@ -92,6 +118,10 @@ func _process(_dt):
 		multimesh.set_instance_color(COUNT+i,color)
 
 func pose(lift:float, fall:float, rest:float):
+	if style=='snap':
+		rig.position.z=(-.14*lift+.56*fall)*rest
+		rig.get_node('Head').rotation.x=(-.54*lift+.8*fall)*rest
+		return
 	if rig.has_node('Hammer1'):
 		# Chimejaw strikes with both stone weights, not a humanoid weapon.
 		rig.rotation.x=(-.13*lift+.5*fall)*rest
@@ -104,7 +134,7 @@ func pose(lift:float, fall:float, rest:float):
 		rig.get_node("Neck").rotation.x = (-.32*lift+.42*fall)*rest
 		return
 	var arm := rig.get_node("RightArm") as Node3D
-	if style == "reprisal":
+	if style in ['reprisal','brand','hollow']:
 		arm.rotation.x = (-2.5*lift+1.3*fall)*rest
 		rig.get_node("LeftArm").rotation.x = arm.rotation.x
 		return

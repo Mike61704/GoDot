@@ -2,6 +2,9 @@ extends Node3D
 ## Visual actors only. +Z forward. Seeded independently from world generation.
 const Gear := preload("res://scripts/frontier_assets.gd")
 const CaveRigs = preload('res://scripts/cave_encounters_rigs.gd')
+const CharterRigs=preload('res://scripts/charter_beast_rigs.gd')
+# Contract actors carry neither a hunting drop nor a roaming spawn weight.
+const CONTRACT_KINDS := ['wicker_wisp','bell_revenant']
 const KINDS := ["silex_mite","chimejaw","skeleton","zombie","goblin","orc","bandit","troll",
 	"dark_knight","necromancer","giant_spider","ghost","slime","dragon"]
 const LOADOUTS := {
@@ -25,7 +28,7 @@ var rest_y: float
 
 
 static func create(kind: String, world_seed: int, spawn_id: int) -> Node3D:
-	if kind not in KINDS:
+	if kind not in KINDS and kind not in CONTRACT_KINDS:
 		return null
 	var rng := RandomNumberGenerator.new()
 	rng.seed = ("%s/%d/%d" % [kind,world_seed,spawn_id]).hash()
@@ -42,7 +45,10 @@ static func create(kind: String, world_seed: int, spawn_id: int) -> Node3D:
 		"crest":rng.randf()<.55,"size":float(SCALES.get(kind,1))*rng.randf_range(.92,1.09),
 		"phase":rng.randf_range(0,TAU),"tempo":rng.randf_range(1.3,2.4)}
 	var rig:Node3D
-	if kind in ['silex_mite','chimejaw']:
+	if kind in CONTRACT_KINDS:
+		rig=CharterRigs.new().build_beast(kind,colors,rng)
+		actor.profile.size=minf(1,actor.profile.size)
+	elif kind in ['silex_mite','chimejaw']:
 		rig=CaveRigs.build(kind)
 		actor.profile.size=minf(1,actor.profile.size)
 	else:
@@ -100,6 +106,7 @@ func pose(seconds: float) -> void:
 	var t: float = seconds*profile.tempo+profile.phase
 	var wave := sin(t)
 	match profile.kind:
+		'wicker_wisp','bell_revenant': CharterRigs.idle(self,body,profile.kind,t)
 		'silex_mite','chimejaw':
 			CaveRigs.pose(body,profile.kind=='silex_mite',t,get_meta('gait',Vector2.ZERO))
 			if has_meta('swing_start'):

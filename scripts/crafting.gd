@@ -18,7 +18,7 @@ static func can_craft(inv: PlayerInventory, r: Dictionary, world = null) -> bool
 
 # Panel previews share a single raycast. Never use that cached result for a transaction.
 static func ready(inv: PlayerInventory, r: Dictionary, station: int) -> bool:
-	if r.has("source") or r.inputs.is_empty():
+	if r.has("source") or r.inputs.is_empty() or Items.royal(int(r.output.id)):
 		return false
 	var required := Workshop.requirement(int(r.output.id))
 	if r.get("requires", 0) != required: return false
@@ -48,8 +48,8 @@ static func ready(inv: PlayerInventory, r: Dictionary, station: int) -> bool:
 ## the summed can_craft check). Options are consumed in list order.
 ## Returns false only on a race (state changed between check and
 ## consume); the caller's snapshot restore covers it.
-static func _consume(inv: PlayerInventory, inp: Dictionary) -> bool:
-	var remaining := int(inp["count"])
+static func _consume(inv: PlayerInventory, inp: Dictionary, batches: int) -> bool:
+	var remaining := int(inp["count"]) * batches
 	if not inp.has("any_of"):
 		return inv.remove(int(inp["id"]), remaining)
 	for o in (inp["any_of"] as Array):
@@ -84,24 +84,51 @@ static func short_of(inv: PlayerInventory, r: Dictionary) -> Array:
 	return rows
 
 
-## Returns "CRAFTED" | "REFUSED_INPUT" | "REFUSED_STATION" | "NO_SPACE". Creative skips
-## consumption (infinite-mode rule), still respects output space.
-static func craft(inv: PlayerInventory, r: Dictionary, world = null) -> String:
+const CAPACITY := PlayerInventory.TOTAL_SLOTS * PlayerInventory.MAX_STACK
+
+
+# Both preview and purchase use real stack/metadata rules on detached slots.
+# Return the number of items that fit, or -1 for insufficient inputs.
+static func _try_batch(probe: PlayerInventory, r: Dictionary, batches: int, creative: bool) -> int:
+	if not creative:
+		for inp in r.inputs:
+			if not _consume(probe, inp, batches): return -1
+	return probe.add(int(r.output.id), batches * int(r.output.count))
+
+
+static func max_batches(inv: PlayerInventory, r: Dictionary, station: int) -> int:
+	if not ready(inv, r, station): return 0
+	var per := int(r.output.count)
+	if per < 1: return 0
+	var limit := floori(float(CAPACITY) / per)
+	if not inv.is_creative():
+		for row in short_of(inv, r):
+			limit = mini(limit, floori(float(row.have) / row.need))
+	var probe := PlayerInventory.new()
+	var slots := inv.snapshot_slots()
+	# Start high: spending the last log can free a slot, so even if one
+	# batch fails, two might fit. Spending less never frees MORE space.
+	while limit > 0:
+		probe.restore_slots(slots)
+		var added := _try_batch(probe, r, limit, inv.is_creative())
+		if added == limit * per: break
+		limit = limit - 1 if added < 0 else floori(float(added) / per)
+	probe.free()
+	return limit
+
+
+## Pay the displayed quantity in full or leave every slot untouched.
+static func craft(inv: PlayerInventory, r: Dictionary, world = null, batches := 1) -> String:
 	var station := Workshop.target(world, inv) if r.has("requires") else 0
 	if not inv.is_creative() and r.has("requires") and r.requires != station:
 		return "REFUSED_STATION"
-	if not ready(inv, r, station):
+	if batches < 1 or batches > CAPACITY or not ready(inv, r, station):
 		return "REFUSED_INPUT"
-	var snap := inv.snapshot_slots()
-	if not inv.is_creative():
-		for inp in (r["inputs"] as Array):
-			if not _consume(inv, inp):
-				inv.restore_slots(snap)
-				return "REFUSED_INPUT"
-	var o: Dictionary = r["output"]
-	var added := inv.add(int(o["id"]), int(o["count"]))
-	if added < int(o["count"]):
-		inv.restore_slots(snap)
-		return "NO_SPACE"
-	inv.mark_dirty()
-	return "CRAFTED"
+	var probe := PlayerInventory.new()
+	probe.restore_slots(inv.snapshot_slots())
+	var added := _try_batch(probe, r, batches, inv.is_creative())
+	var success := added > 0 and added == batches * int(r.output.count)
+	if success: inv.restore_slots(probe.snapshot_slots())
+	probe.free()
+	if added < 0: return "REFUSED_INPUT"
+	return "CRAFTED" if success else "NO_SPACE"

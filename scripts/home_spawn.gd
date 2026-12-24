@@ -64,9 +64,13 @@ static func _beside(live, base: Vector3i) -> Variant:
 static func spawn(live) -> Variant:
 	var base := anchor(live)
 	var world = live.world
-	if base != Vector3i.ZERO and world.streaming and not _loaded(world, base):
+	var target := base
+	if base == Vector3i.ZERO and live.state.get(Beds.CLAIM) is String:
+		var feet := Beds._saved(live)
+		if feet.is_finite(): target = Vector3i(feet.floor())
+	if target != Vector3i.ZERO and world.streaming and not _loaded(world, target):
 		# Keep the resume transform at the fallback, never inside the bed.
-		world._home_target = base
+		world._home_target = target
 		_hold(world)
 		return null
 	var pos: Variant

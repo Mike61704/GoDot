@@ -1,0 +1,16 @@
+{
+  "id": 664,
+  "name": "Starveil",
+  "category": "armor",
+  "stack": 1,
+  "icon": "res://assets/icons/starveil.res",
+  "props": {
+    "royal": true,
+    "armor": {"slot": "head", "points": 5},
+    "ward": 8,
+    "mana_saving": 2,
+    "grip_units": [-12, -7, 9],
+    "held_height": 0.22,
+    "held_yaw": -30
+  }
+}

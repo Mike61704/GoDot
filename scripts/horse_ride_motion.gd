@@ -14,10 +14,13 @@ var duck:=0.0
 static func stand(live,q:Vector3) -> bool:
 	if q.y<1 or q.y+3>WorldGen.REGION_HEIGHT or not live.clear_body(q,.39): return false
 	var height:=1.05
-	if not live.clear_body(q+Vector3.UP,.39):
-		if live.vaults.blocks(q+Vector3.UP,.39): return false
+	# The body probe rounds down at a quarter tread, but a mounted
+	# rider needs 2.8 blocks, reaching into the next ceiling layer.
+	var crown:=Vector3(q.x,ceilf(q.y)+1.0,q.z)
+	if not live.clear_body(crown,.39):
+		if live.vaults.blocks(crown,.39): return false
 		var canopy:=false
-		var y:=roundi(q.y)+2
+		var y:=ceili(q.y)+2
 		for x in range(floori(q.x-.39),floori(q.x+.39)+1):
 			for z in range(floori(q.z-.39),floori(q.z+.39)+1):
 				var block:int=live.world.get_block_world(x,y,z)
@@ -99,25 +102,57 @@ func _flight(live,q:Vector3,offset:Vector3,dt:float) -> Vector3:
 	live.say('No safe landing')
 	return launch
 
-# Check the whole hoofprint before advancing; climb only a contiguous face,
-# never an overhang. Require room for both rider and horse during the rise.
+# Placed stairs are separate meshes above the solid floor. Resolve the
+# highest tread touched by the leading (or trailing) edge of the hoofprint.
+# Do not disable furniture collision: walls, rails and ceilings stay solid.
+static func tread(live,cell:Vector3i,q:Vector3,r:float) -> float:
+	var stairs = live.highway_stairs
+	var piece:Node3D = stairs._grade.get(cell)
+	var courses := 4
+	var corner := 0
+	if piece == null or not piece.visible:
+		var decor = live.decor
+		if decor.pieces.is_empty(): return 0.0
+		var key := str(cell)
+		piece = decor.pieces.get(key)
+		if not piece: return 0.0
+		var id := int(decor.records[key][0])
+		if id in [508,509] or (id>=800 and id<=805):
+			courses = 2
+		elif id>=700 and id<=703:
+			courses = 2
+			corner = 4 if id<702 else 3
+		elif id>=1200 and id<1280 and id%10 in [0,3,4]:
+			corner = id%10
+		else: return 0.0
+	var local := piece.to_local(q)
+	var depth := .5-local.z+r
+	if corner==3: depth = maxf(depth,.5-local.x+r)
+	if corner==4: depth = minf(depth,.5-local.x+r)
+	return float(clampi(floori(depth*courses+.0001)+1,1,courses))/courses
+
+
+# Check the whole hoofprint. A tread can extend one block above the raw
+# terrain; measure the allowed step against its top, not its supporting cell.
 func _step(live,start:Vector3,offset:Vector3,rise:int) -> Vector3:
 	var q:=start+offset
-	var h:=-9999
+	var h:=-INF
 	for x in range(floori(q.x-.39),floori(q.x+.39)+1):
 		for z in range(floori(q.z-.39),floori(q.z+.39)+1):
-			var y:=roundi(start.y)
+			var y:=floori(start.y)
 			while y<start.y+rise and Blocks.is_solid(live.world.get_block_world(x,y,z)): y+=1
-			while y>start.y-rise and not Blocks.is_solid(live.world.get_block_world(x,y-1,z)): y-=1
-			if Blocks.is_solid(live.world.get_block_world(x,y-1,z)): h=maxi(h,y)
-	if h<start.y-rise or h>start.y+rise: return start
+			while y>start.y-rise-1 and not Blocks.is_solid(live.world.get_block_world(x,y-1,z)): y-=1
+			if Blocks.is_solid(live.world.get_block_world(x,y-1,z)):
+				h=maxf(h,y+tread(live,Vector3i(x,y,z),q,.39))
+	if absf(h-start.y)>rise: return start
 	q.y=h
-	# Sweep both ends of a step. A leaf above a landing never excuses
-	# a solid block in the horse's path at the previous elevation.
-	if h>start.y:
-		for y in range(roundi(start.y)+1,h+1):
-			if not stand(live,Vector3(start.x,y,start.z)): return start
-	for y in range(h,maxi(h,roundi(start.y))+1):
-		if not stand(live,Vector3(q.x,y,q.z)): return start
-	if live.world.get_block_world(floori(q.x),h,floori(q.z))==Blocks.Id.WATER: return start
+	# Sweep both ends, including fractional heights between consecutive steps.
+	var sweep := minf(start.y,h)
+	while sweep<maxf(start.y,h):
+		sweep=minf(sweep+1.0,maxf(start.y,h))
+		var point:=start if h>start.y else q
+		point.y=sweep
+		if not stand(live,point): return start
+	if not stand(live,q): return start
+	if live.world.get_block_world(floori(q.x),floori(h),floori(q.z))==Blocks.Id.WATER: return start
 	return q

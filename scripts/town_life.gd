@@ -173,7 +173,9 @@ static func defend(live,a,dt)->bool:
 			a.erase('watch_origin')
 		if a.get('activity')=='Defending': a.activity='On patrol'
 		return false
-	if not a.has('watch_origin'): a.watch_origin=pos
+	if not a.has('watch_origin'):
+		a.watch_origin=pos
+		live.speech.defend(live,a,foe)
 	a.watch_until=live.clock+5
 	if a.get('sleeping',false):
 		a.node.position=a.aisle

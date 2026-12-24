@@ -90,7 +90,12 @@ func run() -> void:
 		for id in rows:
 			check(not id in ids and hud._tile_tex(id) != null,"duplicate or missing icon "+str(id))
 			ids.append(id)
-	check(ids.size() == Items.catalog_ids().size(),"catalog completeness")
+	ids.sort()
+	check(ids == Items.common_ids(),"catalog completeness")
+	for id in Items.catalog_ids():
+		if Items.royal(id):
+			hud._browse(Items.item_name(id))
+			check(id not in ids and id not in hud._results,"royal reward leaked into Creative")
 	if not hud.has_method('_browse'):
 		push_error('Missing Creative search')
 		quit(1)
@@ -122,9 +127,17 @@ func run() -> void:
 	for dims in [Vector2i(577,360),Vector2i(1280,720),Vector2i(1920,1080)]:
 		root.size = dims
 		for i in 3: await process_frame
+		click(hud._tabs.Shapes)
+		var eaves: int = hud._visible_ids().find(721)
+		check(eaves >= 0 and eaves < 27, "Slate Eaves in Shapes")
+		if eaves >= 0 and eaves < 27:
+			click(hud._panel_slots[eaves].bg)
+			check(inv.selected_id() == 721, "pick Slate Eaves at "+str(dims))
 		click(hud._tabs.Fittings)
 		check(hud._category == "Fittings", "open fittings at "+str(dims))
-		check(hud._groups.Fittings.size() == 24, "fittings count")
+		check(hud._groups.Fittings.size() == 25, "fittings count")
+		click(hud._panel_slots[24].bg)
+		check(inv.selected_id() == 735, "pick Hanging Lantern at "+str(dims))
 		for i in 24:
 			click(hud._panel_slots[i].bg)
 			check(inv.selected_id() == 508+i, "fitting selection "+str(i))

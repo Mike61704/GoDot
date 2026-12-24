@@ -3,19 +3,27 @@ extends Control
 const GOLD := Color("e1ba70")
 const INK := Color("16141b")
 const Skills = preload('res://scripts/skill_paths.gd')
+const Orders = preload('res://scripts/warden_orders.gd')
 var last := []
+var tell_text:=''
+var tell_meter:=0
+var tell_open:=false
+
+const HUDScale = preload("res://scripts/hud_scale.gd")
+var combat_rect := Rect2()
 
 func _ready() -> void:
 	mouse_filter = MOUSE_FILTER_IGNORE
-	set_anchors_preset(PRESET_TOP_RIGHT)
-	resized.connect(layout)
+	size = Vector2(254,145)
 	get_viewport().size_changed.connect(layout)
 	layout()
 
 func layout() -> void:
-	var width := get_viewport_rect().size.x
-	scale = Vector2.ONE * clampf(width/1100.0,0.70,1.25)
-	position = Vector2(width-12-254*scale.x,GameHUD.STATUS_TOP+48 if width<640 else 12)
+	var view := get_viewport_rect().size
+	var top := HUDScale.status_top(view)
+	scale = Vector2.ONE * HUDScale.stats(view)
+	position = Vector2(view.x - 12 - size.x*scale.x, top if view.x < 760 else 12)
+	combat_rect = Rect2(Vector2(view.x*.5 - 120*scale.x, top), Vector2(240,71)*scale)
 	queue_redraw()
 
 func refresh(live) -> void:
@@ -30,7 +38,26 @@ func refresh(live) -> void:
 			break
 	values.append_array([int(live.state.get('hunger',100)),live.guarding,foe.get('title',foe.kind.capitalize()) if show_foe else '',foe.hp if show_foe else 0,foe.get('max_hp',9) if show_foe else 9,live.impact_direction if live.clock<live.impact_until else Vector2.ZERO,live.blocked,trail])
 	values.append(Skills.available(live))
-	if values != last:
+	var advice:=''
+	var meter:=0
+	var opening:=false
+	if show_foe and foe.has('tell') and (foe.has('order_phase') or foe.get('drilled',false)):
+		var prefix:String=Orders.PHASE[foe.order_phase]+'   ' if foe.has('order_phase') else ''
+		if not foe.tell.released:
+			advice=prefix+Orders.ADVICE.get(foe.tell.style,'Move!')
+			var feet:Vector3=live.world.player.global_position-Vector3.UP*.84
+			var local:Vector3=foe.tell.to_local(feet)
+			if absf(local.y)<=.65 and not foe.tell.contains(local):
+				advice=prefix+('Inside  •  Hold' if foe.tell.style=='hollow' and local.length()<2 else 'Clear of strike')
+			meter=clampi(roundi(224*(live.clock-foe.special_start)/foe.tell.delay),0,224)
+		elif live.clock<foe.get('open_until',0):
+			opening=true
+			advice='Opening  •  Strike ×2' if not foe.punished else 'Staggered'
+			meter=clampi(roundi(224*(foe.open_until-live.clock)/Orders.Tactics.OPEN_TIME),0,224)
+	if values != last or advice!=tell_text or meter!=tell_meter or opening!=tell_open:
+		tell_text=advice
+		tell_meter=meter
+		tell_open=opening
 		last = values
 		queue_redraw()
 
@@ -73,7 +100,7 @@ func _draw() -> void:
 		text(10,137,last[16],13,GOLD)
 	var center:=get_global_transform().affine_inverse()*(get_viewport_rect().size*.5)
 	if last[11]!='':
-		var start:=get_global_transform().affine_inverse()*Vector2(get_viewport_rect().size.x*.5,GameHUD.STATUS_TOP)-Vector2(120,0)
+		var start := get_global_transform().affine_inverse() * combat_rect.position
 		draw_rect(Rect2(start,Vector2(240,40)),INK)
 		var caption:='%s  %d / %d'%[last[11],last[12],last[13]]
 		var font_size:=15
@@ -81,7 +108,15 @@ func _draw() -> void:
 		draw_string(ThemeDB.fallback_font,start+Vector2(0,21),caption,HORIZONTAL_ALIGNMENT_CENTER,240,font_size,GOLD)
 		draw_rect(Rect2(start+Vector2(8,28),Vector2(224,6)),Color('512d34'))
 		draw_rect(Rect2(start+Vector2(8,28),Vector2(224.0*last[12]/last[13],6)),Color('d95749'))
-	if last[10]: text(int(center.x)-25,int(center.y)+52,'GUARD',13,GOLD)
+		if tell_text!='':
+			var accent:=Color('94ffce') if tell_open else Color('ffcc83')
+			draw_rect(Rect2(start+Vector2(0,40),Vector2(240,31)),INK)
+			draw_string(ThemeDB.fallback_font,start+Vector2(0,58),tell_text,HORIZONTAL_ALIGNMENT_CENTER,240,17,accent)
+			draw_rect(Rect2(start+Vector2(8,64),Vector2(tell_meter,3)),accent)
+	if last[10]:
+		# Keep the guard state legible over a bright floor or charging foe.
+		draw_rect(Rect2(center+Vector2(-32,36),Vector2(64,21)),INK)
+		draw_string(ThemeDB.fallback_font,center+Vector2(-32,52),'GUARD',HORIZONTAL_ALIGNMENT_CENTER,64,14,GOLD)
 	var d:Vector2=last[14]
 	if d!=Vector2.ZERO:
 		var side:=d.orthogonal()*13

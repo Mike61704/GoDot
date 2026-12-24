@@ -31,6 +31,21 @@ func run():
 	live.hit(boss,10000,true)
 	live.vaults.tick(live,p)
 	assert(v.root.has_node('WayHome') and live.score.has_node('Victory'))
+	# The warden's pile matures almost immediately under a melee player.
+	# The balance should rise without erasing the only gold-ring instruction.
+	var before:int=w._inventory.gold
+	var victory:String=live.message
+	assert('gold ring' in victory)
+	live.collect(p)
+	assert(live.piles.size()==1)
+	live.piles.values()[0].get_child(0).age=1
+	live.clock+=.5
+	live.collect(p)
+	assert(w._inventory.gold>before and live.piles.is_empty())
+	if live.message!=victory or live.until<=live.clock:
+		print('WARDEN_CAPTION_LOST ',victory,' -> ',live.message)
+		quit(1)
+		return
 	assert(not live.score.get_node('Victory').stream.loop)
 	assert('entrance' in live.interact(p,false))
 	assert(w.player.position.distance_to(p)<1)
@@ -44,6 +59,13 @@ func run():
 	assert(not live.score.has_node('Victory'))
 	live.vaults.tick(live,p)
 	assert(not live.score.has_node('Victory'),'repeat celebration')
+	# Ordinary pickups still announce the amount after the guidance expires.
+	live.clock=live.until+1
+	w._inventory.coins.test=[p.x,p.y,p.z,7]
+	live.collect(p)
+	live.piles.test.get_child(0).age=1
+	live.collect(p)
+	assert(live.message=='+7 gold' and live.until>live.clock)
 	w.free()
 	await create_timer(.25).timeout
 	print('WARDEN_TRIAL_OK')

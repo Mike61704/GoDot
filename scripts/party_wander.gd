@@ -10,6 +10,9 @@ var pace := 0.0
 var step := Vector3.ZERO
 var departing := true
 var reverse := false
+var bearing := Vector3.ZERO
+var turning := false
+var last_motion := -INF
 
 func _track(now:float,p:Vector3,dt:float):
 	if sampled==now: return
@@ -24,13 +27,31 @@ func _track(now:float,p:Vector3,dt:float):
 	if pace<=.1:
 		pivot=feet
 		departing=true
+		step=Vector3.ZERO
+		pace=0.0
+		# One near-zero sample is common midway through a reversal.
+		if now-last_motion>.3:
+			bearing=Vector3.ZERO
+			turning=false
 		return
-	# A single sidestep should not move everyone to the opposite flank.
+	last_motion=now
+	# A brief strafe or a tight circle is not a new marching order. Translate
+	# alongside the player until travel holds a consistent heading.
+	var direction:=step.normalized()
+	if bearing.is_zero_approx(): bearing=direction
+	elif bearing.dot(direction)<.91:
+		bearing=direction
+		pivot=feet-step
+		turning=true
+		departing=true
 	var leg:=feet-pivot
-	if leg.length()<1.25: return
+	var commit:=4.6 if turning or pace<4.5 else 2.25
+	if leg.length()<commit: return
 	pivot=feet
+	turning=false
 	departing=false
 	var ahead:=leg.normalized()
+	bearing=ahead
 	if ahead.dot(course.z)>.5: reverse=not reverse
 	course=Basis.looking_at(ahead)
 
@@ -67,9 +88,9 @@ func _sample(live,p:Vector3,here:Vector3,previous:Vector3,slot:int,rng:RandomNum
 	# Disjoint patches leave room between walkers, even if two set off at once.
 	var flank:=slot==0 or slot==3
 	var side:float=signf(FILES[slot].x)
-	for attempt in 14:
-		var angle:=rng.randf_range(-.24,.47) if flank else rng.randf_range(.95,1.34)
-		var radius:=rng.randf_range(4.55,7.25)
+	for attempt in (14 if wolf else 32):
+		var angle:=rng.randf_range(-.24,.47) if flank else rng.randf_range(.89,1.39)
+		var radius:=rng.randf_range(4.55,7.25 if flank else 6.35)
 		if wolf:
 			# Range out for a scent, then find a closer place to lie down.
 			radius=rng.randf_range(4.55,5.1) if here.distance_to(p)>6 else rng.randf_range(6.65,7.25)
@@ -77,7 +98,7 @@ func _sample(live,p:Vector3,here:Vector3,previous:Vector3,slot:int,rng:RandomNum
 		var distance:=here.distance_to(q)
 		if distance<1.65 or distance>3.65: continue
 		# Avoid pacing straight back over the last set of footprints.
-		if attempt<10 and previous.distance_to(q)<1.1: continue
+		if attempt<(10 if wolf else 22) and previous.distance_to(q)<1.1: continue
 		if not _clear(live,p,q): continue
 		if live.unobstructed(here+Vector3.UP*.8,q+Vector3.UP*.8): return q
 	return here
@@ -99,8 +120,12 @@ func follow(live,member:Dictionary,p:Vector3,index:int,dt:float,wait:=false)->fl
 		interrupt(member)
 		# Start walking in the same direction straight away. Don't reverse
 		# toward a nominal post while the player is still taking a first step.
-		if departing and pace>.1 and gap>=4 and gap<=7.8:
-			member.goal=here+step.normalized()*(.5 if wolf else .18)
+		if departing and pace>.1 and gap>=3.6 and gap<=8:
+			# A position correction isn't a request to sprint.
+			if not wolf and pace>10:
+				member.goal=here
+				return 0.0
+			member.goal=here+(step.normalized()*.5 if wolf else step)
 			return minf(pace,9.6)
 		member.goal=_station(live,member,p,slot)
 		var offset:Vector3=member.goal-here
@@ -109,17 +134,19 @@ func follow(live,member:Dictionary,p:Vector3,index:int,dt:float,wait:=false)->fl
 			# Close real gaps, then match the owner's speed rather than
 			# sprinting for a frame and hitting the walker's stop threshold.
 			var lag:=offset.length()-pace*dt-(.45 if wolf else 0.0)
-			return minf(9.6,pace+maxf(0,lag)*9)
+			var limit:=9.6 if wolf or gap>8 else clampf(pace*1.95,2.25,9.6)
+			return minf(limit,pace+maxf(0,lag)*9)
 		if not wait and gap>=4 and gap<=7.8 and offset.length()<.65:
 			member.goal=here
 			member.stroll={target=here,pause=live.clock+rng.randf_range(.32,1.05),until=0.0,pose=''}
+		if not wolf and gap<8.5: return 2.25
 		return 9.6 if gap>7.8 or gap<4 else 3.0
 	var walk:Dictionary=member.stroll
 	if live.clock>=walk.pause:
 		walk.target=_sample(live,p,here,walk.get('from',Vector3.INF),slot,rng,wolf)
 		walk.from=here
 		walk.pause=INF
-		walk.until=live.clock+2.55
+		walk.until=live.clock+(2.55 if wolf else 2.8)
 	var remaining:Vector3=walk.target-here
 	remaining.y=0
 	if walk.pause==INF and (remaining.length()<(.45 if wolf else .09) or live.clock>=walk.until):
@@ -127,6 +154,13 @@ func follow(live,member:Dictionary,p:Vector3,index:int,dt:float,wait:=false)->fl
 		walk.target=here
 		walk.pose='sniff' if gap>6 else 'rest'
 		walk.pause=live.clock+rng.randf_range(.55,1.45)
+		if not wolf:
+			# After a brief survey, spend most of the time standing watch.
+			walk.survey=walk.get('survey',0.0)+here.distance_to(walk.from)
+			if walk.survey>=7: walk.pause=live.clock+rng.randf_range(4.0,6.0)
 	member.goal=walk.target
 	if walk.pause!=INF: member.action=walk.pose
-	return 1.85
+	elif not wolf:
+		# A shallow bend avoids marching in a straight line and snapping back.
+		member.goal+=remaining.cross(Vector3.UP)*(.13 if slot==0 else -.13)
+	return 1.85 if wolf else 1.55

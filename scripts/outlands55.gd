@@ -8,18 +8,27 @@ const B = Blocks.Id
 static func pick(roll:int,lot:int,choice:int,count:int) -> int:
 	return posmod(hash(Vector3i(roll,lot,choice)),count)
 
-static func hamlet(site,village,roll:int):
+const Stone=preload('res://scripts/stonework.gd')
+
+static func hamlet(site,village,roll:int,charter:=-1):
 	var yard := pick(roll,0,0,4) # 0/1: north/south working green, 2/3: third house
+	if charter>=0: yard=0
 	for i in 3:
 		var side := -1 if i==0 else 1
 		var front := -1 if i==2 else 1
 		var w := 2+pick(roll,i,1,2)
 		var c := Vector2i(side*(6+pick(roll,i,2,4-w)),-front*(6+pick(roll,i,3,2)))
+		if i==2 and charter==Stone.BELLS:
+			c=Vector2i(-7,6)
+			w=2
 		var height := 3+pick(roll,i,8,2)
 		# Keep the original northwest thatch eave over the crofter approach.
 		if i==0 and height==4: c.y = -7
 		var p := Vector3(c.x,0,c.y)
 		if i==yard+1:
+			if charter>=0:
+				Stone.shop(site,village,7,charter)
+				continue
 			var shed := pick(roll,i,4,3)
 			if site:
 				if shed==0: V.pavilion(site,c,2,2,B.THATCH)
@@ -43,6 +52,7 @@ static func hamlet(site,village,roll:int):
 			if w==3: village.prop(522 if workshop else 535,p+Vector3(-bed_side*1.65,0,.84*front),yaw)
 			village.prop(519,p+Vector3(-1.5,0,3*front))
 			village.prop(1002+pick(roll,i,11,9),p+Vector3(1.5,0,3*front))
+	if charter>=0: return Stone.yard(site,village,charter)
 	var ditch := -8+pick(roll,0,12,3)
 	for x in range(-10,-4):
 		for z in range(3,10):
@@ -52,26 +62,35 @@ static func hamlet(site,village,roll:int):
 # Leave the resident indices, guild street, mill and cross streets intact.
 static func town(site,village,plan:Dictionary):
 	var roll:int = plan.variety
-	if site:
-		for i in V.HOMES.size():
-			V.resident(site,V.HOMES[i],pick(roll,i,20,3),pick(roll,i,21,3),pick(roll,i,22,3))
-	for side in [-1,1]:
-		var west := Vector2i(-23,side*(6+pick(roll,side,23,4)))
-		var north := Vector2i(side*(6+pick(roll,side,24,10)),-15)
-		var trade := pick(roll,side,25,4)
-		var stall := pick(roll,side,26,4)
+	var streets=preload('res://scripts/shire_streets.gd')
+	if streets.applies(plan):
+		var district=streets.new(plan)
+		if site: district.build(site)
+		Stone.shop(site,village,district.shop,plan.charter)
+	else:
 		if site:
-			for z in range(2,absi(west.y)+1): site.put(-22,0,side*z,B.GRAVEL)
-			for x in range(2,absi(north.x)+1): site.put(side*x,0,-13,B.GRAVEL)
-			if trade==0: V.belfry(site,west)
-			elif trade==1: V.pavilion(site,west,1,3,B.BRICK)
-			if stall<2: V.pavilion(site,north,2+pick(roll,side,27,3),2,V.ROOFS[stall])
-		else:
-			village.prop([620,535,1025,610][trade],Vector3(west.x,0,west.y))
-			village.prop([536,535,622,610][stall],Vector3(north.x,0,north.y),PI*.5)
-		if not plan.keep: commons(site,village,roll,side)
+			for i in V.HOMES.size():
+				V.resident(site,V.HOMES[i],pick(roll,i,20,3),pick(roll,i,21,3),pick(roll,i,22,3))
+		for side in [-1,1]:
+			var west := Vector2i(-23,side*(6+pick(roll,side,23,4)))
+			var north := Vector2i(side*(6+pick(roll,side,24,10)),-15)
+			var trade := pick(roll,side,25,4)
+			var stall := pick(roll,side,26,4)
+			if site:
+				for z in range(2,absi(west.y)+1): site.put(-22,0,side*z,B.GRAVEL)
+				for x in range(2,absi(north.x)+1): site.put(side*x,0,-13,B.GRAVEL)
+				if plan.has('charter') and side<0: Stone.shop(site,null,-23,plan.charter)
+				elif trade==0: V.belfry(site,west)
+				elif trade==1: V.pavilion(site,west,1,3,B.BRICK)
+				if stall<2: V.pavilion(site,north,2+pick(roll,side,27,3),2,V.ROOFS[stall])
+			else:
+				if plan.has('charter') and side<0: Stone.shop(null,village,-23,plan.charter)
+				else: village.prop([620,535,1025,610][trade],Vector3(west.x,0,west.y))
+				village.prop([536,535,622,610][stall],Vector3(north.x,0,north.y),PI*.5)
+			if not plan.keep: commons(site,village,roll,side)
+		if plan.has('charter'): Stone.lanes(site,village,plan.charter)
 	if plan.keep:
-		keep(site,village,roll)
+		if not plan.has('district_seed'): keep(site,village,roll,plan.get('charter',-1))
 	elif site:
 		for x in range(10,13):
 			for z in range(2,17): site.put(x,0,z,B.GRAVEL)
@@ -98,7 +117,7 @@ static func commons(site,village,roll:int,side:int):
 
 # Hollow the four solid corner bastions into inward-facing guardrooms.
 # Coordinates count from each outer corner toward the courtyard.
-static func keep(site,village,roll:int):
+static func keep(site,village,roll:int,charter:=-1):
 	for i in 4:
 		var dx := 1 if i<2 else -1
 		var dz := 1 if i%2==0 else -1
@@ -130,8 +149,8 @@ static func keep(site,village,roll:int):
 	if site:
 		for x in range(10,13):
 			for z in range(2,16): site.put(x,0,z,B.GRAVEL)
-		if pick(roll,0,44,2)==0: V.pavilion(site,Vector2i(11,13),2,2,B.OAK_SHINGLES)
-	else:
+		if charter<0 and pick(roll,0,44,2)==0: V.pavilion(site,Vector2i(11,13),2,2,B.OAK_SHINGLES)
+	elif charter<0:
 		village.prop(616,Vector3(11,0,13))
 
 # Four independent precincts flank a continuous three-wide processional way.

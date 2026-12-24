@@ -18,6 +18,7 @@ const STYLES := {
 	200: "slash", 201: "slash", 202: "slash", 203: "slash", 204: "slash", 582: "slash",
 	205: "bow", 571: "crossbow", 562: "thrust", 563: "halberd", 564: "hammer",
 	565: "axe", 566: "stab", 567: "mace", 574: "staff", 575: "staff", 576: "staff", 584: "wand",
+	661: "axe", 663: "slash", 665: "slash", 666: "slash",
 }
 var style := ""
 var contact := CONTACT_TIME

@@ -58,6 +58,16 @@ static func catalog_ids() -> Array:
 	return ids
 
 
+static func royal(id: int) -> bool:
+	return bool(prop(id, "royal", false))
+
+
+# Keep the complete registry for equipment, visual audits and old saves.
+# Only ordinary goods belong in acquisition menus.
+static func common_ids() -> Array:
+	return catalog_ids().filter(func(id): return not royal(id))
+
+
 static func exists(id: int) -> bool:
 	_ensure()
 	return _meta.has(id)

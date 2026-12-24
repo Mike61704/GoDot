@@ -46,6 +46,7 @@ const NOTES := {
 	718: "Finish a roof edge with flat boards over two short joists.",  # Oak Eaves
 	719: "Fill the triangle under a roof peak with stepped oak boards.",  # Oak Gable Cap
 	720: "Leave a narrow vertical slit in a thick stone wall.",  # Arrow Loop
+	721: "Snap straight slate to the outside wall just below the roof.",  # Slate Eaves
 
 	730: "Build a round stone lookout with a spiral stair inside.",  # Round Watchtower
 	731: "Climb four blocks in one turn around a central post.",  # Spiral Stair

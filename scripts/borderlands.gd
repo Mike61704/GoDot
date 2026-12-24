@@ -1,6 +1,7 @@
 extends RefCounted
 const B=Blocks.Id
 const Tower = preload("res://scripts/watchtower.gd")
+const Crofts = preload('res://scripts/shire_crofts.gd')
 const POSTS=[Vector2i(-31,-5),Vector2i(30,-5),Vector2i(-5,-54),Vector2i(-5,24)]
 const HUTS=[Vector2i(-6,-5),Vector2i(6,-5),Vector2i(6,5)]
 
@@ -11,8 +12,9 @@ const HUTS=[Vector2i(-6,-5),Vector2i(6,-5),Vector2i(6,5)]
 static func hamlet(site,plan:Dictionary={}):
 	for x in range(-11,12):
 		for z in range(-10,11): site.level(x,z,B.GRAVEL if absi(z)<=1 or absi(x)<=1 else B.GRASS)
+	if plan.has('district_seed'): return Crofts.hamlet(site,null,plan)
 	if plan.has("variety"):
-		if plan.get("expansion",false): return Expansion.hamlet(site,null,plan.variety)
+		if plan.get("expansion",false): return Expansion.hamlet(site,null,plan.variety,plan.get('charter',-1))
 		Variety.hamlet(site,plan.variety)
 		return
 	for c in HUTS: hut(site,c)
@@ -49,8 +51,9 @@ const Variety = preload("res://scripts/settlement_variety.gd")
 
 # LivingWorld strips variety if the saved region lacks the generation marker.
 static func dress_hamlet(village,plan:Dictionary={}):
+	if plan.has('district_seed'): return Crofts.hamlet(null,village,plan)
 	if plan.has("variety"):
-		if plan.get("expansion",false): return Expansion.hamlet(null,village,plan.variety)
+		if plan.get("expansion",false): return Expansion.hamlet(null,village,plan.variety,plan.get('charter',-1))
 		furnish(village,Variety.crofts(plan.variety))
 		Variety.dress_hamlet(village,plan.variety)
 		return
@@ -64,6 +67,8 @@ static func town(site,plan:Dictionary):
 		Variety.town(site,plan)
 
 static func dress_town(village,plan:Dictionary):
+	if plan.has('charter') and plan.keep:
+		preload('res://scripts/charter_keep.gd').dress(village,plan.charter,plan.get('prototype',false),plan)
 	if plan.has("variety") and not plan.get("prototype",false):
 		if plan.get("expansion",false): return Expansion.town(null,village,plan)
 		Variety.dress_town(village,plan)
@@ -72,7 +77,7 @@ static func ruin(site,plan:Dictionary):
 	if plan.get("expansion",false): return Expansion.ruin(site,plan.variety)
 	Variety.ruin(site,plan.variety)
 
-static func outskirts(site):
+static func outskirts(site,plan:Dictionary={}):
 	for x in range(-36,-25):
 		for z in range(-14,14): site.level(x,z,B.GRAVEL if absi(z)<=1 else B.GRASS)
 	for x in range(-25,3):
@@ -81,6 +86,11 @@ static func outskirts(site):
 		for z in range(-59,-51): site.level(x,z,B.GRAVEL if absi(x)<=1 else B.GRASS)
 	for x in range(26,36):
 		for z in range(-12,-1): site.level(x,z,B.GRASS)
+	if plan.has('district_seed'): Crofts.fringe(site,null,plan)
+	else: _old_outskirts(site)
+	for c in POSTS: Tower.build(site,c)
+
+static func _old_outskirts(site):
 	for c in COTTAGES:
 		hut(site,c)
 		# Mixed flower borders flank the path from each cottage to the road.
@@ -89,7 +99,6 @@ static func outskirts(site):
 				var x:int=c.x+side*(1+i)
 				var z:int=c.y-4
 				site.put(x,1,z,[B.FLOWER_YELLOW,B.FLOWER_ORANGE,B.FLOWER_RED,B.FLOWER_YELLOW][i])
-	for c in POSTS: Tower.build(site,c)
 
 static func dress_towers(village) -> void:
 	if village.has_meta("watchtowers"): return

@@ -15,11 +15,11 @@ func _initialize() -> void:
 		if text.strip_edges().is_empty() or text.length() > 74 or "\n" in text or text == recipe.output.label:
 			failures.append("%d %s: %s" % [id, recipe.output.label, text])
 	if notes != null:
-		for unknown in [699, 721, 1190, 1280]:
+		for unknown in [699, 722, 1190, 1280]:
 			if not notes.describe(unknown).is_empty():
 				failures.append("Unexpected note for %d" % unknown)
 		var cues := {
-			700: "outside", 702: "L-shaped", 734: "flicker", 735: "beam",
+			700: "outside", 702: "L-shaped", 721: "wall", 734: "flicker", 735: "beam",
 			828: "wall", 843: "wall", 1018: "stew", 1062: "stew",
 			1105: "does not teleport", 1180: "water", 1188: "water",
 			1201: "lower", 1272: "upper", 1279: "quarter",

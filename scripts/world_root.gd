@@ -77,8 +77,7 @@ const GROUND_IDS := [Blocks.Id.GRASS, Blocks.Id.DIRT, Blocks.Id.STONE, Blocks.Id
 
 const PLAYER_SCENE := preload("res://scenes/player.tscn")
 
-## M6 (t_ee253a23): ESC step 2 flush-saves then returns to the main menu
-## (two-step capture-release -> save+menu, see return_to_menu + scripts/menu.gd).
+## Save & Return to Title in the pause menu flushes before changing scenes.
 const MENU_SCENE := "res://scenes/menu.tscn"
 
 # ---- scene configuration (tests set these BEFORE add_child) --------------
@@ -779,23 +778,26 @@ func _seed_save_dir() -> String:
 
 
 ## Autosave, menu return and quit must all resume from the same checkpoint.
-func _save_player() -> void:
+func _save_player() -> bool:
 	var pos: Variant = player.position if player != null else null
 	if player != null and is_instance_valid(_living):
 		pos = _living.horse_ride.resume_position(_living, player)
 	var rot: Variant = Vector2(player.view_yaw, player.view_pitch) if player != null else null
 	if not _inventory.save_to_disk("", pos, rot, _time, _day, _torch_save_list()):
-		return
+		return false
 	# A player save may land between timed horse saves. LivingWorld clears
 	# its dirty flag before calling back to _inventory_save_if_dirty().
 	if is_instance_valid(_living) and _living.horse_ride.mounted and _living.mana_dirty:
 		_inventory.take_dirty()
 		_living.save()
+	return true
 
 
 func _inventory_save_if_dirty() -> void:
 	if _inventory != null and _inventory.take_dirty():
-		_save_player()
+		if not _save_player():
+			_inventory.mark_dirty()
+			return
 		print("M10_INV_SAVE slots=%d" % _inventory.save_data()["slots"].size())
 
 
@@ -1042,7 +1044,9 @@ func _break_mine(cell: Vector3i, block_id: int) -> void:
 	else:
 		# Actually break the block via the existing edit path.
 		# M9-FIX (orchestrator): edit_block's real signature is (x, y, z, id).
+		var previous := get_block_world(cell.x, cell.y, cell.z)
 		edit_block(cell.x, cell.y, cell.z, Blocks.Id.AIR)
+		if _living and previous == block_id: _living.writs.field.mined(_living, cell, previous)
 		preload("res://scripts/play_audio.gd").emit(self, _mine_sound(block_id, true))
 		# M11b UPROOT LAW (Mike 11-22: plants must not float): when a SOLID
 		# support breaks, a plant rooted directly above it breaks too —
@@ -1178,6 +1182,9 @@ func _hold_tick() -> void:
 			return
 		if _living:
 			seated = _living.rowboat.resume_seat(_living)
+			if not seated and _boat_ground_wait<300 and _living.ports.resume_pending(_living,feet):
+				_boat_ground_wait+=1
+				return
 			# Give a saved hull priority over swimming. A missing neighbor may
 			# still stream in; a blocked or malformed seat must not pin us forever.
 			var boat = _living.state.get("rowboat")
@@ -1791,7 +1798,7 @@ func _load_or_gen_cell(rx: int, rz: int) -> Dictionary:
 			return got
 	_gen_n += 1
 	_last_src = "gen"
-	return WorldGen.generate_region(_cfg_seed, rx, rz)
+	return WorldGen.generate_region(_cfg_seed, rx, rz, false)
 
 
 
@@ -1810,6 +1817,7 @@ func _load_valid_region(p: String, cell: Vector2i) -> Dictionary:
 			and int(got["rx"]) == cell.x and int(got["rz"]) == cell.y:
 		_disk_n += 1
 		_last_src = "disk"
+		preload('res://scripts/terrace_repair.gd').restore(got,p.get_base_dir())
 		return got
 	push_warning("WorldRoot: bad/foreign region file %s — regenerating" % p)
 	return {}
@@ -1833,6 +1841,11 @@ func _register_region(cell: Vector2i, rdata: Dictionary, src: String) -> void:
 		print("M6E_STOMP_GUARD cell=%s src=%s dirty=%s mounted=%d — kept live, dropped %s" % [
 			str(cell), src, str(bool(m0["dirty"])), mounted, src])
 		return
+	# A world may have placed torches and furniture but no voxel file yet.
+	# Apply reservations on main, after either generation path and before meshing.
+	if src == 'gen' and rdata.has('old_spans'):
+		preload('res://scripts/terrace_repair.gd').restore(rdata,region_file_path(cell.x,cell.y).get_base_dir())
+		rdata.erase('old_spans')
 	regions[cell] = rdata
 	if src == "disk":
 		_flow.restore(region_file_path(cell.x, cell.y), cell, rdata)
@@ -1848,7 +1861,7 @@ func _register_region(cell: Vector2i, rdata: Dictionary, src: String) -> void:
 	node.name = "Region_%d_%d" % [cell.x, cell.y]
 	node.position = Vector3(cell.x * 256.0, 0.0, cell.y * 256.0)
 	add_child(node)
-	_rmeta[cell] = {"dirty": false, "src": src, "node": node, "cols": []}
+	_rmeta[cell] = {"dirty": rdata.erase('terrace_changed'), "src": src, "node": node, "cols": []}
 	# M13l: spawn entities for any torches saved in this region (interactive only).
 	_spawn_torches_in_region(cell, rdata)
 
@@ -2195,7 +2208,7 @@ func _serial_slice(t0: int) -> void:
 func _gen_task(slot: Dictionary, seed: int, rx: int, rz: int) -> void:
 
 	var t0 := Time.get_ticks_usec()
-	slot["rd"] = WorldGen.generate_region(seed, rx, rz)
+	slot["rd"] = WorldGen.generate_region(seed, rx, rz, false)
 	slot["us"] = Time.get_ticks_usec() - t0
 
 
@@ -3184,7 +3197,7 @@ func _apply_ray_edit(new_id: int) -> void:
 	if not streaming:
 		set_ray_world(rd)  # legacy single-region sampling (worlds_ref stays empty)
 	var hit := raycast_voxel(cam.global_position, -cam.global_transform.basis.z, REACH, true, true, new_id in preload('res://scripts/furnishings.gd').FLOATS)
-	hit = preload("res://scripts/roof_edge.gd").aim(self, cam, new_id, hit)
+	hit = _build_preview.aim(self, cam, new_id, hit)
 	if hit.is_empty():
 		print("M6E_CLICK RAY_MISS dist=%.1f origin=%s" % [REACH, str(cam.global_position)])
 		return
@@ -3355,7 +3368,29 @@ func save_and_quit() -> int:
 
 # ---- M6 settings + menu-return (task t_ee253a23) ---------------------------
 
-var menu_return_pending := false  # set by player ESC step 2; consumed next tick
+var menu_return_pending := false  # set by Save & Return to Title
+
+
+## Reuse the pause overlay, leaving the current world in the tree.
+func pause_game() -> void:
+	if get_tree().paused or menu_return_pending or not is_instance_valid(player) or player.inventory_open: return
+	_cancel_world_input()
+	if _living: _living.guarding = false
+	player.release_capture()
+	var layer := get_node_or_null("PauseLayer") as CanvasLayer
+	if not layer:
+		layer = CanvasLayer.new()
+		layer.name = "PauseLayer"
+		layer.layer = 100 # above mobile controls, below the controller cursor
+		add_child(layer)
+		var pause = preload("res://scripts/pause_menu.gd").new()
+		pause.name = "PauseMenu"
+		layer.add_child(pause)
+	layer.process_mode = Node.PROCESS_MODE_WHEN_PAUSED
+	get_tree().paused = true
+	layer.get_node("PauseMenu").begin(self)
+	var controls := get_node_or_null("TouchControls")
+	if controls: controls._sync_modal()
 
 
 ## M6: the quit-to-save promise keeps its proven flush_dirty() path; instead
@@ -3369,18 +3404,23 @@ func return_to_menu() -> void:
 	menu_return_pending = true
 
 
-func _do_menu_return() -> void:
+func _do_menu_return() -> bool:
 	menu_return_pending = false
-	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
-	# M10: player_save.json joins the quit-to-save promise (the GDR1
-	# region flush below is untouched — separate file, separate format).
 	if _inventory != null:
-		_save_player()
+		if not _save_player():
+			_inventory.mark_dirty()
+			return false
+		# LivingWorld.save() calls back into dirty inventory during the flush.
+		_inventory.take_dirty()
 	var n := flush_dirty()
 	var st := stream_stats()
+	if int(st["dirty"]) > 0 or (is_instance_valid(_living) and _living.mana_dirty):
+		return false
+	Input.set_mouse_mode(Input.MOUSE_MODE_VISIBLE)
 	print("MENU_RETURN_FLUSH flushes=%d seed=%d dirty_left=%d regions=%d" % [
 		n, _cfg_seed, int(st["dirty"]), regions.size()])
 	get_tree().call_deferred("change_scene_to_file", MENU_SCENE)
+	return true
 
 
 ## user://settings.cfg consumer - strictly ADDITIVE. When the file is absent

@@ -5,7 +5,7 @@ const Beds = preload('res://scripts/royal_beds.gd')
 const Cycle = preload('res://scripts/vault_cycle.gd')
 const Audio = preload('res://scripts/play_audio.gd')
 const MAX_PINS := 32
-const PLACES := ['town','hamlet','ruin','vault','mine','witch','wayhouse']
+const PLACES := ['town','hamlet','ruin','vault','mine','witch','wayhouse','port']
 var atlas_book=preload('res://scripts/travel_atlas.gd').new()
 var next_scan := 0.0
 var book:Dictionary
@@ -89,7 +89,9 @@ func remove_pin(live,id:String) -> bool:
 func track(live,id:String) -> bool:
 	save_failed=false
 	_read(live)
-	if id!='' and not markers(live).any(func(m): return m.id==id): return false
+	if 'writs' in live and id==live.writs.COURT:
+		if live.writs.court_marker(live).is_empty(): return false
+	elif id!='' and not markers(live).any(func(m): return m.id==id): return false
 	var spirit:=id.begins_with('spirit/')
 	if not _commit(live,book.pins,'' if spirit else id): return false
 	transient=id if spirit else ''
@@ -120,6 +122,7 @@ func _position(actor:Dictionary, xyz) -> Vector2:
 func markers(live) -> Array[Dictionary]:
 	_read(live)
 	var result := fixed.duplicate()
+	if 'writs' in live: live.writs.markers(live,result)
 	var herd = live.state.get('steeds')
 	if herd is Dictionary:
 		for key in herd:
@@ -188,6 +191,10 @@ func tick(live,p:Vector3) -> void:
 	for key in live.wayside_huts.active:
 		var lodge:Dictionary=live.wayside_huts.active[key]
 		if p.distance_to(lodge.base)<16: _visit(live,key,'wayhouse',lodge.base,lodge.title)
+	if 'ports' in live:
+		for key in live.ports.active:
+			var port:Dictionary=live.ports.active[key]
+			if p.distance_to(port.base)<25: _visit(live,key,'port',port.base,port.title)
 	_mine(live,cell,p)
 
 func atlas(live) -> Dictionary:

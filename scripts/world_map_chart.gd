@@ -367,6 +367,16 @@ func _draw_surface(origin: Vector2) -> void:
 	_terrain(pages,origin)
 	_terrain(tiles,origin)
 	_routes(origin)
+	# A dashed bearing across blank parchment, never a surveyed road. Bound
+	# the stroke length before dashing when a player zooms in far from home.
+	if selected.begins_with('writ/') and markers.has(selected):
+		var start:Vector2=origin+player*zoom
+		var goal:Vector2=origin+markers[selected].pos*zoom
+		var view:=Rect2(Vector2.ZERO,size)
+		if view.has_point(start) and view.has_point(goal) and start.distance_to(goal)>85:
+			var dir:=start.direction_to(goal)
+			draw_dashed_line(start+dir*24,goal-dir*28,Color('342126'),5,10)
+			draw_dashed_line(start+dir*24,goal-dir*28,Color('7ef7d9'),2,10)
 	var marks := layout_marks()
 	for m in marks:
 		if m.tip.distance_to(m.at) > 18:

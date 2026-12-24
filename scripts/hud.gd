@@ -1,9 +1,6 @@
 class_name GameHUD
 extends CanvasLayer
 
-# Reserve the compass and clock before any centred status rows.
-const COMPASS_BOTTOM := 70.0
-const STATUS_TOP := COMPASS_BOTTOM + 8.0
 ## M4 playable HUD (task t_9d2d568c): crosshair + F3 debug readout + a
 ## translucent highlight box on the block the 5-block reach ray currently
 ## aims at (LMB break / RMB place target). Built entirely in code — no
@@ -96,14 +93,14 @@ func _ready() -> void:
 		root.add_child(bar)      # inventory panel is up — crosshair bled through
 	_label = Label.new()
 	_label.name = "DebugLabel"
-	_label.position = Vector2(14, STATUS_TOP + 56)
+	_label.position = Vector2(14, HUDScale.status_top(get_viewport().get_visible_rect().size) + 56)
 	_label.add_theme_color_override("font_color", Color(1.0, 1.0, 0.85, 0.95))
 	_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_label.visible = false
 	root.add_child(_label)
 	_compass.name = "TopCompass"
 	root.add_child(_compass)
-	_compass.layout(get_viewport().get_visible_rect().size.x, 0, COMPASS_BOTTOM)
+	_compass.layout(get_viewport().get_visible_rect().size, 0)
 	# M13j (Mike 11-24: "I did not see any toggle or any notification that it
 	# was enabled or disabled"): G flips creative mode, which makes every block
 	# break on one click — but with no on-screen tell it looked like a bug. A
@@ -197,14 +194,26 @@ func attach_inventory(inv: PlayerInventory) -> void:
 
 
 func _on_vp_resized() -> void:
-	if _inv == null or _hot_root == null:
-		return
-	_hot_root.queue_free()
-	_hot_root = null
-	_hot_slots.clear()
+	refresh_scale()
 	_fit_panel()
 	if _craft != null:
 		_craft.fit()
+
+
+func refresh_scale() -> void:
+	if world and player:
+		_update_top_hud()
+	else:
+		_compass.layout(get_viewport().get_visible_rect().size, 0)
+	if world and world._living:
+		world._living.hud.layout()
+	var chart = get_node_or_null("MiniMap")
+	if chart: chart.layout()
+	if not _hot_root: return
+	_hot_root.hide()
+	remove_child(_hot_root)
+	_hot_root.queue_free()
+	_hot_slots.clear()
 	_build_hotbar()
 	_hot_root.visible = _station == null and not _inv_open and not (_craft and _craft.is_open())
 	_refresh_hotbar()
@@ -258,25 +267,21 @@ func _slot_widget(parent: Control, pos: Vector2, size: float) -> Dictionary:
 	return {"bg": bg, "sw": sw, "lbl": lbl, "sel": sel}
 
 
-func _ui_scale() -> float:
-	# Compact gameplay strip. The modal uses its own viewport fit.
-	var vp: Vector2 = get_viewport().get_visible_rect().size
-	return clampf(minf(minf(vp.x / 520.0, vp.y / 320.0), 1.0), 0.45, 1.0)
-
+const HUDScale = preload("res://scripts/hud_scale.gd")
 
 func _build_hotbar() -> void:
 	_hot_root = Control.new()
 	_hot_root.name = "Hotbar"
 	_hot_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(_hot_root)
-	const SLOT := 48.0
-	const GAP := 4.0
-	var s := _ui_scale()
-	var total := SLOT * 9 + GAP * 8
-	var x0 := (get_viewport().get_visible_rect().size.x - total * s) / 2.0
-	var y0 := get_viewport().get_visible_rect().size.y - (SLOT + 12.0) * s
+	var vp := get_viewport().get_visible_rect().size
+	var width := HUDScale.hotbar_width(vp)
+	var s := width / HUDScale.BAR_WIDTH
+	_hot_root.position = Vector2((vp.x - width) * .5, vp.y - 60 * s)
+	_hot_root.size = Vector2(HUDScale.BAR_WIDTH, 48)
+	_hot_root.scale = Vector2.ONE * s
 	for i in 9:
-		_hot_slots.append(_slot_widget(_hot_root, Vector2(x0 + i * (SLOT + GAP) * s, y0), SLOT * s))
+		_hot_slots.append(_slot_widget(_hot_root, Vector2(i * 52, 0), 48))
 
 
 var touch_ui := OS.has_feature("android") or "--touch" in OS.get_cmdline_user_args()
@@ -311,7 +316,7 @@ func _browse(query:String) -> void:
 	_browsing=true
 	_results.clear()
 	var term:=query.strip_edges().to_lower()
-	for id in Items.catalog_ids():
+	for id in Items.common_ids():
 		if _collection.selected>0 and floori(id/100.0)!=7+_collection.selected: continue
 		var aliases: String = preload("res://scripts/craft_groups.gd").TRAVEL.get(id, "")
 		if term=='' or term in PlayerInventory.item_name(id).replace('_',' ').to_lower() or term in aliases:
@@ -400,6 +405,10 @@ func _build_panel() -> void:
 		_panel_slots.append(w)
 	_caption("",235,21,19,GOLD).name = "Wallet"
 	_caption("BACKPACK",34,86,16,GOLD).name = "Bag"
+	var sort_bag := PanelTheme.nav(_panel,"Sort by Type",_sort_bag,145,146,"SortBag")
+	sort_bag.position.y = 67 if touch_ui else 78
+	sort_bag.size.y = 50 if touch_ui else 38
+	if not touch_ui: sort_bag.tooltip_text = "Combine stacks and sort backpack and reserve. Keep hotbar slots."
 	_caption("RESERVE",520,86,16,PanelTheme.SOFT).name = "Reserve"
 	_groups = {"Terrain": [],"Building": [],"Shapes": [],"Fittings": [],"Trades": [],"Gear": [],"Castle": [],"Village": [],"Plants": [],"Tools": [],"Armor": [],"Supplies": [],"Food": []}
 	for id in range(1, Blocks.COUNT):
@@ -407,14 +416,17 @@ func _build_panel() -> void:
 		if (id >= Blocks.Id.PLANKS and id < Blocks.Id.COAL_ORE) or id >= Blocks.Id.LOG_WALL: group = "Building"
 		elif id >= Blocks.Id.LOG and id < Blocks.Id.PLANKS: group = "Plants"
 		_groups[group].append(id)
-	for id in Items.catalog_ids():
+	for id in Items.common_ids():
 		if Items.is_block(id): continue
 		if id>=800 and id<1280:
 			var bucket:String=COLLECTIONS[floori(id/100.0)-7]+str(floori((id%100)/27.0))
 			if not _groups.has(bucket): _groups[bucket]=[]
 			_groups[bucket].append(id)
 			continue
-		if id in range(700,736):
+		if id == 735: # Hanging Lantern: keep the 27-slot Shapes tab for building pieces.
+			_groups.Fittings.append(id)
+			continue
+		if id in range(700,735):
 			_groups.Shapes.append(id)
 			continue
 		if id in [637,639]: # Metal workshop goods.
@@ -525,6 +537,17 @@ func _browse_all() -> void:
 
 func _selected_stack() -> bool:
 	return _inv_open and not _inv.is_creative() and _drag_slot >= 0 and _inv._slots[_drag_slot] == _drag_stack
+
+func _sort_bag() -> void:
+	if not _inv_open or _inv.is_creative(): return
+	if not _held_stack.is_empty() or (_drag_slot >= 0 and not touch_ui):
+		_hint.text = "Place the held stack before sorting."
+		return
+	_cancel_drag()
+	var ok := preload("res://scripts/inventory_sort.gd").bag(_inv,true)
+	_refresh_panel()
+	_hint.text = "Sorted by type. Hotbar unchanged." if ok else "Cannot sort this backpack."
+	preload("res://scripts/play_audio.gd").emit(self,"ui.confirm" if ok else "ui.error")
 
 func _quick_move() -> void:
 	if not _selected_stack(): return
@@ -666,6 +689,9 @@ func _refresh_hotbar() -> void:
 		return
 	var disp := _inv.hotbar_display()
 	var sel := _inv.selected_index()
+	# The active hand is a visual shortcut, not a second draggable stack.
+	if not _inv_open and disp[sel].id==0 and _inv.active_item()>0:
+		disp[sel]={id=_inv.active_item(),count=1}
 	for i in 9:
 		_inv_paint_slot(_hot_slots[i], disp[i], i == sel)
 
@@ -752,6 +778,10 @@ func _input(ev: InputEvent) -> void:
 				elif ev.keycode == Bindings.key("inventory"):
 					_close_craft()
 					_toggle_inv()
+				elif ev.is_action_pressed("ui_focus_next"):
+					_craft.journal_button.grab_focus()
+			if ev.is_action("ui_accept") and _craft.journal_button.has_focus():
+				return
 			get_viewport().set_input_as_handled()
 			return
 		# Clicks flow through to the panel's own controls (cards + button).
@@ -893,12 +923,17 @@ func _restore_drops() -> void:
 func held_total() -> int:
 	return int(_held_stack.get("count",0))
 
-func _to_character() -> void:
+func _to_character(journal := false) -> void:
 	if world == null or not is_instance_valid(world._living): return
 	if _inv_open: _close_inv()
 	if _inv_open: return
-	if _craft.is_open(): _close_craft()
-	world._living.open_character()
+	if _craft.is_open():
+		_was_captured = false # Transfer directly without recapturing between panels.
+		_close_craft()
+	var live = world._living
+	live.open_character()
+	if journal and live.has_node("CharacterSheet"):
+		live.get_node("CharacterSheet").change_tab("Journal")
 
 func _toggle_inv() -> void:
 	if _station != null: return
@@ -929,8 +964,10 @@ func _toggle_inv() -> void:
 		_drop_hint.hide()
 		_hint.text = "Tap a stack to move it. The bottom row is your hotbar."
 		_hover.position.y = 84 if not creative else 401
-		_hover.position.x = 160 if not creative else 222
-		_hover.size.x = 456 if not creative else 310
+		_hover.position.x = 300 if not creative else 222
+		_hover.size.x = 348 if not creative else 310
+		_hover.clip_text = true
+	_panel.get_node("SortBag").visible = not creative
 	_panel.get_node("Bag").visible = not creative
 	_panel.get_node("Reserve").visible = not creative
 	_choose_group(_category)
@@ -1249,9 +1286,10 @@ func _update_top_hud() -> void:
 	var controls = world.get_node_or_null("TouchControls") if touch_ui else null
 	var menu_end: float = controls.zones.pause.end.x if controls else 0.0
 	var width := get_viewport().get_visible_rect().size.x
-	_compass.layout(width, menu_end, COMPASS_BOTTOM)
+	_compass.layout(get_viewport().get_visible_rect().size, menu_end)
+	_label.position.y = _compass.get_global_rect().end.y + 64
 	if _mode_label.visible:
-		var room := clampf(width - _compass.get_rect().end.x - 6, 60, 260)
+		var room := clampf(width - _compass.get_global_rect().end.x - 6, 60, 260)
 		_mode_label.offset_left = -room
 		var px := 12 if room < 120 else (14 if room < 240 else 17)
 		if _mode_label.get_theme_font_size("font_size") != px:

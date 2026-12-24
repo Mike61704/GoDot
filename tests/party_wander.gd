@@ -6,6 +6,7 @@ var reference:Array[Transform3D]=[]
 func run():
 	check(await replay(false),'fixed view replay completed')
 	check(await replay(true),'turning replay completed')
+	for hz in [60,20]: await sentries(hz)
 	if not failures: print('PARTY_WANDER_OK')
 	quit(int(failures>0))
 
@@ -106,6 +107,71 @@ func replay(spin:bool):
 	await process_frame
 	await process_frame
 	return cursor==(3*480+720)*4
+
+# A player looking around a work site is not setting off down a new road
+# every time they strafe. Exercise the actual casts, ground probes and gait.
+func sentries(hz:int):
+	var w=Yard.new()
+	root.add_child(w)
+	w.add_child(w.player)
+	w.add_child(w._inventory)
+	var live=Sim.new()
+	w._living=live
+	w.add_child(live)
+	live.set_physics_process(false)
+	w._inventory.set_creative(false)
+	var base:=Vector3(-224.5,0,-432.25)
+	w.player.position=base+Vector3.UP*.84
+	live.state.conjuration={joined=true,level=5}
+	live.state.arcana={cohort=2,duration=3}
+	var dt:=1.0/hz
+	for form in live.conjure.FORMS:
+		live.mana=100
+		check(live.conjure.choose(live,form) and live.conjure.cast(live),'three sentries')
+		for i in (hz*2+1):
+			live.clock+=dt
+			live.conjure.tick(live,base)
+	var group:Array=live.conjure.defenders()
+	check(group.size()==3,'three distinct spirits')
+	for phase in ['watch','strafe','dodge','circle','settle']:
+		var frames:int=hz*(18 if phase=='watch' else 10)
+		for s in group: s.end=live.clock+20 # keep all three present for each trace
+		var peak:=0.0
+		var travel:=[0.,0.,0.]
+		var rests:=[0,0,0]
+		var peak_rest:=[0,0,0]
+		for i in frames:
+			var p:=base
+			# End each motion phase exactly at the starting position: an
+			# extra jump to base on frame one of 'settle' is not idle.
+			var angle:float=TAU*(i+1)/frames
+			if phase=='strafe': p.x+=2.2*sin(3*angle)
+			if phase=='dodge': p.x+=2.2*sin(4*angle)
+			if phase=='circle': p+=3.2*Vector3(cos(2*angle)-1,0,sin(2*angle))
+			w.player.position=p+Vector3.UP*.84
+			w.player.rotation.y=i*dt*2.0
+			var before:=group.map(func(s):return s.node.position)
+			live.clock+=dt
+			live.conjure.tick(live,p)
+			for j in group.size():
+				var distance:float=before[j].distance_to(group[j].node.position)
+				travel[j]+=distance
+				peak=maxf(peak,distance/dt)
+				rests[j]=rests[j]+1 if distance<.001 else 0
+				peak_rest[j]=maxi(peak_rest[j],rests[j])
+		print('SENTRY ',hz,' ',phase,' peak=',peak,' travel=',travel,' still_frames=',peak_rest)
+		if phase=='watch':
+			check(peak<1.7 and travel.max()<13.5 and peak_rest.min()>=3*hz,'unhurried patrols with long rests')
+		elif phase=='strafe':
+			check(peak<4.6 and travel.max()<30,'no flank sprints on repeated sidesteps')
+		elif phase=='dodge':
+			check(peak<5.7 and travel.max()<38,'no sprint on faster strafes')
+		elif phase=='circle':
+			check(peak<4.3 and travel.max()<42,'no orbiting on tight turns')
+		else:
+			check(peak<3.1 and peak_rest.min()>=hz,'regroup without sprinting')
+	w.queue_free()
+	await process_frame
 
 func photograph(w,p:Vector3,frame:int):
 	if not w.has_node('Overview'):

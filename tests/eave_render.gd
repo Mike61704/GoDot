@@ -14,6 +14,7 @@ func run():
 		push_error('Pass an existing scratch directory after --')
 		quit(1)
 		return
+	var eave := int(args[1]) if args.size() > 1 else 843
 	var cam=Camera3D.new()
 	root.add_child(cam)
 	cam.projection=Camera3D.PROJECTION_ORTHOGONAL
@@ -31,7 +32,7 @@ func run():
 	sun.light_energy=1.15
 	sun.shadow_enabled=true
 	var origin=Vector3(61,95,97)
-	cam.size=7
+	cam.size=8.5
 	var host := preload('res://tests/eave_mount.gd').Shelter.new()
 	root.add_child(host)
 	host.add_child(host._inventory)
@@ -54,7 +55,7 @@ func run():
 			for z in range(94,100):
 				for face:Vector3i in [Vector3i.LEFT,Vector3i.RIGHT]:
 					var target:=Vector3i(57 if face.x<0 else 64,98,z)
-					assert(decor.place(843,target,-Vector3(face),origin,face))
+					assert(decor.place(eave,target,-Vector3(face),origin,face))
 		for i in 2:
 			cam.position=origin+[Vector3(0,3.8,17),Vector3(-11,8,15)][i]
 			cam.look_at(origin+Vector3(0,4,0))

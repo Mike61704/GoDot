@@ -33,7 +33,10 @@ static func draw_speed(live) -> float:
 	return 1.2 if choice(live, 4) == 'Ranger' else 1.0
 
 static func mana_cost(live, base:int) -> int:
-	return maxi(1, base - 5) if base > 0 and choice(live, 4) == 'Mage' else base
+	if base <= 0: return base
+	var saving:int = live.world._inventory.mana_saving()
+	if choice(live, 4) == 'Mage': saving += 5
+	return maxi(1, base - saving)
 
 # Only ranks persist. Old worlds earn the same budget as new ones, without
 # a migration or a second XP counter. Purchases are permanent; paths aren't.

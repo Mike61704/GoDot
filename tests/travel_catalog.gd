@@ -16,7 +16,7 @@ func _initialize() -> void:
 		var touch := Notes.describe(id, true)
 		if id in [640,643] and ("press F " not in note or "press Interact " not in touch):
 			bad.append("Interact: " + str(id))
-		if id != 643 and ("Right-click" not in note or "Use" not in touch):
+		if ("Right-click" not in note or "Use" not in touch):
 			bad.append("Use: " + str(id))
 		if not rows.has(id) or rows[id].station != "hand":
 			bad.append(id)

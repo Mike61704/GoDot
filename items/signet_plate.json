@@ -1,0 +1,15 @@
+{
+  "id": 662,
+  "name": "Signet Plate",
+  "category": "armor",
+  "stack": 1,
+  "icon": "res://assets/icons/signet_plate.res",
+  "props": {
+    "royal": true,
+    "armor": {"slot": "chest", "points": 10},
+    "ward": 10,
+    "grip_units": [0, -5, 7],
+    "held_height": 0.21,
+    "held_yaw": -28
+  }
+}
